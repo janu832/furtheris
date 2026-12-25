@@ -1,0 +1,81 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+# Only the newest one of a branch is worth its time.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install ziglang==0.17.1
+      # The compiler builds its own parts first, which takes minutes.
+      - uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\zig
+          key: zig-0.17.1-${{ github.sha }}
+          restore-keys: zig-0.17.1-
+      - run: ./build.sh
+      - run: python tests/words.py
+      # The tests are programs for Windows, so nothing is needed to run them.
+      - run: ./test.sh env
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Furtheris
+          path: build/Furtheris.exe
+
+  # A version that isn't among the releases yet becomes the newest one. The website
+  # and the program itself always take the newest.
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Furtheris
+      - run: |
+          v=$(sed -n 's/.*kVersion\[\] = L"\([0-9.]*\)".*/\1/p' src/core/base.h)
+          gh release view "v$v" > /dev/null 2>&1 || gh release create "v$v" Furtheris.exe --target "$GITHUB_SHA" --title "Furtheris $v" --notes-file .github/release.md --latest
+
+  website:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          v=$(sed -n 's/.*kVersion\[\] = L"\([0-9.]*\)".*/\1/p' src/core/base.h)
+          sed -i "s/<!--version-->[0-9.]*/<!--version-->$v/" site/index.html
+          grep -c "<!--version-->$v<" site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v4

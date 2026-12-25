@@ -1,0 +1,355 @@
+// Live pictures of windows that aren't shown: small ones in the dock, and those
+// that are pulled into it or out of it. Windows draws all of them by itself, so
+// they cost no memory here.
+#pragma once
+#include <map>
+
+#include "../core/settings.h"
+#include "window_shapes.h"
+#include "windows.h"
+
+#ifndef DWMWA_TRANSITIONS_FORCEDISABLED
+#define DWMWA_TRANSITIONS_FORCEDISABLED 3
+#endif
+
+// A window that only holds such pictures.
+class PictureHost {
+   public:
+    HWND Window() const { return m_window; }
+    bool Create(bool clicks = false) {
+        if (m_window) {
+            return true;
+        }
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = WindowProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"FurtherisPictures";
+        RegisterClassExW(&wc);
+        const DWORD through = clicks ? 0 : WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+        m_window = CreateWindowExW(through | (g_testDraw ? 0 : WS_EX_NOREDIRECTIONBITMAP) | WS_EX_TOPMOST | WS_EX_TOOLWINDOW, wc.lpszClassName, L"Furtheris", WS_POPUP, 0, 0, 1, 1, nullptr,
+                                   nullptr, wc.hInstance, this);
+        if (m_window && !clicks) {
+            SetLayeredWindowAttributes(m_window, 0, g_testDraw ? 0 : 255, LWA_ALPHA);
+        }
+        if (m_window) {
+            SetPropW(m_window, L"NonRudeHWND", (HANDLE)TRUE);
+        }
+        return m_window != nullptr;
+    }
+    void Destroy() {
+        if (m_window) {
+            SetWindowLongPtrW(m_window, GWLP_USERDATA, 0);
+            DestroyWindow(m_window);
+            m_window = nullptr;
+        }
+    }
+    void Show(const RECT& r) {
+        SetWindowPos(m_window, HWND_TOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+    void Hide() {
+        if (m_window && IsWindowVisible(m_window)) {
+            ShowWindow(m_window, SW_HIDE);
+        }
+    }
+    std::function<LRESULT(HWND, UINT, WPARAM, LPARAM)> onMessage;
+
+    HTHUMBNAIL Add(HWND source, SIZE* size = nullptr) {
+        HTHUMBNAIL picture = nullptr;
+        if (g_testDraw || FAILED(DwmRegisterThumbnail(m_window, source, &picture))) {
+            return nullptr;
+        }
+        if (size) {
+            DwmQueryThumbnailSourceSize(picture, size);
+        }
+        return picture;
+    }
+    // `part` is what's shown of it.
+    static void Put(HTHUMBNAIL picture, const RECT& to, BYTE opacity = 255, const RECT* part = nullptr) {
+        DWM_THUMBNAIL_PROPERTIES p{};
+        p.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_RECTDESTINATION | (part ? DWM_TNP_RECTSOURCE : 0);
+        p.fVisible = to.right > to.left && to.bottom > to.top && opacity > 0;
+        p.opacity = opacity;
+        p.rcDestination = to;
+        if (part) {
+            p.rcSource = *part;
+        }
+        DwmUpdateThumbnailProperties(picture, &p);
+    }
+
+   private:
+    static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+        if (message == WM_NCCREATE) {
+            SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lParam)->lpCreateParams);
+        }
+        auto* self = (PictureHost*)GetWindowLongPtrW(window, GWLP_USERDATA);
+        return self && self->onMessage ? self->onMessage(window, message, wParam, lParam) : DefWindowProcW(window, message, wParam, lParam);
+    }
+    HWND m_window = nullptr;
+};
+
+class Pulls {
+   public:
+    enum Effect { kNone, kPull, kShrink };
+    // Where a window goes on the screen: its small picture in the dock.
+    std::function<bool(HWND, Box&)> goalOf;
+    DockSide side = DockSide::kBottom;
+
+    void Destroy() {
+        for (auto& [window, was] : m_tamed) {
+            Tame(window, false);
+        }
+        m_moves.clear();
+        for (auto& [window, mini] : m_minis) {
+            DwmUnregisterThumbnail(mini.picture);
+        }
+        m_minis.clear();
+        m_all.Destroy();
+        m_dock.Destroy();
+    }
+    HWND Moving() const { return m_all.Window(); }
+    HWND Minis() const { return m_dock.Window(); }
+    bool Ours(HWND window) const { return window && (window == m_all.Window() || window == m_dock.Window()); }
+
+    // Remembers where windows are, as a minimized one can't tell anymore, and
+    // turns off what Windows does when they're minimized.
+    void Look(const std::vector<HWND>& windows) {
+        const bool own = Animated();
+        for (HWND window : windows) {
+            RECT r;
+            if (!IsIconic(window) && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) {
+                m_places[window] = r;
+            }
+            if (own != m_tamed.contains(window)) {
+                Tame(window, own);
+                own ? (void)(m_tamed[window] = true) : (void)m_tamed.erase(window);
+            }
+        }
+        std::erase_if(m_places, [](auto& one) { return !IsWindow(one.first); });
+        std::erase_if(m_tamed, [](auto& one) { return !IsWindow(one.first); });
+    }
+    static bool Animated() {
+        BOOL on = TRUE;
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
+        return on && g_settings.minimize != kNone && !g_testDraw;
+    }
+    // Where it was, or will be.
+    RECT PlaceOf(HWND window) const {
+        if (const auto at = m_places.find(window); at != m_places.end()) {
+            return at->second;
+        }
+        WINDOWPLACEMENT placement{};
+        placement.length = sizeof(placement);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        RECT r{};
+        if (GetWindowPlacement(window, &placement) && GetMonitorInfoW(MonitorFromRect(&placement.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mi)) {
+            r = placement.rcNormalPosition;
+            OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+            if (placement.flags & WPF_RESTORETOMAXIMIZED) {
+                r = mi.rcWork;
+            }
+        }
+        return r;
+    }
+
+    // A window goes into the dock, or comes back and `done` shows it.
+    bool Start(HWND window, bool out, const RECT& screen, std::function<void()> done = nullptr) {
+        const double now = Seconds();
+        std::erase_if(m_moves, [&](auto& move) { return move->window == window; });
+        // Not all at once, when everything gets minimized.
+        if (!Animated() || m_moves.size() > 2 || !m_all.Create()) {
+            return false;
+        }
+        auto move = std::make_unique<Move>();
+        move->window = window, move->out = out, move->done = std::move(done), move->screen = screen, move->startedAt = now;
+        const RECT place = PlaceOf(window);
+        move->place = {(float)place.left, (float)place.top, (float)place.right, (float)place.bottom};
+        if (IsRectEmpty(&place) || (!move->goal.W() && !goalOf(window, move->goal))) {
+            return false;
+        }
+        const float length = side == DockSide::kBottom ? move->place.H() : move->place.W();
+        const int count = g_settings.minimize == kPull ? std::clamp((int)(length / 6), 8, 120) : 1;
+        for (int i = 0; i < count; i++) {
+            HTHUMBNAIL picture = m_all.Add(window, &move->size);
+            if (!picture) {
+                return false;
+            }
+            move->pictures.push_back(picture);
+        }
+        if (move->size.cx <= 0 || move->size.cy <= 0) {
+            return false;
+        }
+        Put(*move, out ? 1.0f : 0.0f);
+        if (!m_shown) {
+            m_shown = true;
+            m_all.Show(screen);
+        }
+        m_moves.push_back(std::move(move));
+        return true;
+    }
+    void Stop(HWND window) {
+        std::erase_if(m_moves, [&](auto& move) { return move->window == window; });
+    }
+    bool IsMoving(HWND window) const {
+        return std::any_of(m_moves.begin(), m_moves.end(), [&](auto& move) { return move->window == window; });
+    }
+    bool IsBusy() const { return !m_moves.empty(); }
+
+    // For every frame.
+    void Step() {
+        const double now = Seconds();
+        for (size_t i = 0; i < m_moves.size();) {
+            Move& move = *m_moves[i];
+            const float t = std::min(1.0f, (float)((now - move.startedAt) / (move.out ? 0.38 : 0.46)));
+            bool over = !IsWindow(move.window) || (!move.out && !IsIconic(move.window));
+            goalOf(move.window, move.goal);
+            Put(move, move.out ? 1 - t : t);
+            if (t >= 1) {
+                if (!move.out) {
+                    over = true;
+                } else if (!move.shownAt) {
+                    move.shownAt = now;
+                    if (move.done) {
+                        move.done();
+                    }
+                } else {
+                    // Until the real one is there.
+                    over |= now - move.shownAt > (IsIconic(move.window) ? 0.6 : 0.09);
+                }
+            }
+            if (over) {
+                m_moves.erase(m_moves.begin() + i);
+            } else {
+                i++;
+            }
+        }
+        if (m_moves.empty() && m_shown) {
+            m_shown = false;
+            m_all.Hide();
+        }
+    }
+
+    struct Mini {
+        HWND window;
+        Box place;        // On the screen.
+        float opacity = 1;
+    };
+    // The pictures that stay in the dock. `area` is the dock's.
+    void SetMinis(const std::vector<Mini>& all, const RECT& area) {
+        if (all.empty()) {
+            if (!m_minis.empty()) {
+                for (auto& [window, one] : m_minis) {
+                    DwmUnregisterThumbnail(one.picture);
+                }
+                m_minis.clear();
+                m_dock.Hide();
+            }
+            return;
+        }
+        if (!m_dock.Create()) {
+            return;
+        }
+        if (m_minis.empty() || !EqualRect(&area, &m_area)) {
+            m_area = area;
+            m_dock.Show(area);
+        }
+        for (auto at = m_minis.begin(); at != m_minis.end();) {
+            if (std::none_of(all.begin(), all.end(), [&](const Mini& mini) { return mini.window == at->first; })) {
+                DwmUnregisterThumbnail(at->second.picture);
+                at = m_minis.erase(at);
+            } else {
+                ++at;
+            }
+        }
+        for (const Mini& mini : all) {
+            auto at = m_minis.find(mini.window);
+            if (at == m_minis.end()) {
+                Shown shown;
+                shown.picture = m_dock.Add(mini.window, &shown.size);
+                if (!shown.picture) {
+                    continue;
+                }
+                at = m_minis.emplace(mini.window, shown).first;
+            }
+            Shown& shown = at->second;
+            const RECT r = Rounded(mini.place, area.left, area.top);
+            const BYTE opacity = IsMoving(mini.window) ? 0 : (BYTE)(255 * std::clamp(mini.opacity, 0.0f, 1.0f));
+            if (!EqualRect(&r, &shown.place) || opacity != shown.opacity) {
+                shown.place = r, shown.opacity = opacity;
+                PictureHost::Put(shown.picture, r, opacity);
+            }
+        }
+    }
+    // How big a window is, for the shape of its picture.
+    SIZE SizeOf(HWND window) const {
+        if (const auto at = m_minis.find(window); at != m_minis.end() && at->second.size.cx > 0) {
+            return at->second.size;
+        }
+        const RECT r = PlaceOf(window);
+        return {std::max(1L, r.right - r.left), std::max(1L, r.bottom - r.top)};
+    }
+
+   private:
+    struct Move {
+        HWND window;
+        bool out = false;
+        std::function<void()> done;
+        RECT screen{};
+        Box place, goal;
+        SIZE size{};
+        std::vector<HTHUMBNAIL> pictures;
+        double startedAt = 0, shownAt = 0;
+        ~Move() {
+            for (HTHUMBNAIL picture : pictures) {
+                DwmUnregisterThumbnail(picture);
+            }
+        }
+    };
+    struct Shown {
+        HTHUMBNAIL picture = nullptr;
+        SIZE size{};
+        RECT place{};
+        int opacity = -1;
+    };
+
+    static RECT Rounded(const Box& b, LONG x, LONG y) {
+        return {std::lround(b.left) - x, std::lround(b.top) - y, std::lround(b.right) - x, std::lround(b.bottom) - y};
+    }
+    static void Tame(HWND window, bool on) {
+        BOOL off = on;
+        DwmSetWindowAttribute(window, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof(off));
+    }
+    void Put(Move& move, float t) {
+        if (move.pictures.size() == 1) {
+            const float k = Smooth(t);
+            const Box& a = move.place, &b = move.goal;
+            const Box now{a.left + (b.left - a.left) * k, a.top + (b.top - a.top) * k, a.right + (b.right - a.right) * k, a.bottom + (b.bottom - a.bottom) * k};
+            PictureHost::Put(move.pictures[0], Rounded(now, move.screen.left, move.screen.top));
+            return;
+        }
+        const auto strips = PullWindow(move.place, move.goal, t, (int)move.pictures.size(), side);
+        for (size_t i = 0; i < strips.size(); i++) {
+            const Strip& s = strips[i];
+            const LONG w = move.size.cx, h = move.size.cy;
+            RECT part{0, 0, w, h};
+            if (side == DockSide::kBottom) {
+                part.top = std::lround(s.from * h), part.bottom = std::lround(s.to * h);
+            } else if (side == DockSide::kRight) {
+                part.left = std::lround(s.from * w), part.right = std::lround(s.to * w);
+            } else {
+                part.left = std::lround((1 - s.to) * w), part.right = std::lround((1 - s.from) * w);
+            }
+            PictureHost::Put(move.pictures[i], Rounded(s.place, move.screen.left, move.screen.top), 255, &part);
+        }
+    }
+
+    PictureHost m_all, m_dock;
+    bool m_shown = false;
+    RECT m_area{};
+    std::vector<std::unique_ptr<Move>> m_moves;
+    std::map<HWND, Shown> m_minis;
+    std::map<HWND, RECT> m_places;
+    std::map<HWND, bool> m_tamed;
+};

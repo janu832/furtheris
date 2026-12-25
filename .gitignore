@@ -1,0 +1,6 @@
+build/
+ref/
+# Pictures that others have drawn. They only go into builds for testing.
+res/icons/
+res/icons.rc
+film/

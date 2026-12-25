@@ -1,0 +1,28 @@
+#include <windows.h>
+1 RT_MANIFEST "furtheris.manifest"
+1 ICON "furtheris.ico"
+#include "icons.rc"
+INSIDE RCDATA "../build/FurtherisInside.dll"
+1 VERSIONINFO
+FILEVERSION 0,16,6,0
+PRODUCTVERSION 0,16,6,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "janu832"
+      VALUE "FileDescription", "Furtheris"
+      VALUE "FileVersion", "0.16.6"
+      VALUE "ProductName", "Furtheris"
+      VALUE "ProductVersion", "0.16.6"
+      VALUE "OriginalFilename", "Furtheris.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
