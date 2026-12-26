@@ -409,11 +409,14 @@ class Shell {
                     all.push_back(window);
                 }
             }
-            if (HWND cursor = FindWindowW(L"FurtherisCursor", nullptr)) {
-                all.push_back(cursor);
+            if (m_cursorWindow) {
+                all.push_back(m_cursorWindow);
             }
         }
-        m_glass->LookPast(std::move(all));
+        if (all != m_past) {
+            m_past = all;
+            m_glass->LookPast(std::move(all));
+        }
     }
 
     // For a screenshot, our windows can be seen for a while. Meanwhile the glass
@@ -2304,7 +2307,8 @@ class Shell {
             m_settingsWindow.explorerOlder = m_explorer.older;
         }
         m_message.Look(m_screenRect, m_frame.scale);
-        if (now >= m_slowAt) {
+        // Not in the middle of an animation, unless that takes long.
+        if (now >= m_slowAt && (!m_moving || now >= m_slowAt + 0.6)) {
             m_slowAt = now + 0.3;
             Slow(tray);
             if (now >= m_wallpaperAt) {
@@ -2379,7 +2383,9 @@ class Shell {
 
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
+        m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray;
         KeepPose(now);
+        LookPast();  // Some windows are only made when they're needed.
         if (m_canCapture && !m_posing && now >= m_captureAt) {
             // On battery, what moves behind the glass is followed less closely.
             const bool skip = m_status.Get().onBattery && (++m_ticks % 2);
@@ -2502,7 +2508,7 @@ class Shell {
             m_launchpad.Load();
         }
         // It can't see our windows by itself when they're left out of captures.
-        LookPast();  // The cursor may have been started again.
+        m_cursorWindow = FindWindowW(L"FurtherisCursor", nullptr);  // It may have been started again.
         const bool share = m_canCapture && !m_posing && g_settings.inScreenshots != 2 && m_glassCursor.IsRunning();
         if (share != pictures::g_wanted) {
             pictures::g_wanted = share;
@@ -2562,6 +2568,7 @@ class Shell {
             return false;
         }
         m_glass = std::move(glass);
+        m_past.clear();
         LookPast();
         m_scene = std::make_unique<DockScene>(m_glass->Device(), m_glass->painter);
         m_dirty = true;
@@ -2836,6 +2843,8 @@ class Shell {
     std::unique_ptr<Compositor> m_glass;
     std::unique_ptr<Surface> m_dockSurface;
     RECT m_drawnAt{};
+    std::vector<HWND> m_past;  // What the glass looks past.
+    HWND m_cursorWindow = nullptr;
     std::unique_ptr<DockScene> m_scene;
     const double m_startedAt = Seconds();
     double m_retryAt = 0, m_lastTick = 0, m_slowAt = 0, m_targetAt = 0, m_spaceAt = 0, m_trayUntil = 0, m_awakeUntil = 0;
@@ -2918,7 +2927,7 @@ class Shell {
     double m_spaceLookAt = 0, m_poseUntil = 0, m_posedAt = 0, m_captureAt = 0, m_snippingAt = 0;
     std::wstring m_previewKey;
     double m_previewSince = 0, m_previewSeen = 0, m_previewBlockedUntil = 0;
-    bool m_dirty = true, m_fullscreen = false, m_placeAgain = false;
+    bool m_dirty = true, m_moving = false, m_fullscreen = false, m_placeAgain = false;
     BOOL(WINAPI* m_getWindowBand)(HWND, DWORD*) = nullptr;
     DWORD(WINAPI* m_waitForClock)(UINT, const HANDLE*, DWORD) = nullptr;
 };

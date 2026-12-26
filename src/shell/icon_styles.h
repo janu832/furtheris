@@ -2,6 +2,7 @@
 // into its background and what's drawn on it, which works for most of them, as
 // the background is one color or one gradient that reaches the edge.
 #pragma once
+#include "../core/pack.h"
 #include "apps.h"
 
 namespace icon_styles {
@@ -15,6 +16,7 @@ struct Glyph {
     float scale = 0.6f;            // Of the tile it goes on.
     float back = 0;  // How light the background was.
     bool hadPlate = false;         // For tests.
+    pack::Packed packed;           // Instead of `pixels`, while nobody looks.
 };
 
 struct Rgb {
@@ -351,11 +353,21 @@ inline Glyph Glassy(const IconImage& icon) {
 inline int KindOf(int style) { return style == kColor ? 0 : style == kDark ? 1 : 2; }
 inline std::shared_ptr<const Glyph> Made(const IconImage& icon, int kind, bool ahead = false) {
     static std::mutex mutex;
+    std::shared_ptr<const Glyph> made;
     {
         std::lock_guard lock(mutex);
-        if (icon.made && icon.madeFor == kind) {
-            return icon.keep || ahead ? icon.made : std::exchange(icon.made, nullptr);
+        if (icon.made && (icon.madeFor == kind || icon.pixels.empty())) {  // Another look has to do until it's loaded again.
+            made = icon.keep || ahead ? icon.made : std::exchange(icon.made, nullptr);
         }
+    }
+    if (made && made->packed.count) {
+        auto whole = std::make_shared<Glyph>();
+        whole->size = made->size, whole->scale = made->scale, whole->back = made->back, whole->hadPlate = made->hadPlate;
+        whole->pixels = made->packed.Unpack();
+        return whole;
+    }
+    if (made) {
+        return made;
     }
     const auto glyph = std::make_shared<const Glyph>(kind ? Cut(icon, kind == 1) : Glassy(icon));
     if (icon.keep || ahead) {
@@ -375,6 +387,20 @@ inline void MakeAhead(const std::shared_ptr<IconImage>& icon) {
         Made(*icon, KindOf(Current()), true);
     }
 }
+// Only its look stays, which is all that's needed of most. Loaded again for another one.
+inline void KeepLook(IconImage& icon) {
+    const int kind = KindOf(Current());
+    auto glyph = std::make_shared<Glyph>(kind ? Cut(icon, kind == 1) : Glassy(icon));
+    if (glyph->pixels.empty()) {
+        return;
+    }
+    if (glyph->packed.Pack(glyph->pixels)) {
+        glyph->pixels = {};
+    }
+    icon.pixels = {};
+    icon.made = glyph, icon.madeFor = kind, icon.keep = true;
+}
+inline bool IsLookOld(const IconImage& icon) { return icon.pixels.empty() && icon.madeFor != KindOf(Current()); }
 
 inline Rgb WindowsColor() {
     DWORD value = 0, size = sizeof(value);

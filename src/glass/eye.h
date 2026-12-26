@@ -49,6 +49,11 @@ class Eye {
         if (windows != m_hidden || !m_list) {
             m_hidden = std::move(windows);
             m_list = ++Everyone().lists;
+            // One of them may have been seen already.
+            for (Place& p : m_places) {
+                p.on = !IsRectEmpty(&p.r), p.last = {};
+            }
+            SetEvent(Everyone().wake);
         }
     }
     // Of each place, only the newest wish counts. `r` is inside of the screen.

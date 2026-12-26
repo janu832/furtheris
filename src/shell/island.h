@@ -181,13 +181,19 @@ class Island {
             }
         }
         m_canvas.Paint(c.Device(), (float)m_size.cx, (float)m_size.cy, [&](Pen& pen) { m_face.Paint(pen, m_scale, m_paintedAt); });
+        // It's mostly small, in a window with room for when it's open.
+        const LONG more = (LONG)std::ceil(48 * m_scale);
+        const RECT now{m_area.left - m_origin.x - more, 0, m_area.right - m_origin.x + more, m_area.bottom - m_origin.y + more};
+        RECT part;
+        UnionRect(&part, &now, &m_drawnAt);
+        m_drawnAt = now;
         return c.Draw(*m_surface, m_origin, [&](ID3D11RenderTargetView* target, const RECT& area, const Backdrops&) {
             c.painter.Begin(c.Context(), target, area, true);
             if (m_canvas.view) {
                 c.painter.Picture({0, 0, (float)m_size.cx, (float)m_size.cy}, m_canvas.view.Get(), 1);
             }
             c.painter.End();
-        });
+        }, true, &part);
     }
 
    private:
@@ -464,6 +470,7 @@ class Island {
     SIZE m_size{1, 1};
     POINT m_origin{};
     RECT m_area{};
+    RECT m_drawnAt{};
     double m_noticeUntil = 0, m_movedAt = -10, m_overAt = 0, m_playedAt = -10, m_goneAt = 0, m_paintedAt = 0, m_askedAt = -10;
     bool m_shown = false, m_known = false, m_open = false, m_stay = false, m_pressed = false, m_moves = false, m_dirty = true;
 };

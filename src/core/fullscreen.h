@@ -1,5 +1,8 @@
 // Whether a game, a film or a presentation fills the screen.
 #pragma once
+#include <atomic>
+#include <thread>
+
 #include "base.h"
 
 namespace fullscreen {
@@ -18,10 +21,20 @@ inline bool Covers(HWND window, const RECT& screen) {
            r.right >= screen.right && r.bottom >= screen.bottom && !IsOverlay(window);
 }
 
-// A game that has the graphics card for itself.
+// A game that has the graphics card for itself. Explorer knows, and it can be busy, so
+// it's asked by a thread that nobody waits for.
 inline bool IsExclusive() {
-    QUERY_USER_NOTIFICATION_STATE state;
-    return SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN;
+    static std::atomic<bool> is = false;
+    static const bool started = [] {
+        std::thread([] {
+            for (;; Sleep(250)) {
+                QUERY_USER_NOTIFICATION_STATE state;
+                is = SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN;
+            }
+        }).detach();
+        return true;
+    }();
+    return started && is;
 }
 
 }  // namespace fullscreen

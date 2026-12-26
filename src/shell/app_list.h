@@ -97,13 +97,28 @@ class Loader {
     }
 
    private:
-    static constexpr int kIcon = 128;
+    // As large as they get on the screen.
+    static int IconSize() { return GetDpiForSystem() > 120 ? 256 : 128; }
     struct State {
         std::mutex mutex;
         std::vector<App> apps;
         std::atomic<unsigned> serial = 0;
         std::atomic<bool> running = false, stop = false;
     };
+
+    // From 256 to 128 pixels.
+    static std::vector<uint32_t> Half(const std::vector<uint32_t>& from) {
+        std::vector<uint32_t> to(128 * 128);
+        for (int i = 0; i < 128 * 128; i++) {
+            const uint32_t* p = &from[(size_t)(i / 128) * 512 + i % 128 * 2];
+            uint32_t out = 0;
+            for (int k = 0; k < 32; k += 8) {
+                out |= ((p[0] >> k & 255) + (p[1] >> k & 255) + (p[256] >> k & 255) + (p[257] >> k & 255) + 2) / 4 << k;
+            }
+            to[i] = out;
+        }
+        return to;
+    }
 
     static void Run(std::shared_ptr<State> state) {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -158,25 +173,25 @@ class Loader {
                 state->apps = list;
                 state->serial++;
             }
+            const int size = IconSize();
             for (size_t i = 0; i < list.size() && !state->stop; i++) {
-                if (list[i].icon) {
-                    icon_styles::MakeAhead(list[i].icon);  // The look may be another one now.
+                if (list[i].icon && !icon_styles::IsLookOld(*list[i].icon)) {
                     continue;
                 }
-                std::shared_ptr<IconImage> icon = LoadFromSet(list[i].name, list[i].id);
+                const int number = icon_set::Find(list[i].name, list[i].id);
+                std::shared_ptr<IconImage> icon = number ? LoadFromSet(number, size) : nullptr;
                 if (icon) {
                     // One of ours.
                 } else if (list[i].ours) {
                     std::vector<uint32_t> pixels = own::DrawIcon(list[i].id);
-                    icon = pixels.empty() ? nullptr : PrepareIcon(256, 256, std::move(pixels));
+                    icon = pixels.empty() ? nullptr : size == 128 ? PrepareIcon(128, 128, Half(pixels)) : PrepareIcon(256, 256, std::move(pixels));
                 } else {
                     ComPtr<IShellItem> app;
                     SHCreateItemFromParsingName((L"shell:AppsFolder\\" + list[i].id).c_str(), nullptr, IID_PPV_ARGS(&app));
-                    icon = LoadIconOf(app.Get(), kIcon);
+                    icon = LoadIconOf(app.Get(), size);
                 }
                 if (icon) {
-                    icon->keep = true;
-                    icon_styles::MakeAhead(icon);
+                    icon_styles::KeepLook(*icon);
                 }
                 std::lock_guard lock(state->mutex);
                 if (i < state->apps.size() && state->apps[i].id == list[i].id) {

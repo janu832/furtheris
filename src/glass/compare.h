@@ -87,7 +87,7 @@ class Compare {
         for (;;) {
             differ |= Late(context, late);
             QueryPerformanceCounter(&now);
-            if (!late || (now.QuadPart - from.QuadPart) * 500 > second.QuadPart) {
+            if (!late || (now.QuadPart - from.QuadPart) * 1000 > second.QuadPart) {
                 return differ;
             }
             SwitchToThread();
