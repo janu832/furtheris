@@ -187,6 +187,12 @@ inline void Premultiply(std::vector<uint32_t>& pixels) {
     }
 }
 
+// Gives its memory back, which `= {}` and `clear` don't do.
+template <class T>
+void Free(std::vector<T>& list) {
+    std::vector<T>().swap(list);
+}
+
 inline double Seconds() {
     static const double frequency = [] {
         LARGE_INTEGER f;

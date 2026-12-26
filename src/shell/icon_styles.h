@@ -351,12 +351,23 @@ inline Glyph Glassy(const IconImage& icon) {
 
 // How it's drawn: 0 = in its colors on glass, 1 = cut out in its colors, 2 = in white.
 inline int KindOf(int style) { return style == kColor ? 0 : style == kDark ? 1 : 2; }
+inline Glyph Look(const IconImage& icon, int kind) {
+    if (icon.packed) {
+        IconImage whole;
+        whole.size = icon.size, whole.fullBleed = icon.fullBleed, whole.drawing = icon.drawing, whole.pixels = icon.packed->Unpack();
+        if (whole.pixels.empty()) {
+            return {};
+        }
+        return Look(whole, kind);
+    }
+    return kind ? Cut(icon, kind == 1) : Glassy(icon);
+}
 inline std::shared_ptr<const Glyph> Made(const IconImage& icon, int kind, bool ahead = false) {
     static std::mutex mutex;
     std::shared_ptr<const Glyph> made;
     {
         std::lock_guard lock(mutex);
-        if (icon.made && (icon.madeFor == kind || icon.pixels.empty())) {  // Another look has to do until it's loaded again.
+        if (icon.made && (icon.madeFor == kind || !icon.IsWhole())) {  // Another look has to do until it's loaded again.
             made = icon.keep || ahead ? icon.made : std::exchange(icon.made, nullptr);
         }
     }
@@ -369,7 +380,7 @@ inline std::shared_ptr<const Glyph> Made(const IconImage& icon, int kind, bool a
     if (made) {
         return made;
     }
-    const auto glyph = std::make_shared<const Glyph>(kind ? Cut(icon, kind == 1) : Glassy(icon));
+    const auto glyph = std::make_shared<const Glyph>(Look(icon, kind));
     if (icon.keep || ahead) {
         std::lock_guard lock(mutex);
         icon.made = glyph, icon.madeFor = kind;
@@ -383,25 +394,31 @@ inline Rgb WindowsColor();
 inline int Current() { return g_settings.iconStyle == kColor && g_settings.iconDark && IsDark() ? kDark : g_settings.iconStyle; }
 // For the thread that loads an icon.
 inline void MakeAhead(const std::shared_ptr<IconImage>& icon) {
-    if (icon) {
-        Made(*icon, KindOf(Current()), true);
+    if (!icon) {
+        return;
+    }
+    Made(*icon, KindOf(Current()), true);
+    auto packed = std::make_shared<pack::Packed>();
+    if (icon->pixels.size() > 4096 && packed->Pack(icon->pixels)) {
+        icon->packed = std::move(packed);
+        Free(icon->pixels);
     }
 }
 inline const bool kMakesAhead = (g_makeAhead = MakeAhead, true);
 // Only its look stays, which is all that's needed of most. Loaded again for another one.
 inline void KeepLook(IconImage& icon) {
     const int kind = KindOf(Current());
-    auto glyph = std::make_shared<Glyph>(kind ? Cut(icon, kind == 1) : Glassy(icon));
+    auto glyph = std::make_shared<Glyph>(Look(icon, kind));
     if (glyph->pixels.empty()) {
         return;
     }
     if (glyph->packed.Pack(glyph->pixels)) {
-        glyph->pixels = {};
+        Free(glyph->pixels);
     }
-    icon.pixels = {};
+    Free(icon.pixels);
     icon.made = glyph, icon.madeFor = kind, icon.keep = true;
 }
-inline bool IsLookOld(const IconImage& icon) { return icon.pixels.empty() && icon.madeFor != KindOf(Current()); }
+inline bool IsLookOld(const IconImage& icon) { return !icon.IsWhole() && icon.madeFor != KindOf(Current()); }
 
 inline Rgb WindowsColor() {
     DWORD value = 0, size = sizeof(value);

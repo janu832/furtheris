@@ -1,6 +1,7 @@
 // What's in the dock: pinned apps, and the ones with open windows.
 #pragma once
 #include "../core/join.h"
+#include "../core/pack.h"
 #include "../core/base.h"
 #include "../core/settings.h"
 #include "own_apps.h"
@@ -29,6 +30,8 @@ struct IconImage {
     mutable std::shared_ptr<const icon_styles::Glyph> made;
     mutable int madeFor = -1;
     bool keep = false;  // Also after it has been used once.
+    std::shared_ptr<const pack::Packed> packed;  // Instead of `pixels`, which are only needed for the next look.
+    bool IsWhole() const { return packed || !pixels.empty(); }
 };
 
 namespace icon_styles {
@@ -54,6 +57,51 @@ inline std::wstring FileName(const std::wstring& path) {
     return path.substr(path.find_last_of(L'\\') + 1);
 }
 
+// Windows puts icons that are only small in the middle of a thin frame. Takes it off.
+inline void TakeFrameOff(int n, std::vector<uint32_t>& px) {
+    int left = n, top = n, right = -1, bottom = -1;
+    auto seen = [&](int x, int y) { return (px[(size_t)y * n + x] >> 24) > 40; };
+    for (int y = 0; y < n; y++) {
+        for (int x = 0; x < n; x++) {
+            if (seen(x, y)) {
+                left = std::min(left, x), right = std::max(right, x), top = std::min(top, y), bottom = std::max(bottom, y);
+            }
+        }
+    }
+    const int rim = std::max(2, n / 64), from = n * 3 / 10, to = n - from;
+    if (n < 96 || right - left < n * 7 / 10 || bottom - top < n * 7 / 10) {
+        return;
+    }
+    int sides[4] = {}, middle = 0;
+    for (int y = top; y <= bottom; y++) {
+        for (int x = left; x <= right; x++) {
+            if (!seen(x, y)) {
+                continue;
+            }
+            const bool on[] = {x < left + rim, x > right - rim, y < top + rim, y > bottom - rim};
+            for (int i = 0; i < 4; i++) {
+                sides[i] += on[i];
+            }
+            if (!on[0] && !on[1] && !on[2] && !on[3]) {
+                if (x < from || x >= to || y < from || y >= to) {
+                    return;  // A picture.
+                }
+                middle++;
+            }
+        }
+    }
+    if (!middle || *std::min_element(sides, sides + 4) < n * 6 / 10) {
+        return;
+    }
+    for (int y = 0; y < n; y++) {
+        for (int x = 0; x < n; x++) {
+            if (x < from || x >= to || y < from || y >= to) {
+                px[(size_t)y * n + x] = 0;
+            }
+        }
+    }
+}
+
 // Cuts off empty margins, and finds out whether the icon needs a tile.
 // `edge` is how solid something has to be to count.
 inline std::shared_ptr<IconImage> PrepareIcon(int w, int h, std::vector<uint32_t> px, uint32_t edge = 12) {
@@ -64,6 +112,9 @@ inline std::shared_ptr<IconImage> PrepareIcon(int w, int h, std::vector<uint32_t
         }
     }
     Premultiply(px);
+    if (w == h) {
+        TakeFrameOff(w, px);
+    }
     int left = w, top = h, right = -1, bottom = -1;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {

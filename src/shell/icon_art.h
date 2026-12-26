@@ -74,6 +74,9 @@ class IconArt {
             t.kind = kind;
             const auto glyph = icon_styles::Made(*icon, kind);
             const bool empty = glyph->pixels.empty();
+            if (empty && icon->pixels.empty()) {
+                return nullptr;
+            }
             const int size = empty ? icon->size : glyph->size;
             t.scale = empty ? 0.74f : glyph->scale;
             D3D11_TEXTURE2D_DESC td = Desc(size, size, 0);

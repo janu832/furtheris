@@ -48,6 +48,14 @@ int wmain() {
     auto alpha = [&](int x, int y) { return turned.pixels[y * 64 + x] >> 24; };
     CHECK(turned.scale == 1 && alpha(40, 40) > 230 && alpha(10, 40) < 60 && alpha(16, 25) > 230 && alpha(48, 25) < 60);
 
+    // A small icon in a thin frame is only the small icon, and a ring with something in it stays.
+    std::vector<uint32_t> framed(256 * 256), ring(256 * 256);
+    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
+        const int e = std::max(std::abs(2 * x - 255), std::abs(2 * y - 255)); const bool middle = x >= 104 && x < 152 && y >= 104 && y < 152; const double d = std::hypot(x - 127.5, y - 127.5);
+        framed[y * 256 + x] = middle ? 0xFF2040C0 : e > 245 && e < 251 ? 0xFFC0C0C0 : 0; ring[y * 256 + x] = middle ? 0xFF2040C0 : d > 118 && d < 122 ? 0xFFC0C0C0 : 0;
+    }
+    CHECK(PrepareIcon(256, 256, framed)->size == 48 && PrepareIcon(256, 256, ring)->size > 230);
+
     const std::vector<uint32_t> four = {0xFF000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF000000};
     CHECK((GlassIcons::Scale(four, 2, 1)[0] & 255) >= 127 && (GlassIcons::Scale(four, 2, 1)[0] & 255) <= 128 && GlassIcons::Scale(four, 2, 4)[0] == 0xFF000000);
     GlassLook look; look.style = icon_styles::kTinted; look.tint = {0.1f, 0.2f, 0.3f};

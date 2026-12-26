@@ -299,12 +299,12 @@ class Cards {
             })) {
             m_draw.clear();
         }
+        GetLocalTime(&data.now);  // Also for the gallery, when there are none yet.
+        data.clocks = &ringer.clocks, data.reminders = &ringer.reminders, data.status = status;
         if (m_all.empty()) {
             return Guides();
         }
         TakePhotos();
-        GetLocalTime(&data.now);
-        data.clocks = &ringer.clocks, data.reminders = &ringer.reminders, data.status = status;
         Measure(now);
         m_draw.clear();
         for (auto& c : m_all) {
