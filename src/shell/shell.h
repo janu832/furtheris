@@ -1307,6 +1307,11 @@ class Shell {
                 // Windows moves one of our windows, in a loop of its own.
                 Tick();
                 return 0;
+            case WM_SYSCOMMAND:
+                if ((wParam & 0xFFF0) == SC_CLOSE) {
+                    return 0;  // Alt+F4 isn't meant for the whole desktop.
+                }
+                break;
             case WM_CLOSE:
             case WM_ENDSESSION:
                 if (message == WM_CLOSE || wParam) {
@@ -2424,32 +2429,33 @@ class Shell {
             m_busyAt = now;
         }
         HRESULT hr = S_OK;
+        PCWSTR what = L"Dock";
         if (m_dirty) {
             hr = DrawDock();
         }
-        if (SUCCEEDED(hr) && drawBar) hr = m_bar.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawIsland) hr = m_island.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawPopup) hr = m_popup.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawSearch) hr = m_search.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawCenter) hr = m_center.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawApps) hr = m_launchpad.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawNotes) hr = m_notes.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawSettings) hr = m_settingsWindow.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawTabs) hr = m_switcher.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawBanner) hr = m_banner.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawWindows) hr = m_overview.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawClock) hr = m_clock.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawMusic) hr = m_music.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawCards) hr = m_cards.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawGallery) hr = m_gallery.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawFolder) hr = m_folder.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawMessage) hr = m_message.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawTray) hr = m_tray.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drawPrompt) hr = m_prompt.Draw(*m_glass);
-        if (SUCCEEDED(hr) && drew) hr = m_glass->Commit();
+        if (SUCCEEDED(hr) && drawBar) hr = m_bar.Draw(*m_glass), what = L"Bar";
+        if (SUCCEEDED(hr) && drawIsland) hr = m_island.Draw(*m_glass), what = L"Island";
+        if (SUCCEEDED(hr) && drawPopup) hr = m_popup.Draw(*m_glass), what = L"Popup";
+        if (SUCCEEDED(hr) && drawSearch) hr = m_search.Draw(*m_glass), what = L"Search";
+        if (SUCCEEDED(hr) && drawCenter) hr = m_center.Draw(*m_glass), what = L"Center";
+        if (SUCCEEDED(hr) && drawApps) hr = m_launchpad.Draw(*m_glass), what = L"Apps";
+        if (SUCCEEDED(hr) && drawNotes) hr = m_notes.Draw(*m_glass), what = L"Notes";
+        if (SUCCEEDED(hr) && drawSettings) hr = m_settingsWindow.Draw(*m_glass), what = L"Settings";
+        if (SUCCEEDED(hr) && drawTabs) hr = m_switcher.Draw(*m_glass), what = L"Tabs";
+        if (SUCCEEDED(hr) && drawBanner) hr = m_banner.Draw(*m_glass), what = L"Banner";
+        if (SUCCEEDED(hr) && drawWindows) hr = m_overview.Draw(*m_glass), what = L"Windows";
+        if (SUCCEEDED(hr) && drawClock) hr = m_clock.Draw(*m_glass), what = L"Clock";
+        if (SUCCEEDED(hr) && drawMusic) hr = m_music.Draw(*m_glass), what = L"Music";
+        if (SUCCEEDED(hr) && drawCards) hr = m_cards.Draw(*m_glass), what = L"Cards";
+        if (SUCCEEDED(hr) && drawGallery) hr = m_gallery.Draw(*m_glass), what = L"Gallery";
+        if (SUCCEEDED(hr) && drawFolder) hr = m_folder.Draw(*m_glass), what = L"Folder";
+        if (SUCCEEDED(hr) && drawMessage) hr = m_message.Draw(*m_glass), what = L"Message";
+        if (SUCCEEDED(hr) && drawTray) hr = m_tray.Draw(*m_glass), what = L"Tray";
+        if (SUCCEEDED(hr) && drawPrompt) hr = m_prompt.Draw(*m_glass), what = L"Prompt";
+        if (SUCCEEDED(hr) && drew) hr = m_glass->Commit(), what = L"all";
         if (FAILED(hr)) {
             // The driver was updated or restarted, for example.
-            Log(Format(L"Drawing failed: 0x%08X, device 0x%08X", hr, m_glass->DeviceState()));
+            Log(Format(L"Drawing failed: %s 0x%08X, device 0x%08X", what, hr, m_glass->DeviceState()));
             LoseGlass();
             m_retryAt = now + 0.5;
         }

@@ -313,6 +313,9 @@ class DesktopWidget {
             SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lParam)->lpCreateParams);
         }
         auto* self = (DesktopWidget*)GetWindowLongPtrW(window, GWLP_USERDATA);
+        if (message == WM_CLOSE && self) {
+            return 0;
+        }
         return self ? self->OnMessage(window, message, wParam, lParam) : DefWindowProcW(window, message, wParam, lParam);
     }
 

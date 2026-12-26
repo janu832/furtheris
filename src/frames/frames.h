@@ -734,6 +734,9 @@ class Frames {
         }
         auto* f = (Frame*)GetWindowLongPtrW(window, GWLP_USERDATA);
         if (f && s_instance) {
+            if (message == WM_CLOSE) {
+                return 0;
+            }
             return s_instance->OnFrameMessage(*f, window, message, wParam, lParam);
         }
         if (s_instance && window == s_instance->m_control) {

@@ -84,6 +84,9 @@ class PictureHost {
             SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lParam)->lpCreateParams);
         }
         auto* self = (PictureHost*)GetWindowLongPtrW(window, GWLP_USERDATA);
+        if (message == WM_CLOSE && self) {
+            return 0;  // Alt+F4 would end the window for good.
+        }
         return self && self->onMessage ? self->onMessage(window, message, wParam, lParam) : DefWindowProcW(window, message, wParam, lParam);
     }
     HWND m_window = nullptr;

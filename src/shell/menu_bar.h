@@ -555,6 +555,9 @@ class MenuBar {
             SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lParam)->lpCreateParams);
         }
         auto* self = (MenuBar*)GetWindowLongPtrW(window, GWLP_USERDATA);
+        if (message == WM_CLOSE && self) {
+            return 0;  // Alt+F4 would end the window for good.
+        }
         return self ? self->OnMessage(window, message, wParam, lParam) : DefWindowProcW(window, message, wParam, lParam);
     }
 

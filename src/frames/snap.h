@@ -50,7 +50,7 @@ class SnapHint {
         }
         if (!m_window) {
             WNDCLASSW wc{};
-            wc.lpfnWndProc = DefWindowProcW;
+            wc.lpfnWndProc = [](HWND window, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT { return message == WM_CLOSE ? 0 : DefWindowProcW(window, message, wParam, lParam); };
             wc.hInstance = GetModuleHandleW(nullptr);
             wc.lpszClassName = L"FurtherisSnap";
             wc.hbrBackground = CreateSolidBrush(RGB(110, 165, 235));

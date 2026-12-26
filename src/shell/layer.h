@@ -14,7 +14,7 @@ class Layer {
         }
         WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
-        wc.lpfnWndProc = DefWindowProcW;
+        wc.lpfnWndProc = [](HWND window, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT { return message == WM_CLOSE ? 0 : DefWindowProcW(window, message, wParam, lParam); };
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.lpszClassName = name;
         RegisterClassExW(&wc);

@@ -94,6 +94,8 @@ class Compositor {
         }
         if (SUCCEEDED(hr)) {
             out = std::move(s);
+        } else {
+            Log(Format(L"No surface of %d x %d for window %d", (int)s->size.cx, (int)s->size.cy, (int)IsWindow(window)));
         }
         return hr;
     }
@@ -137,6 +139,7 @@ class Compositor {
         POINT offset;
         HRESULT hr = s.surface->BeginDraw(&now, IID_PPV_ARGS(&texture), &offset);
         if (FAILED(hr)) {
+            Log(Format(L"Couldn't draw %d-%d, %d-%d of %d x %d", now.left, now.right, now.top, now.bottom, s.size.cx, s.size.cy));
             return hr;
         }
         ComPtr<ID3D11RenderTargetView> target;
