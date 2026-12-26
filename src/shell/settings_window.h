@@ -306,7 +306,7 @@ class SettingsWindow {
 
     // Only what one has to know.
     PCWSTR Hint(const Row& row) const {
-        if (row.choice == &Settings::inScreenshots && g_settings.inScreenshots == 2) {
+        if (row.choice == &Settings::inScreenshots && g_settings.inScreenshots == 2 && Eye::s_failed) {
             return T(L"Szkło załamuje wtedy tylko tapetę");
         }
         if (row.kind != Row::Toggle) {

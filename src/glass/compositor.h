@@ -110,6 +110,7 @@ class Compositor {
         m_screen.Stop();
         m_soft.Outdated();
     }
+    void LookPast(std::vector<HWND> windows) { m_screen.LookPast(std::move(windows)); }
     void CaptureAnew() { m_screen.whole = true; }
     bool Capturing() const { return m_screen.complete; }
     void WallpaperChanged() {

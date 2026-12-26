@@ -377,8 +377,8 @@ class Shell {
     }
 
     void ApplyAffinity() {
-        m_canCapture = g_settings.inScreenshots != 2;
-        const bool seen = !m_canCapture || m_posing;
+        m_canCapture = true;
+        const bool seen = g_settings.inScreenshots == 2 || m_posing;
         for (HWND window : Glass()) {
             // Without this, the glass would capture and refract itself. If it
             // can't be done, there's the wallpaper behind the glass.
@@ -392,7 +392,27 @@ class Shell {
         if (!m_canCapture && m_glass) {
             m_glass->StopCapture();
         }
+        LookPast();
         InvalidateAll();
+    }
+
+    // If everyone can see our windows, the glass has to look past them, and past its cursor.
+    void LookPast() {
+        if (!m_glass) {
+            return;
+        }
+        std::vector<HWND> all;
+        if (g_settings.inScreenshots == 2) {
+            for (HWND window : Glass()) {
+                if (window) {
+                    all.push_back(window);
+                }
+            }
+            if (HWND cursor = FindWindowW(L"FurtherisCursor", nullptr)) {
+                all.push_back(cursor);
+            }
+        }
+        m_glass->LookPast(std::move(all));
     }
 
     // For a screenshot, our windows can be seen for a while. Meanwhile the glass
@@ -983,6 +1003,8 @@ class Shell {
             m_posing = false;
             ApplyAffinity();
             SetShortcuts();
+            s.Save();
+            m_glassCursor.SettingsChanged();
         }
         if (s.menuBar != m_was.menuBar) {
             ShowWindow(m_bar.Window(), s.menuBar && !m_fullscreen ? SW_SHOWNOACTIVATE : SW_HIDE);
@@ -2476,7 +2498,8 @@ class Shell {
             m_launchpad.Load();
         }
         // It can't see our windows by itself when they're left out of captures.
-        const bool share = m_canCapture && !m_posing && m_glassCursor.IsRunning();
+        LookPast();  // The cursor may have been started again.
+        const bool share = m_canCapture && !m_posing && g_settings.inScreenshots != 2 && m_glassCursor.IsRunning();
         if (share != pictures::g_wanted) {
             pictures::g_wanted = share;
             InvalidateAll();
@@ -2535,6 +2558,7 @@ class Shell {
             return false;
         }
         m_glass = std::move(glass);
+        LookPast();
         m_scene = std::make_unique<DockScene>(m_glass->Device(), m_glass->painter);
         m_dirty = true;
         m_bar.Lost();

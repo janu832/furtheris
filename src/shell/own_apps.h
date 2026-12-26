@@ -105,14 +105,12 @@ inline void PaintIcon(Pen& pen, const std::wstring& key) {
     const Color white{1, 1, 1};
     if (key == kNotes) {
         Background(pen, {1.0f, 0.80f, 0.42f}, {0.96f, 0.52f, 0.30f});
-        // A sheet with a bent corner, and lines of text.
-        pen.Path({{64, 48}, {158, 48}, {196, 86}, {196, 208}, {64, 208}}, true, white, 0);
-        pen.Path({{64, 48}, {158, 48}, {196, 86}, {196, 208}, {64, 208}}, true, white, 14);
-        pen.Path({{158, 48}, {158, 86}, {196, 86}}, true, {0.98f, 0.78f, 0.60f}, 0);
+        // A soft sheet with lines of text.
+        pen.Fill({54, 42, 202, 214}, 46, white);
         const Color ink{0.80f, 0.42f, 0.26f};
-        pen.Line(84, 112, 168, 112, ink, 10);
-        pen.Line(84, 142, 176, 142, {ink.r, ink.g, ink.b, 0.6f}, 10);
-        pen.Line(84, 172, 142, 172, {ink.r, ink.g, ink.b, 0.6f}, 10);
+        pen.Line(90, 92, 166, 92, ink, 13);
+        pen.Line(90, 128, 166, 128, {ink.r, ink.g, ink.b, 0.6f}, 13);
+        pen.Line(90, 164, 130, 164, {ink.r, ink.g, ink.b, 0.6f}, 13);
     } else if (key == kFiles) {
         Background(pen, {0.36f, 0.78f, 0.98f}, {0.16f, 0.42f, 0.90f});
         // Two panes of glass, one behind the other.
@@ -134,21 +132,23 @@ inline void PaintIcon(Pen& pen, const std::wstring& key) {
         }
     } else if (key == kSystem) {
         Background(pen, {0.62f, 0.66f, 0.74f}, {0.36f, 0.40f, 0.48f});
-        // Three switches in a pane of glass.
-        pen.Fill({48, 52, 208, 204}, 30, {1, 1, 1, 0.30f});
-        for (int i = 0; i < 3; i++) {
-            const float y = 86 + i * 42.0f, x = i == 1 ? 108.0f : 150.0f;
-            pen.Line(76, y, 180, y, {1, 1, 1, 0.75f}, 11);
-            pen.Dot(x, y, 16, white);
-            pen.Dot(x, y, 7, {0.40f, 0.45f, 0.54f});
+        // A wheel with eight round teeth, and a blue middle.
+        for (int i = 0; i < 8; i++) {
+            const float a = i * 0.7854f, x = std::sin(a), y = -std::cos(a);
+            pen.Line(128 + x * 50, 128 + y * 50, 128 + x * 70, 128 + y * 70, white, 32);
+            pen.Dot(128 + x * 70, 128 + y * 70, 16, white);
         }
+        pen.Dot(128, 128, 66, white);
+        pen.Dot(128, 128, 39, {0.46f, 0.50f, 0.58f});
+        pen.Dot(128, 128, 21, {0.24f, 0.56f, 0.99f});
     } else if (key == kViewer) {
         Background(pen, {0.42f, 0.86f, 0.80f}, {0.12f, 0.52f, 0.74f});
         // A picture with a hill and the sun.
-        pen.Fill({46, 58, 210, 198}, 24, white);
-        pen.Path({{64, 178}, {108, 116}, {136, 152}, {158, 130}, {192, 178}}, true, {0.14f, 0.58f, 0.66f}, 0);
-        pen.Path({{64, 178}, {108, 116}, {136, 152}, {158, 130}, {192, 178}}, true, {0.14f, 0.58f, 0.66f}, 8);
-        pen.Dot(166, 98, 15, {0.99f, 0.74f, 0.28f});
+        pen.Fill({42, 50, 214, 206}, 50, white);
+        const Color hill{0.14f, 0.58f, 0.66f};
+        pen.Path({{80, 172}, {110, 126}, {136, 156}, {156, 138}, {178, 172}}, true, hill, 0);
+        pen.Path({{80, 172}, {110, 126}, {136, 156}, {156, 138}, {178, 172}}, true, hill, 22);
+        pen.Dot(164, 96, 16, {0.99f, 0.74f, 0.28f});
     } else if (key == kReminders) {
         Background(pen, {0.99f, 0.99f, 1.0f}, {0.84f, 0.86f, 0.91f});
         // Things to do, and one that's done.
@@ -174,10 +174,10 @@ inline void PaintIcon(Pen& pen, const std::wstring& key) {
         pen.Dot(128, 128, 8, {0.98f, 0.55f, 0.16f});
     } else if (key == kCalculator) {
         Background(pen, {0.34f, 0.36f, 0.42f}, {0.14f, 0.15f, 0.19f});
-        pen.Fill({58, 50, 198, 92}, 14, {1, 1, 1, 0.92f});
+        pen.Fill({58, 48, 198, 92}, 22, {1, 1, 1, 0.92f});
         for (int i = 0; i < 12; i++) {
             const float x = 76 + i % 4 * 34.7f, y = 122 + i / 4 * 36.0f;
-            pen.Dot(x, y, 13, i % 4 == 3 ? Color{0.99f, 0.62f, 0.20f} : Color{1, 1, 1, 0.55f});
+            pen.Dot(x, y, 14.5f, i % 4 == 3 ? Color{0.99f, 0.62f, 0.20f} : Color{1, 1, 1, 0.55f});
         }
     } else if (key == kWeather) {
         Background(pen, {0.24f, 0.56f, 0.94f}, {0.46f, 0.78f, 0.98f});
@@ -250,6 +250,15 @@ inline std::vector<uint32_t> DrawIcon(const std::wstring& key) {
     std::vector<uint32_t> pixels(256 * 256);
     if (FAILED(target->EndDraw()) || FAILED(bitmap->CopyPixels(nullptr, 256 * 4, 256 * 256 * 4, (BYTE*)pixels.data()))) {
         return {};
+    }
+    if (key == kCalendar) {
+        // A whole page, so it's round by itself.
+        for (int i = 0; i < 256 * 256; i++) {
+            const float x = std::max(0.0f, std::fabs(i % 256 - 127.5f) - 52), y = std::max(0.0f, std::fabs(i / 256 - 127.5f) - 52);
+            const auto a = (uint32_t)(256 * std::clamp(76.5f - std::sqrt(x * x + y * y), 0.0f, 1.0f));
+            const uint32_t c = pixels[i];
+            pixels[i] = (((c >> 8 & 0xFF00FF) * a) & 0xFF00FF00) | (((c & 0xFF00FF) * a >> 8) & 0xFF00FF);
+        }
     }
     return pixels;
 }

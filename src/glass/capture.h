@@ -2,6 +2,7 @@
 // Cursor by janu832.
 #pragma once
 #include "../core/base.h"
+#include "eye.h"
 
 static bool Intersects(const RECT& a, const RECT& b) {
     RECT r;
@@ -56,6 +57,44 @@ static float HdrWhiteScale(IDXGIOutput* output) {
     return 80.0f / 200.0f;
 }
 
+// What to look at to see `r` of a screen: in steps, so that it isn't always somewhere
+// else, and in one of a few sizes, as there's something to be made for each.
+inline RECT LookFor(const RECT& r, LONG w, LONG h) {
+    auto fit = [](LONG from, LONG to, LONG all, std::initializer_list<LONG> sizes) {
+        from = std::max(0L, from & ~63), to = std::min(all, (to + 63) & ~63);
+        LONG size = all;
+        for (LONG s : sizes) {
+            if (s >= to - from) {
+                size = std::min(all, s);
+                break;
+            }
+        }
+        from = std::min(from, all - size);
+        return std::pair(from, from + size);
+    };
+    const auto [left, right] = fit(r.left, r.right, w, {384, 768, 1280});
+    const auto [top, bottom] = fit(r.top, r.bottom, h, {128, 256, 384, 768});
+    return {left, top, right, bottom};
+}
+
+// Makes one of those that are close together, if there isn't much between them.
+inline void MergeLooks(std::vector<RECT>& looks) {
+    auto size = [](const RECT& r) { return (LONGLONG)(r.right - r.left) * (r.bottom - r.top); };
+    for (bool again = true; std::exchange(again, false);) {
+        for (size_t i = 0; i < looks.size() && !again; i++) {
+            for (size_t k = i + 1; k < looks.size() && !again; k++) {
+                RECT both;
+                UnionRect(&both, &looks[i], &looks[k]);
+                if (size(both) <= size(looks[i]) + size(looks[k]) + 200000) {
+                    looks[i] = both;
+                    looks.erase(looks.begin() + k);
+                    again = true;
+                }
+            }
+        }
+    }
+}
+
 // One monitor, captured with Desktop Duplication into a texture of our own.
 struct Screen {
     ComPtr<IDXGIOutput> output;
@@ -74,7 +113,33 @@ struct Screen {
     std::vector<BYTE> metadata;
     bool whole = false;  // The next picture is copied as a whole.
 
+    ULONGLONG wholeEvery = 1500;  // How often it looks past them at the whole screen, in ms.
+    LONG minWidth = 128, margin = 8;  // Of what it looks at.
+    std::unique_ptr<Eye> eye;  // If our windows can be seen by everyone, it looks past them.
+
+    // The windows to look past, or none for the usual way.
+    void LookPast(std::vector<HWND> windows) {
+        if (windows.empty() == !eye) {
+            if (eye) {
+                eye->Hide(std::move(windows));
+            }
+            return;
+        }
+        Stop();
+        texture = nullptr;
+        view = nullptr;
+        desc = {};
+        eye = windows.empty() ? nullptr : std::make_unique<Eye>();
+        if (eye) {
+            eye->Hide(std::move(windows));
+        }
+    }
+
     void Stop() {
+        if (eye) {
+            eye->Rest();
+            m_asked.clear();
+        }
         duplication = nullptr;
         complete = false;
         retryAt = 0;
@@ -160,6 +225,9 @@ struct Screen {
     unsigned Update(ID3D11Device* device,
                     ID3D11DeviceContext* context,
                     const std::vector<RECT>& areas) {
+        if (eye) {
+            return UpdatePast(device, context, areas);
+        }
         if (!duplication) {
             ULONGLONG now = GetTickCount64();
             if (now < retryAt) {
@@ -202,6 +270,125 @@ struct Screen {
     }
 
    private:
+    // The usual capture still tells where something changes. It has our own windows
+    // too, so what they cover is looked at again when they change, which is cheap.
+    unsigned UpdatePast(ID3D11Device* device, ID3D11DeviceContext* context, const std::vector<RECT>& areas) {
+        const ULONGLONG now = GetTickCount64();
+        if (Eye::s_failed) {
+            complete = false;
+            if (now - m_wholeAt > 2000) {
+                m_wholeAt = now;
+                eye->Look(63, rect, true);
+            }
+            return 0;
+        }
+        const LONG w = rect.right - rect.left, h = rect.bottom - rect.top;
+        if (!texture) {
+            desc = {};
+            desc.Width = w, desc.Height = h;
+            desc.MipLevels = desc.ArraySize = 1;
+            desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            desc.SampleDesc.Count = 1;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(device->CreateTexture2D(&desc, nullptr, &texture)) || FAILED(device->CreateShaderResourceView(texture.Get(), nullptr, &view))) {
+                texture = nullptr;
+                return 0;
+            }
+        }
+        // Where something has changed: a bit for each area, and the highest one for elsewhere.
+        bool all = false, elsewhere = false;
+        std::vector<RECT>& rects = m_rects;
+        rects.clear();
+        if (!duplication && now >= retryAt && FAILED(Start(device))) {
+            retryAt = now + 500;
+            duplication = nullptr;
+        }
+        const bool turned = rotation != DXGI_MODE_ROTATION_IDENTITY;
+        rotation = DXGI_MODE_ROTATION_IDENTITY;
+        whiteScale = 1;
+        if (duplication) {
+            DXGI_OUTDUPL_FRAME_INFO info;
+            ComPtr<IDXGIResource> resource;
+            HRESULT hr = duplication->AcquireNextFrame(0, &info, &resource);
+            if (SUCCEEDED(hr)) {
+                if (info.LastPresentTime.QuadPart != 0) {
+                    UINT used = 0;
+                    metadata.resize(std::max<size_t>(info.TotalMetadataBufferSize, 16));
+                    all = turned || !info.TotalMetadataBufferSize || FAILED(duplication->GetFrameMoveRects((UINT)metadata.size(), (DXGI_OUTDUPL_MOVE_RECT*)metadata.data(), &used));
+                    for (UINT i = 0; !all && i < used / sizeof(DXGI_OUTDUPL_MOVE_RECT); i++) {
+                        rects.push_back(((const DXGI_OUTDUPL_MOVE_RECT*)metadata.data())[i].DestinationRect);
+                    }
+                    all = all || FAILED(duplication->GetFrameDirtyRects((UINT)metadata.size(), (RECT*)metadata.data(), &used));
+                    if (!all) {
+                        rects.insert(rects.end(), (const RECT*)metadata.data(), (const RECT*)metadata.data() + used / sizeof(RECT));
+                    }
+                    elsewhere = true;
+                }
+                duplication->ReleaseFrame();
+            } else if (hr != DXGI_ERROR_WAIT_TIMEOUT) {
+                duplication = nullptr;
+                retryAt = now + 200;
+            }
+        } else if (now - m_blindAt > 40) {
+            m_blindAt = now;
+            all = true;  // Nobody tells, so it's looked at again and again.
+        }
+
+        // Each look waits for the next picture of the screen, so there should be few.
+        std::vector<RECT>& looks = m_looks;
+        looks.clear();
+        for (RECT r : areas) {
+            if (IsRectEmpty(&r) || !IntersectRect(&r, &r, &rect)) {
+                continue;
+            }
+            OffsetRect(&r, -rect.left, -rect.top);
+            // With more around it, as what's there is needed next when it moves.
+            const LONG x = std::max(0L, minWidth - (r.right - r.left)) / 2;
+            looks.push_back({r.left - x, r.top - margin, r.right + x, r.bottom + margin});
+        }
+        MergeLooks(looks);
+        for (RECT& r : looks) {
+            r = LookFor(r, w, h);
+            OffsetRect(&r, rect.left, rect.top);
+        }
+        m_asked.resize(std::max(m_asked.size(), looks.size()));
+        for (size_t i = 0; i < looks.size(); i++) {
+            const RECT& r = looks[i];
+            RECT mine = r;
+            OffsetRect(&mine, -rect.left, -rect.top);
+            const bool hit = all || std::any_of(rects.begin(), rects.end(), [&](const RECT& d) { return Intersects(d, mine); });
+            if (hit || !EqualRect(&r, &m_asked[i])) {
+                m_asked[i] = r;
+                eye->Look(i, r);
+            }
+        }
+        for (size_t i = looks.size(); i < m_asked.size(); i++) {
+            m_asked[i] = {};
+        }
+        // Now and then all of it, for what opens next.
+        m_elsewhere |= elsewhere;
+        if (!complete ? now - m_wholeAt > 300 : m_elsewhere && now - m_wholeAt > wholeEvery) {
+            m_wholeAt = now;
+            m_elsewhere = false;
+            eye->Look(63, rect, !complete);
+        }
+
+        unsigned changed = 0;
+        for (const Eye::Seen& seen : eye->Take()) {
+            const LONG cx = seen.at.right - seen.at.left;
+            const D3D11_BOX box{(UINT)(seen.at.left - rect.left), (UINT)(seen.at.top - rect.top), 0, (UINT)(seen.at.right - rect.left), (UINT)(seen.at.bottom - rect.top), 1};
+            if (box.right > desc.Width || box.bottom > desc.Height) {
+                continue;
+            }
+            context->UpdateSubresource(texture.Get(), 0, &box, seen.pixels.data(), cx * 4, 0);
+            complete = complete || EqualRect(&seen.at, &rect);
+            for (size_t i = 0; i < areas.size() && i < 31; i++) {
+                changed |= Intersects(seen.at, areas[i]) ? 1u << i : 0;
+            }
+        }
+        return complete ? changed : 0;
+    }
+
     unsigned Copy(ID3D11Device* device,
                   ID3D11DeviceContext* context,
                   ID3D11Texture2D* frame,
@@ -286,4 +473,7 @@ struct Screen {
 
     std::vector<RECT> m_rects, m_areas;
     int m_emptyFrames = 0;
+    std::vector<RECT> m_asked, m_looks;
+    ULONGLONG m_blindAt = 0, m_wholeAt = 0;
+    bool m_elsewhere = false;
 };

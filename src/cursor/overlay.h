@@ -12,10 +12,9 @@ class SystemCursor {
     bool Init() {
         m_module = LoadLibraryExW(L"magnification.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (m_module) {
-            auto init = (BOOL(WINAPI*)())(void*)GetProcAddress(m_module, "MagInitialize");
-            m_uninit = (BOOL(WINAPI*)())(void*)GetProcAddress(m_module, "MagUninitialize");
             s_show = (BOOL(WINAPI*)(BOOL))(void*)GetProcAddress(m_module, "MagShowSystemCursor");
-            if (!init || !m_uninit || !s_show || !init()) {
+            // Its thread has to be the first one.
+            if (!s_show || !Eye::Ready()) {
                 s_show = nullptr;
             }
         }
@@ -32,7 +31,6 @@ class SystemCursor {
     void Uninit() {
         if (const auto show = s_show.exchange(nullptr)) {
             show(TRUE);
-            m_uninit();
         }
     }
 
@@ -63,7 +61,6 @@ class SystemCursor {
     static inline std::atomic<BOOL(WINAPI*)(BOOL)> s_show = nullptr;
     static inline LPTOP_LEVEL_EXCEPTION_FILTER s_previousFilter = nullptr;
     HMODULE m_module = nullptr;
-    BOOL(WINAPI* m_uninit)() = nullptr;
     bool m_hidden = false;
 };
 
@@ -238,6 +235,8 @@ class Renderer {
                     auto screen = std::make_unique<Screen>();
                     screen->output = output;
                     screen->monitor = desc.Monitor;
+                    screen->wholeEvery = 600;  // It can be anywhere soon.
+                    screen->minWidth = 320, screen->margin = 90;
                     screen->rect = desc.DesktopCoordinates;
                     found = found || desc.Monitor == monitor;
                     screens.push_back(std::move(screen));
@@ -357,6 +356,12 @@ class Renderer {
         changed |= shown != m_shown;
         m_shown = shown;
         return changed;
+    }
+
+    void ForgetPictures() {
+        m_pictures.clear();
+        m_shown = 0;
+        m_lookAt = 0;
     }
 
     // Draws what's in `area` of the desktop.
@@ -576,8 +581,7 @@ class Overlay {
             return false;
         }
         SetLayeredWindowAttributes(m_window, 0, 255, LWA_ALPHA);
-        // Without this, the glass would capture and refract itself.
-        if (!SetWindowDisplayAffinity(m_window, WDA_EXCLUDEFROMCAPTURE)) {
+        if (!Exclude()) {
             Log(Format(L"Cursor: Windows 10 2004 or newer is needed: %u", GetLastError()));
             return false;
         }
@@ -587,6 +591,17 @@ class Overlay {
         ShowWindow(m_window, SW_SHOWNOACTIVATE);
 
         return m_canHide = m_systemCursor.Init();
+    }
+
+    // The glass mustn't capture and refract itself: either nobody can, or it looks past itself.
+    bool Exclude() {
+        const bool seen = g_settings.inScreenshots == 2;
+        if (m_renderer) {
+            for (auto& screen : m_renderer->screens) {
+                screen->LookPast(seen ? std::vector<HWND>{m_window} : std::vector<HWND>{});
+            }
+        }
+        return SetWindowDisplayAffinity(m_window, seen ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE);
     }
 
     void Uninit() {
@@ -742,6 +757,7 @@ class Overlay {
             return false;
         }
         m_renderer = std::move(renderer);
+        Exclude();
         return true;
     }
 
@@ -758,6 +774,7 @@ class Overlay {
             m_settingsChanged = false;
             g_settings.Load();
             m_settings = LookFromSettings();
+            Exclude();
         }
 
         ULONGLONG now = GetTickCount64();
@@ -845,7 +862,11 @@ class Overlay {
         if (visible || m_motion.opacity > 0) {
             const RECT around = Renderer::Area(cursor, std::max(scale, m_motion.size.x));
             redraw |= m_renderer->Capture(around);
-            redraw |= m_renderer->FindPictures(around);
+            if (g_settings.inScreenshots != 2) {
+                redraw |= m_renderer->FindPictures(around);
+            } else {
+                m_renderer->ForgetPictures();  // It sees them itself.
+            }
             Screen* screen = m_renderer->Find(monitor);
             if (!screen->complete) {
                 visible = glass = false;
