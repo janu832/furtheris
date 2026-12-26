@@ -998,13 +998,13 @@ inline Data ExampleData(const Data& real, int kind) {
             d.quotes.emplace(symbols[i], q);
         }
     } else if (kind == kLoad && d.cpu.empty()) {
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < 90; i++) {
             d.cpu.push_back(0.22f + 0.10f * (float)std::sin(i * 0.55) + 0.07f * (float)std::sin(i * 1.7));
             d.memory.push_back(0.46f + 0.02f * (float)std::sin(i * 0.3));
         }
         d.load.cpu = d.cpu.back(), d.load.memory = d.memory.back();
         d.load.total = 16LL << 30, d.load.used = (long long)(d.load.memory * (double)d.load.total);
-        d.heavy = {{T(L"Przeglądarka"), 0.09f, 900LL << 20}, {T(L"Muzyka"), 0.03f, 210LL << 20}, {T(L"Poczta"), 0.01f, 160LL << 20}};
+        d.heavy = {{T(L"Przeglądarka"), 9.0f, 900LL << 20}, {T(L"Muzyka"), 3.0f, 210LL << 20}, {T(L"Poczta"), 1.0f, 160LL << 20}};
     } else if (kind == kReminders && (!d.reminders || std::all_of(d.reminders->all.begin(), d.reminders->all.end(), [](auto& r) { return r.done; }))) {
         static schedule::Reminders some;
         some.lists = {{1, 0, T(L"Przypomnienia")}, {2, 1, T(L"Dom")}}, some.all.clear();
