@@ -326,7 +326,6 @@ struct Screen {
                     if (!all) {
                         rects.insert(rects.end(), (const RECT*)metadata.data(), (const RECT*)metadata.data() + used / sizeof(RECT));
                     }
-                    elsewhere = true;
                 }
                 duplication->ReleaseFrame();
             } else if (hr != DXGI_ERROR_WAIT_TIMEOUT) {
@@ -337,6 +336,7 @@ struct Screen {
             m_blindAt = now;
             all = true;  // Nobody tells, so it's looked at again and again.
         }
+        elsewhere = all;
 
         // Each look waits for the next picture of the screen, so there should be few.
         std::vector<RECT>& looks = m_looks;
@@ -366,6 +366,12 @@ struct Screen {
                 eye->Look(i, r);
             }
         }
+        for (const RECT& d : rects) {
+            elsewhere = elsewhere || std::none_of(looks.begin(), looks.end(), [&](RECT l) {
+                OffsetRect(&l, -rect.left, -rect.top);
+                return d.left >= l.left && d.top >= l.top && d.right <= l.right && d.bottom <= l.bottom;
+            });
+        }
         for (size_t i = looks.size(); i < m_asked.size(); i++) {
             m_asked[i] = {};
         }
@@ -389,7 +395,11 @@ struct Screen {
             UnionRect(&touched, &touched, &here);
             complete = complete || EqualRect(&seen.at, &rect);
             for (size_t i = 0; i < areas.size() && i < 31; i++) {
-                changed |= Intersects(seen.at, areas[i]) ? 1u << i : 0;
+                RECT part;
+                const bool same = std::any_of(seen.same.begin(), seen.same.end(), [&](const RECT& s) {
+                    return IntersectRect(&part, &seen.at, &areas[i]) && part.left >= s.left && part.top >= s.top && part.right <= s.right && part.bottom <= s.bottom;
+                });
+                changed |= !same && Intersects(seen.at, areas[i]) ? 1u << i : 0;
             }
         }
         return complete ? changed : 0;

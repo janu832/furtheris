@@ -691,6 +691,9 @@ class Overlay {
                     self->m_renderer->snapshot.Start();
                 }
                 return 0;
+            case WM_INPUT:
+                self->WakeUp();
+                break;
             case WM_CLOSE:
                 SetEvent(self->m_exitEvent);
                 return 0;
@@ -711,7 +714,32 @@ class Overlay {
                      GetSystemMetrics(SM_CYVIRTUALSCREEN), SWP_NOACTIVATE);
     }
 
+    // While the mouse rests and nothing moves behind it, there's no need for every
+    // frame. The first move ends that at once, as Windows tells about it.
+    bool Rest() {
+        if (GetTickCount64() - m_busyAt < 600) {
+            return false;
+        }
+        RAWINPUTDEVICE mouse{1, 2, RIDEV_INPUTSINK, m_window};
+        if (!m_listens && !(m_listens = RegisterRawInputDevices(&mouse, 1, sizeof(mouse)))) {
+            return false;
+        }
+        MsgWaitForMultipleObjects(1, &m_exitEvent, FALSE, 40, QS_ALLINPUT);
+        return true;
+    }
+    void WakeUp() {
+        m_busyAt = GetTickCount64();
+        if (m_listens) {
+            RAWINPUTDEVICE mouse{1, 2, RIDEV_REMOVE, nullptr};
+            RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
+            m_listens = false;
+        }
+    }
+
     void WaitForNextFrame() {
+        if (Rest()) {
+            return;
+        }
         if (m_waitForClock) {
             DWORD result = m_waitForClock(1, &m_exitEvent, 100);
             if (result != WAIT_FAILED) {
@@ -846,6 +874,9 @@ class Overlay {
         bool showing = known && (ci.flags & CURSOR_SHOWING) && !(ci.flags & CURSOR_SUPPRESSED) && ci.hCursor;
         POINT cursor = known ? ci.ptScreenPos : m_cursor;
         bool moved = cursor.x != m_cursor.x || cursor.y != m_cursor.y;
+        if (moved) {
+            WakeUp();
+        }
 
         bool glass = known && !m_fullscreen;
         Shape shape = Shape::Count;
@@ -975,6 +1006,7 @@ class Overlay {
                 constants.head -= 0.7f * SmoothStep(m_settings.hideSpeed, m_settings.hideSpeed * 1.5f, m_speed);
             }
             if (redraw) {
+                WakeUp();
                 hr = m_renderer->Draw(cursor, area, m_windowOrigin, constants, m_motion.from, m_motion.to);
                 m_blurred = constants.pathCount > 0;
             }
@@ -1005,6 +1037,8 @@ class Overlay {
     bool m_displayChanged = false;
     std::unique_ptr<Renderer> m_renderer;
     ULONGLONG m_rendererRetryAt = 0;
+    ULONGLONG m_busyAt = 0;
+    bool m_listens = false;  // For the first move.
     SystemCursor m_systemCursor;
     bool m_canHide = false;
     GlassMotion m_motion;

@@ -16,6 +16,7 @@ class Eye {
     struct Seen {
         RECT at;
         std::vector<uint32_t> pixels;  // BGRA, without gaps.
+        std::vector<RECT> same;        // Where it's as it was, of the places that are looked at.
     };
     static inline std::atomic<bool> s_failed = false;  // For now. It's tried again.
 
@@ -122,18 +123,23 @@ class Eye {
     }
 
     // Enough to notice a change. In four lanes, as it's for every picture.
-    static uint64_t Sum(const std::vector<uint32_t>& pixels) {
+    // Of `part` of `pixels`, which are what's in `all`.
+    static uint64_t Sum(const std::vector<uint32_t>& pixels, const RECT& all, const RECT& part) {
         uint64_t lane[4] = {1, 2, 3, 4};
-        size_t i = 0;
-        for (; i + 8 <= pixels.size(); i += 8) {
-            for (size_t k = 0; k < 4; k++) {
-                uint64_t two;
-                memcpy(&two, &pixels[i + k * 2], 8);
-                lane[k] = (std::rotl(lane[k], 23) ^ two) * 0x9E3779B97F4A7C15ull;
+        const size_t wide = all.right - all.left, count = part.right - part.left;
+        for (LONG y = part.top; y < part.bottom; y++) {
+            const uint32_t* row = &pixels[(y - all.top) * wide + (part.left - all.left)];
+            size_t i = 0;
+            for (; i + 8 <= count; i += 8) {
+                for (size_t k = 0; k < 4; k++) {
+                    uint64_t two;
+                    memcpy(&two, row + i + k * 2, 8);
+                    lane[k] = (std::rotl(lane[k], 23) ^ two) * 0x9E3779B97F4A7C15ull;
+                }
             }
-        }
-        for (; i < pixels.size(); i++) {
-            lane[0] = (std::rotl(lane[0], 23) ^ pixels[i]) * 0x9E3779B97F4A7C15ull;
+            for (; i < count; i++) {
+                lane[0] = (std::rotl(lane[0], 23) ^ row[i]) * 0x9E3779B97F4A7C15ull;
+            }
         }
         return lane[0] ^ std::rotl(lane[1], 17) ^ std::rotl(lane[2], 31) ^ std::rotl(lane[3], 47);
     }
@@ -284,7 +290,7 @@ class Eye {
                     continue;
                 }
                 const bool ok = LookAt(r, hidden, list, pixels);
-                const uint64_t sum = ok ? Sum(pixels) : 0;
+                const uint64_t sum = ok ? Sum(pixels, r, r) : 0;
                 {
                     std::lock_guard lock(all.mutex);
                     all.busy = nullptr;
@@ -295,15 +301,24 @@ class Eye {
                     } else if (wanted) {
                         Place& p = eye->m_places[place];
                         if (std::exchange(p.always, false) || !EqualRect(&p.last, &r) || p.sum != sum) {
-                            // What it had for other places is covered by this now.
+                            // Of other places, it has now what this one has.
+                            std::vector<RECT> same;
                             for (Place& other : eye->m_places) {
-                                if (RECT both; IntersectRect(&both, &other.last, &r)) {
+                                RECT both;
+                                if (&other == &p || !IntersectRect(&both, &other.last, &r)) {
+                                    continue;
+                                }
+                                if (!EqualRect(&both, &other.last)) {
                                     other.last = {};
+                                } else if (const uint64_t now = Sum(pixels, r, both); now != other.sum) {
+                                    other.sum = now;
+                                } else {
+                                    same.push_back(both);
                                 }
                             }
                             p.last = r, p.sum = sum;
                             std::erase_if(eye->m_seen, [&](const Seen& s) { return EqualRect(&s.at, &r); });
-                            eye->m_seen.push_back({r, std::exchange(pixels, {})});
+                            eye->m_seen.push_back({r, std::exchange(pixels, {}), std::move(same)});
                         }
                     }
                 }
