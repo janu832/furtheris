@@ -513,11 +513,19 @@ class Files : public FileBrowser, private IDropTarget {
             if (Ui::Width(name, size) <= width) {
                 lines = {name};
             } else {
-                size_t n = 1, cut = 0;
-                while (n < name.size() && Ui::Width(name.substr(0, n + 1), size) <= width) {
-                    n++;
-                    if (std::wstring(L" -_.,)").find(name[n - 1]) != std::wstring::npos || (n < name.size() && name[n] == L'(')) {
-                        cut = n;
+                // How many letters fit, by halves: measuring takes the longest here.
+                auto most = [](size_t from, size_t to, auto&& fits) {
+                    while (from < to) {
+                        const size_t middle = (from + to + 1) / 2;
+                        fits(middle) ? (void)(from = middle) : (void)(to = middle - 1);
+                    }
+                    return from;
+                };
+                const size_t n = most(1, name.size(), [&](size_t i) { return Ui::Width(name.substr(0, i), size) <= width; });
+                size_t cut = 0;
+                for (size_t i = 2; i <= n; i++) {
+                    if (std::wstring(L" -_.,)").find(name[i - 1]) != std::wstring::npos || (i < name.size() && name[i] == L'(')) {
+                        cut = i;
                     }
                 }
                 if (cut < n / 2) {
@@ -526,10 +534,7 @@ class Files : public FileBrowser, private IDropTarget {
                 std::wstring rest = name.substr(cut);
                 if (Ui::Width(rest, size) > width) {
                     const std::wstring end = rest.substr(rest.size() - std::min<size_t>(rest.size(), 7));
-                    size_t keep = rest.size() - end.size();
-                    while (keep > 0 && Ui::Width(rest.substr(0, keep) + L"…" + end, size) > width) {
-                        keep--;
-                    }
+                    const size_t keep = most(0, rest.size() - end.size(), [&](size_t i) { return Ui::Width(rest.substr(0, i) + L"…" + end, size) <= width; });
                     rest = rest.substr(0, keep) + L"…" + end;
                 }
                 lines = {name.substr(0, cut), rest};
