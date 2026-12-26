@@ -263,7 +263,7 @@ class WidgetGallery : public Panel {
         }
         pen.t->SetTransform(&at);
         pen.Fill({0, 0, full.width, full.height}, 25, dark ? Color{0.13f, 0.14f, 0.17f, 0.94f} : Color{0.985f, 0.985f, 0.99f, 0.95f});
-        if (kind == cards::kWeather || kind == cards::kStocks) {
+        if (kind == cards::kWeather || kind == cards::kStocks || kind == cards::kLoad || kind == cards::kReminders) {
             const cards::Data shown = cards::ExampleData(*data, kind);
             cards::Painter(pen, dark, shown, m_example, cards::kNothing, cards::kNothing).Paint(kind, size);
         } else {
