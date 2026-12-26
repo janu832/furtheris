@@ -101,9 +101,10 @@ class Compositor {
     // Returns a bit for each area with changes.
     unsigned Capture(const std::vector<RECT>& areas) {
         unsigned changed = m_screen.Update(m_device.Get(), m_context.Get(), areas);
-        if (changed || !m_screen.complete) {
+        if (!m_screen.complete) {
             m_soft.Outdated();
         }
+        m_soft.Outdated(std::exchange(m_screen.touched, {}));
         return changed;
     }
     void StopCapture() {

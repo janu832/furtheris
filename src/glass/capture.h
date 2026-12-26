@@ -2,6 +2,7 @@
 // Cursor by janu832.
 #pragma once
 #include "../core/base.h"
+#include "compare.h"
 #include "eye.h"
 
 static bool Intersects(const RECT& a, const RECT& b) {
@@ -112,6 +113,7 @@ struct Screen {
     HRESULT lastError = S_OK;
     std::vector<BYTE> metadata;
     bool whole = false;  // The next picture is copied as a whole.
+    RECT touched{};      // Of the texture, what may be new since someone emptied this.
 
     ULONGLONG wholeEvery = 1500;  // How often it looks past them at the whole screen, in ms.
     LONG minWidth = 128, margin = 8;  // Of what it looks at.
@@ -228,6 +230,8 @@ struct Screen {
         if (eye) {
             return UpdatePast(device, context, areas);
         }
+        // What there was no time to wait for.
+        const unsigned known = m_late ? m_compare.Late(context, m_late) : 0;
         if (!duplication) {
             ULONGLONG now = GetTickCount64();
             if (now < retryAt) {
@@ -250,7 +254,7 @@ struct Screen {
         HRESULT hr =
             duplication->AcquireNextFrame(complete ? 0 : 50, &info, &resource);
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
-            return false;
+            return known;
         }
         if (FAILED(hr)) {
             // Usually DXGI_ERROR_ACCESS_LOST: a new mode, a full-screen app, or
@@ -259,11 +263,11 @@ struct Screen {
             return false;
         }
 
-        unsigned changed = 0;
+        unsigned changed = known;
         ComPtr<ID3D11Texture2D> frame;
         if (SUCCEEDED(resource.As(&frame)) &&
             (!complete || info.LastPresentTime.QuadPart != 0)) {
-            changed = Copy(device, context, frame.Get(), info, areas);
+            changed |= Copy(device, context, frame.Get(), info, areas);
         }
         duplication->ReleaseFrame();
         return changed;
@@ -381,6 +385,8 @@ struct Screen {
                 continue;
             }
             context->UpdateSubresource(texture.Get(), 0, &box, seen.pixels.data(), cx * 4, 0);
+            const RECT here{(LONG)box.left, (LONG)box.top, (LONG)box.right, (LONG)box.bottom};
+            UnionRect(&touched, &touched, &here);
             complete = complete || EqualRect(&seen.at, &rect);
             for (size_t i = 0; i < areas.size() && i < 31; i++) {
                 changed |= Intersects(seen.at, areas[i]) ? 1u << i : 0;
@@ -446,6 +452,7 @@ struct Screen {
             // The first frames can come before there's a picture in them.
             complete = complete || info.LastPresentTime.QuadPart != 0 ||
                        ++m_emptyFrames >= 20;
+            touched = {0, 0, (LONG)desc.Width, (LONG)desc.Height};
             return ~0u;
         }
 
@@ -454,24 +461,52 @@ struct Screen {
             m_areas.push_back(ToTexture(area));
         }
         const RECT bounds{0, 0, (LONG)desc.Width, (LONG)desc.Height};
+        std::erase_if(rects, [&](RECT& r) { return !IntersectRect(&r, &r, &bounds); });
+        // Is there really something new? While it goes on, it's only asked now and then.
         unsigned changed = 0;
-        for (const RECT& rect : rects) {
-            RECT r;
-            if (!IntersectRect(&r, &rect, &bounds)) {
+        bool ready = false;
+        for (size_t i = 0; i < m_areas.size() && i < 31; i++) {
+            m_parts.clear();
+            for (const RECT& r : rects) {
+                if (RECT part; IntersectRect(&part, &r, &m_areas[i])) {
+                    m_parts.push_back(part);
+                }
+            }
+            if (m_parts.empty()) {
                 continue;
             }
+            const bool sure = i >= Compare::kMost || m_parts.size() > 40 || (m_late >> i & 1) || (m_moving[i] > 3 && ++m_moving[i] % 6);
+            if (!sure && (ready = ready || m_compare.Begin(device, context, frame, view.Get()))) {
+                m_compare.Look(device, context, i, m_parts);
+            } else {
+                changed |= 1u << i;
+            }
+        }
+        for (const RECT& r : rects) {
+            UnionRect(&touched, &touched, &r);
             D3D11_BOX box{(UINT)r.left,  (UINT)r.top,    0,
                           (UINT)r.right, (UINT)r.bottom, 1};
             context->CopySubresourceRegion(texture.Get(), 0, r.left, r.top, 0,
                                            frame, 0, &box);
-            for (size_t i = 0; i < m_areas.size(); i++) {
-                changed |= Intersects(r, m_areas[i]) ? 1u << i : 0;
+        }
+        if (ready) {
+            unsigned late = 0;
+            const unsigned asked = m_compare.Asked(), differ = m_compare.End(context, late);
+            m_late |= late;
+            changed |= differ;
+            for (size_t i = 0; i < Compare::kMost; i++) {
+                if ((asked & ~late) >> i & 1) {
+                    m_moving[i] = differ >> i & 1 ? std::min(m_moving[i] + 1, 1000000) : 0;
+                }
             }
         }
         return changed;
     }
 
-    std::vector<RECT> m_rects, m_areas;
+    std::vector<RECT> m_rects, m_areas, m_parts;
+    Compare m_compare;
+    unsigned m_late = 0;             // Places whose answer hasn't come yet.
+    int m_moving[Compare::kMost]{};  // How often in a row there was something new.
     int m_emptyFrames = 0;
     std::vector<RECT> m_asked, m_looks;
     ULONGLONG m_blindAt = 0, m_wholeAt = 0;
