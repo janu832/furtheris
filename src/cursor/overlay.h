@@ -1,6 +1,7 @@
 // The window the glass cursor is drawn in, and hiding the one of Windows. From
 // Refractive Glass Cursor by janu832.
 #pragma once
+#include "../core/fullscreen.h"
 #include "../glass/capture.h"
 #include "../glass/pictures.h"
 #include "motion.h"
@@ -763,12 +764,11 @@ class Overlay {
     }
 
     static bool IsFullscreen() {
-        QUERY_USER_NOTIFICATION_STATE state;
-        if (SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN) {
+        if (fullscreen::IsExclusive()) {
             return true;
         }
         HWND window = GetForegroundWindow();
-        if (!window || window == GetShellWindow() || (GetWindowLongW(window, GWL_STYLE) & WS_THICKFRAME)) {
+        if (!window || window == GetShellWindow()) {
             return false;
         }
         WCHAR name[32] = L"";
@@ -776,11 +776,8 @@ class Overlay {
         if (wcscmp(name, L"WorkerW") == 0 || wcscmp(name, L"Progman") == 0) {
             return false;
         }
-        RECT rect;
         MONITORINFO mi{sizeof(mi)};
-        return GetWindowRect(window, &rect) && GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mi) &&
-               rect.left <= mi.rcMonitor.left && rect.top <= mi.rcMonitor.top && rect.right >= mi.rcMonitor.right &&
-               rect.bottom >= mi.rcMonitor.bottom;
+        return GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mi) && fullscreen::Covers(window, mi.rcMonitor);
     }
 
     float TargetScale(HMONITOR monitor) const {

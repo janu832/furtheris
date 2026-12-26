@@ -290,6 +290,12 @@ class Eye {
                     } else if (wanted) {
                         Place& p = eye->m_places[place];
                         if (std::exchange(p.always, false) || !EqualRect(&p.last, &r) || p.sum != sum) {
+                            // What it had for other places is covered by this now.
+                            for (Place& other : eye->m_places) {
+                                if (RECT both; IntersectRect(&both, &other.last, &r)) {
+                                    other.last = {};
+                                }
+                            }
                             p.last = r, p.sum = sum;
                             std::erase_if(eye->m_seen, [&](const Seen& s) { return EqualRect(&s.at, &r); });
                             eye->m_seen.push_back({r, std::exchange(pixels, {})});

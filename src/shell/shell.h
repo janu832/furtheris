@@ -29,6 +29,7 @@
 #include "messages.h"
 #include "tray.h"
 #include "location.h"
+#include "../core/fullscreen.h"
 #include "../core/updates.h"
 #include "switcher.h"
 #include "widget_gallery.h"
@@ -824,8 +825,7 @@ class Shell {
         std::vector<schedule::Ring> rings = m_ringer.Look();
         m_ringer.SaveChanges();
         LookAtCalendar(rings);
-        QUERY_USER_NOTIFICATION_STATE state;
-        const bool alone = m_fullscreen && SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN;
+        const bool alone = m_fullscreen && fullscreen::IsExclusive();
         if (alone && std::any_of(rings.begin(), rings.end(), [](const schedule::Ring& ring) { return ring.kind < schedule::Ring::kNote; })) {
             chime::Play(false);  // Nothing can be on top of such a game, so it's shown afterwards.
         }
@@ -1114,6 +1114,15 @@ class Shell {
             }
             return;
         }
+        if (m_spaceTries >= 8 && Seconds() < m_takeAt) {
+            return;  // Something else wants it otherwise. It isn't fought over all the time.
+        }
+        if (m_trayHost.IsOn()) {
+            // While there's a second taskbar, Explorer gives no space to anyone.
+            m_trayHost.Stop();
+            m_trayTryAt = Seconds() + 8;
+            m_trayLast = m_trayTryAt + 25;
+        }
         if (++m_spaceTries <= 8) {
             const RECT& top = m_topSpace.Where();
             Log(Format(L"No space yet: %d-%d, try %d, asked for %d-%d", mi.rcWork.top, mi.rcWork.bottom, m_spaceTries, top.top, top.bottom));
@@ -1127,6 +1136,7 @@ class Shell {
         if (m_spaceTries >= 4 && g_settings.hideTaskbar && m_monitor == MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY)) {
             if (SystemParametersInfoW(SPI_SETWORKAREA, 0, &free, SPIF_SENDCHANGE)) {
                 m_spaceTaken = true;
+                m_takeAt = Seconds() + (5 << std::clamp(m_spaceTries - 6, 0, 7));
                 Log(Format(L"Taken without asking: %d-%d", free.top, free.bottom));
             }
         }
@@ -1541,17 +1551,13 @@ class Shell {
     }
 
     bool IsFullscreen() const {
-        QUERY_USER_NOTIFICATION_STATE state;
-        if (SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN) {
+        if (fullscreen::IsExclusive()) {
             return true;
         }
         HWND window = GetForegroundWindow();
-        RECT r;
         // What gets cut out of the screen should have our windows on it.
-        return window && !IsOurs(window) && !windows::IsDesktop(window) && !windows::IsSnipping(window) && WindowBand(window) <= 1 &&
-               !(GetWindowLongW(window, GWL_STYLE) & WS_THICKFRAME) && windows::ClassOf(window) != L"#32769" &&
-               GetWindowRect(window, &r) && r.left <= m_screenRect.left && r.top <= m_screenRect.top &&
-               r.right >= m_screenRect.right && r.bottom >= m_screenRect.bottom;
+        return fullscreen::Covers(window, m_screenRect) && !IsOurs(window) && !windows::IsDesktop(window) && WindowBand(window) <= 1 &&
+               windows::ClassOf(window) != L"#32769" && !windows::IsSnipping(window);
     }
 
     // ---- Apps ----
@@ -1709,7 +1715,8 @@ class Shell {
         if (on) {
             SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
         }
-        Log(on ? L"Game mode on" : L"Game mode off");
+        const std::wstring path = on ? Frames::PathOf(GetForegroundWindow()) : L"";
+        Log(on ? L"Game mode on: " + path.substr(path.rfind(L'\\') + 1) : L"Game mode off");
     }
 
     // ---- Folders in the dock ----
@@ -2348,7 +2355,7 @@ class Shell {
             }
         }
         if (m_fullscreen && !m_banner.IsVisible()) {
-            GameMode(now - m_fullscreenAt > 4);
+            GameMode(now - m_fullscreenAt > 10);  // Not for something that's only there for a moment.
             Sleep(60);
             m_lastTick = Seconds();
             return;
@@ -2870,7 +2877,7 @@ class Shell {
     double m_pushedAt = 0, m_fullscreenAt = 0;
     bool m_gaming = false;
     double m_trayTryAt = 0;
-    double m_trayLast = 0;  // It isn't put off any longer than this.
+    double m_trayLast = Seconds() + 35;  // It isn't put off any longer than this.
     bool m_trayWasOn = false;
     TrayPanel m_tray;
     PromptPanel m_prompt;
@@ -2903,6 +2910,7 @@ class Shell {
     bool m_dragging = false, m_canCapture = true, m_posing = false;
     int m_filmLooks = 0;
     int m_spaceTries = 0;
+    double m_takeAt = 0;
     bool m_spaceTaken = false;
     double m_spaceLookAt = 0, m_poseUntil = 0, m_posedAt = 0, m_captureAt = 0, m_snippingAt = 0;
     std::wstring m_previewKey;
