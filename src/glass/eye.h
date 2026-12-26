@@ -19,6 +19,14 @@ class Eye {
         std::vector<RECT> same;        // Where it's as it was, of the places that are looked at.
     };
     static inline std::atomic<bool> s_failed = false;  // For now. It's tried again.
+    // In seconds. Our own windows also count as something new, so most looks find nothing.
+    static constexpr double kEvery = 0.011, kQuiet = 0.05;
+
+    // For the log: how many looks there were, and how long they took.
+    static std::wstring Told() {
+        const int looks = s_looks.exchange(0), time = s_time.exchange(0), worst = s_worst.exchange(0);
+        return looks ? Format(L"; %d looks, %.1f ms each, at most %.1f", looks, time / 1000.0 / looks, worst / 1000.0) : L"";
+    }
 
     Eye() {
         All& all = Everyone();
@@ -52,7 +60,7 @@ class Eye {
             m_list = ++Everyone().lists;
             // One of them may have been seen already.
             for (Place& p : m_places) {
-                p.on = !IsRectEmpty(&p.r), p.last = {};
+                p.on = !IsRectEmpty(&p.r), p.last = {}, p.due = 0;
             }
             SetEvent(Everyone().wake);
         }
@@ -67,6 +75,9 @@ class Eye {
                 m_places.resize(place + 1);
             }
             Place& p = m_places[place];
+            if (!EqualRect(&p.r, &r)) {
+                p.due = std::min(p.due, p.at + kEvery), p.quiet = 0;
+            }
             p.r = r, p.on = true, p.always |= always;
             m_rest = false;
         }
@@ -100,6 +111,9 @@ class Eye {
         RECT r{}, last{};
         uint64_t sum = 0;  // Of what was there.
         bool on = false, always = false;
+        double at = 0;   // The last look.
+        double due = 0;  // Not before that: every look is work for Windows, that the whole screen waits for.
+        int quiet = 0;   // How often in a row there was nothing new.
     };
     struct All {
         std::mutex mutex;
@@ -254,6 +268,8 @@ class Eye {
                 Eye* eye = nullptr;
                 size_t place = 0;
                 RECT r{};
+                const double now = Seconds();
+                double soon = 1e18;
                 unsigned list = 0;
                 {
                     std::lock_guard lock(all.mutex);
@@ -263,7 +279,11 @@ class Eye {
                             const size_t which = (nextEye + e) % all.eyes.size();
                             Eye* one = all.eyes[which];
                             for (size_t i = e ? 0 : nextPlace; i < one->m_places.size(); i++) {
-                                if (one->m_places[i].on) {
+                                if (!one->m_places[i].on) {
+                                    continue;
+                                }
+                                soon = std::min(soon, one->m_places[i].due);
+                                if (one->m_places[i].due <= now) {
                                     eye = one, place = i, nextEye = which, nextPlace = i + 1;
                                     return true;
                                 }
@@ -280,7 +300,7 @@ class Eye {
                 }
                 if (!eye) {
                     // Its windows get messages too.
-                    MsgWaitForMultipleObjects(1, &all.wake, FALSE, INFINITE, QS_ALLINPUT);
+                    MsgWaitForMultipleObjects(1, &all.wake, FALSE, soon > 1e17 ? INFINITE : (DWORD)std::clamp(std::ceil((soon - now) * 1000), 1.0, 1000.0), QS_ALLINPUT);
                 }
                 MSG msg;
                 while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -291,6 +311,12 @@ class Eye {
                 }
                 const bool ok = LookAt(r, hidden, list, pixels);
                 const uint64_t sum = ok ? Sum(pixels, r, r) : 0;
+                const double after = Seconds();
+                const int took = (int)((after - now) * 1e6);
+                s_looks++, s_time += took;
+                if (took > s_worst) {
+                    s_worst = took;
+                }
                 {
                     std::lock_guard lock(all.mutex);
                     all.busy = nullptr;
@@ -300,6 +326,9 @@ class Eye {
                         eye->m_places[place].on = true;  // Something else is to be left out now.
                     } else if (wanted) {
                         Place& p = eye->m_places[place];
+                        p.quiet = p.sum == sum ? std::min(p.quiet + 1, 8) : 0;
+                        p.at = now;
+                        p.due = now + (p.quiet > 1 ? kQuiet : kEvery);
                         if (std::exchange(p.always, false) || !EqualRect(&p.last, &r) || p.sum != sum) {
                             // Of other places, it has now what this one has.
                             std::vector<RECT> same;
@@ -338,6 +367,7 @@ class Eye {
         }
     };
 
+    static inline std::atomic<int> s_looks = 0, s_time = 0, s_worst = 0;  // In us.
     std::vector<HWND> m_hidden;
     unsigned m_list = 0;
     std::vector<Place> m_places;

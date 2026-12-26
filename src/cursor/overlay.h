@@ -2,6 +2,7 @@
 // Refractive Glass Cursor by janu832.
 #pragma once
 #include "../core/fullscreen.h"
+#include "../core/smooth.h"
 #include "../glass/capture.h"
 #include "../glass/pictures.h"
 #include "motion.h"
@@ -319,6 +320,7 @@ class Renderer {
         if (SUCCEEDED(hr)) hr = m_painter.Init(m_device.Get());
         ComPtr<IDXGIDevice> dxgiDevice;
         if (SUCCEEDED(hr)) hr = m_device.As(&dxgiDevice);
+        if (SUCCEEDED(hr)) dxgiDevice->SetGPUThreadPriority(6);
         if (SUCCEEDED(hr)) {
             hr = DCompositionCreateDevice(dxgiDevice.Get(), IID_PPV_ARGS(&m_composition));
         }
@@ -354,9 +356,10 @@ class Renderer {
 
     // Updates the pictures of the screens around `area`, and returns whether
     // they changed there.
-    bool Capture(const RECT& area) {
+    bool Capture(const RECT& area, bool calm) {
         bool changed = false;
         for (auto& screen : screens) {
+            screen->calm = calm;
             if (Intersects(screen->rect, area)) {
                 changed |= screen->Update(m_device.Get(), m_context.Get(), {area}) != 0;
             }
@@ -607,9 +610,13 @@ class Overlay {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            m_smooth.Mark(Evenness::kMessages);
             Tick();
+            m_smooth.Mark(Evenness::kDraw);
             beats++;
             WaitForNextFrame();
+            m_smooth.Mark(Evenness::kWait);
+            m_smooth.Done(m_movedAt == m_busyAt && !m_fullscreen, [] { return Eye::Told(); });
         }
         Uninit();
         return true;
@@ -850,7 +857,7 @@ class Overlay {
         LARGE_INTEGER qpc;
         QueryPerformanceCounter(&qpc);
         float dt = (float)(qpc.QuadPart - m_lastTick.QuadPart) / (float)m_frequency.QuadPart;
-        dt = std::clamp(dt, 0.0005f, 0.05f);
+        dt = std::clamp((float)EvenStep(dt, m_smooth.period), 0.0005f, 0.05f);
         m_lastTick = qpc;
         double time = (double)(qpc.QuadPart - m_start.QuadPart) / m_frequency.QuadPart;
 
@@ -876,6 +883,7 @@ class Overlay {
         bool moved = cursor.x != m_cursor.x || cursor.y != m_cursor.y;
         if (moved) {
             WakeUp();
+            m_movedAt = m_busyAt;
         }
 
         bool glass = known && !m_fullscreen;
@@ -938,6 +946,7 @@ class Overlay {
         const float scale = TargetScale(monitor);
         if (monitor != m_measured) {
             m_measured = monitor;
+            m_smooth.period = PeriodOf(monitor);
             m_pixelsPerCm = PixelsPerCm(monitor);
         }
         if (visible && m_motion.opacity == 0) {
@@ -951,7 +960,7 @@ class Overlay {
 
         if (visible || m_motion.opacity > 0) {
             const RECT around = Renderer::Area(cursor, std::max(scale, m_motion.size.x));
-            redraw |= m_renderer->Capture(around);
+            redraw |= m_renderer->Capture(around, GetTickCount64() - m_movedAt > 150);
             if (g_settings.inScreenshots != 2) {
                 redraw |= m_renderer->FindPictures(around);
             } else {
@@ -1037,7 +1046,8 @@ class Overlay {
     bool m_displayChanged = false;
     std::unique_ptr<Renderer> m_renderer;
     ULONGLONG m_rendererRetryAt = 0;
-    ULONGLONG m_busyAt = 0;
+    ULONGLONG m_busyAt = 0, m_movedAt = 0;
+    Evenness m_smooth{L"Cursor"};
     bool m_listens = false;  // For the first move.
     SystemCursor m_systemCursor;
     bool m_canHide = false;

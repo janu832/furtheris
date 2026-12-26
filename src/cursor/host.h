@@ -50,7 +50,7 @@ inline int Run(DWORD parent) {
         SystemCursor::ForceShow();
         ExitProcess(kStuck);
     }, nullptr, 0, nullptr);
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    DrawsWhatMoves();
     const bool ok = guard && overlay.Run();
     ExitProcess(ok ? kDone : kFailed);
 }

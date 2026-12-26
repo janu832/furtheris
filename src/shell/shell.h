@@ -29,6 +29,7 @@
 #include "messages.h"
 #include "tray.h"
 #include "location.h"
+#include "../core/smooth.h"
 #include "../core/fullscreen.h"
 #include "../core/updates.h"
 #include "switcher.h"
@@ -43,7 +44,10 @@ class Shell {
         if (!Init()) {
             return false;
         }
+        DrawsWhatMoves();
         while (!m_quit) {
+            m_smooth.Mark(Evenness::kWait);
+            m_smooth.Done(m_moving, [] { return Eye::Told(); });
             MSG msg;
             while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
                 if (msg.message == WM_QUIT) {
@@ -52,7 +56,9 @@ class Shell {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            m_smooth.Mark(Evenness::kMessages);
             Tick();
+            m_smooth.Mark(Evenness::kRest);
             WaitForNextFrame();
         }
         m_apps.Stop();
@@ -454,10 +460,62 @@ class Shell {
         }
     }
 
-    void OpenSearch() {
-        if (m_fullscreen) {
+    // Something is asked for while a film or a game fills the screen: as with the menu
+    // of Windows, it's shown over that. When it's closed, the film has the screen again.
+    void ComeForward() {
+        m_forwardUntil = Seconds() + 1;
+        if (!m_fullscreen) {
             return;
         }
+        const double from = Seconds();
+        SetFullscreen(false);
+        if (m_glass || StartGlass(from)) {
+            // With what's really behind it from the first moment.
+            for (int i = 0; i < 40 && m_canCapture && !m_glass->Capturing(); i++) {
+                m_glass->Capture({m_screenRect});
+                Sleep(4);
+            }
+        }
+        m_lastTick = Seconds();
+        Log(Format(L"Over a full screen, after %.0f ms", (m_lastTick - from) * 1000));
+    }
+    bool HasSomethingOpen() {
+        if (m_popup.IsVisible() || m_overview.IsVisible() || m_switcher.IsActive()) {
+            return true;
+        }
+        for (Panel* panel : Panels()) {
+            if (panel->IsVisible()) {
+                return true;
+            }
+        }
+        return false;
+    }
+    void SetFullscreen(bool fullscreen) {
+        m_fullscreen = fullscreen;
+        m_fullscreenAt = Seconds();
+        if (!fullscreen) {
+            GameMode(false);
+        }
+        TakeKeys();
+        for (HWND window : {m_window, m_input, m_bar.Window()}) {
+            const bool show = !fullscreen && (window != m_bar.Window() || g_settings.menuBar);
+            ShowWindow(window, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+        }
+        if (fullscreen) {
+            CloseAll();
+            ClosePreviews(0);
+            m_banner.Later();
+            if (m_glass) {
+                m_glass->StopCapture();
+            }
+        }
+        ShowIsland();
+        ShowMinis();
+        InvalidateAll();
+    }
+
+    void OpenSearch() {
+        ComeForward();
         CloseAll(&m_search);
         m_search.Open(m_screenRect, m_frame.scale, m_bar.Target());
     }
@@ -474,9 +532,7 @@ class Shell {
 
     // Win+V: what was copied, in the search.
     void OpenClips() {
-        if (m_fullscreen) {
-            return;
-        }
+        ComeForward();
         CloseAll(&m_search);
         m_search.Open(m_screenRect, m_frame.scale, m_bar.Target(), SearchPanel::kClips);
     }
@@ -509,9 +565,7 @@ class Shell {
             m_overview.Close();
             return;
         }
-        if (m_fullscreen) {
-            return;
-        }
+        ComeForward();
         CloseAll();
         std::vector<Overview::One> all;
         for (HWND window : AllWindows(false)) {
@@ -583,6 +637,7 @@ class Shell {
         if (m_overview.IsOpen()) {
             m_overview.Close();
         }
+        ComeForward();
         CloseAll();
         m_switcher.Go(step, SwitchList(), m_screenRect, m_frame.scale);
     }
@@ -906,9 +961,7 @@ class Shell {
     }
 
     void OpenApps() {
-        if (m_fullscreen) {
-            return;
-        }
+        ComeForward();
         CloseAll(&m_launchpad);
         m_launchpad.Open(m_screenRect, g_settings.autoHide || g_settings.dockSide ? 0 : m_frame.metrics.icon + 2 * m_frame.metrics.pad + 20 * m_frame.scale, m_frame.scale, m_bar.Target());
     }
@@ -917,9 +970,7 @@ class Shell {
             windows::Keys({VK_LWIN, 'N'});
             return;
         }
-        if (m_fullscreen) {
-            return;
-        }
+        ComeForward();
         CloseAll(&m_notes);
         const float top = (float)m_screenRect.top + (g_settings.menuBar ? m_bar.Height() : 0) + 9 * m_frame.scale;
         m_notes.Open(m_screenRect, top, 14 * m_frame.scale, m_frame.scale, m_bar.Target());
@@ -982,10 +1033,10 @@ class Shell {
     }
     void TakeKeys() {
         const Settings& s = g_settings;
-        // Games get them as usual.
-        const bool desktop = !m_fullscreen;
-        m_keys.Set({.files = s.files, .system = s.system, .start = s.launchpad && desktop, .notes = s.notifications, .clips = s.clips && desktop, .windows = s.overview && desktop,
-                    .tabs = s.tabs && desktop, .look = s.ownApps && desktop, .widgets = s.gallery && desktop, .pose = s.inScreenshots == 1 && desktop && !g_testDraw, .shell = m_input});
+        // A game that has the screen for itself gets all but the Windows key as usual.
+        const bool desktop = !m_fullscreen, shared = desktop || !m_alone;
+        m_keys.Set({.files = s.files, .system = s.system, .start = s.launchpad, .notes = s.notifications && shared, .clips = s.clips && shared, .windows = s.overview && shared,
+                    .tabs = s.tabs && shared, .look = s.ownApps && desktop, .widgets = s.gallery && shared, .pose = s.inScreenshots == 1 && desktop && !g_testDraw, .shell = m_input});
     }
 
     void InvalidateAll() {
@@ -1380,6 +1431,7 @@ class Shell {
 
     void Place() {
         m_monitor = m_frames.home = HomeMonitor();
+        m_smooth.period = PeriodOf(m_monitor);
         MONITORINFO mi{};
         mi.cbSize = sizeof(mi);
         GetMonitorInfoW(m_monitor, &mi);
@@ -1493,7 +1545,7 @@ class Shell {
         const double now = Seconds();
         if (cursor.x != m_lastCursor.x || cursor.y != m_lastCursor.y || m_down >= 0) {
             m_lastCursor = cursor;
-            m_busyAt = now;
+            m_busyAt = m_mouseAt = now;
         }
         if (now - m_busyAt > 0.7) {
             MsgWaitForMultipleObjectsEx(0, nullptr, 33, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -1946,9 +1998,7 @@ class Shell {
         m_cards.Place(m_screenRect, free, m_frame.scale);
     }
     void OpenGallery(int row = -1) {
-        if (m_fullscreen) {
-            return;
-        }
+        ComeForward();
         CloseAll();
         if (row >= 0) {
             m_gallery.Choose(row);
@@ -2292,7 +2342,7 @@ class Shell {
     void Tick() {
         const double now = Seconds();
         const double interval = now - m_lastTick;
-        const float dt = std::clamp((float)interval, 0.0005f, 0.05f);
+        const float dt = std::clamp((float)EvenStep(interval, m_smooth.period), 0.0005f, 0.05f);
         m_lastTick = now;
 
         if (m_placeAgain) {
@@ -2301,37 +2351,29 @@ class Shell {
         const bool tray = TrayShown(now);
         if (now >= m_insideAt) {
             // Often, so that a new Notepad doesn't show its old look for long.
-            m_insideAt = now + 0.05;
-            m_early.Clean();
-            m_clock.KeepOnDesktop(now);
-            m_music.KeepOnDesktop(now);
-            m_cards.KeepOnDesktop(now);
-            m_settingsWindow.notepadCrashed |= m_notepad.Look();
-            m_settingsWindow.notepadOlder = m_notepad.older;
-            m_settingsWindow.explorerCrashed |= m_explorer.Look();
-            m_settingsWindow.explorerOlder = m_explorer.older;
-        }
-        m_message.Look(m_screenRect, m_frame.scale);
-        // Not in the middle of an animation, unless that takes long.
-        if (now >= m_slowAt && (!m_moving || now >= m_slowAt + 0.6)) {
-            m_slowAt = now + 0.3;
-            Slow(tray);
-            if (now >= m_wallpaperAt) {
-                m_wallpaperAt = now + 2;
-                if (g_settings.theme == 0 && DarkTheme() != IsDark()) {
-                    OnMessage(m_window, WM_SETTINGCHANGE, 0, 0);  // Not every program says so.
-                }
-                std::wstring stamp = WallpaperStamp();
-                if (stamp != m_wallpaper && m_glass) {
-                    m_wallpaper = std::move(stamp);
-                    m_glass->WallpaperChanged();
-                    m_clock.Invalidate();
-                    m_music.Invalidate();
-                    m_cards.Invalidate();
-                    InvalidateAll();
-                }
+            m_insideAt = now + 0.016;
+            m_insideStep = (m_insideStep + 1) % 3;
+            if (m_insideStep == 0) {
+                m_early.Clean();
+                m_clock.KeepOnDesktop(now);
+                m_music.KeepOnDesktop(now);
+                m_cards.KeepOnDesktop(now);
+            } else if (m_insideStep == 1) {
+                m_settingsWindow.notepadCrashed |= m_notepad.Look();
+                m_settingsWindow.notepadOlder = m_notepad.older;
+            } else {
+                m_settingsWindow.explorerCrashed |= m_explorer.Look();
+                m_settingsWindow.explorerOlder = m_explorer.older;
             }
         }
+        m_message.Look(m_screenRect, m_frame.scale);
+        // All of it a few times per second, but less often while something moves.
+        if (now >= m_slowAt) {
+            m_slowAt = now + (m_moving ? 0.12 : 0.3 / kSlowSteps);
+            m_slowStep = (m_slowStep + 1) % kSlowSteps;
+            Slow(m_slowStep, tray);
+        }
+        m_smooth.Mark(Evenness::kKeep);
         if (now >= m_targetAt) {
             m_targetAt = now + 0.08;
             HWND window = GetForegroundWindow();
@@ -2392,6 +2434,7 @@ class Shell {
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
         m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray;
+        m_smooth.Mark(Evenness::kStep);
         KeepPose(now);
         LookPast();  // Some windows are only made when they're needed.
         if (m_canCapture && !m_posing && now >= m_captureAt) {
@@ -2404,6 +2447,7 @@ class Shell {
                                       : m_frame.PanelTop();
                 const Box around = m_frame.Real(Box{m_frame.layout.left - reach, std::max(0.0f, top - reach), m_frame.layout.right + reach, m_frame.height});
                 const RECT dock{m_origin.x + (LONG)around.left, m_origin.y + (LONG)around.top, m_origin.x + (LONG)around.right, m_origin.y + (LONG)around.bottom};
+                m_glass->SetCalm(!m_moving && now - m_mouseAt > 0.25);
                 const unsigned changed = m_glass->Capture({dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area()});
                 m_dirty |= (changed & 1) != 0;
                 drawBar |= showBar && (changed & 2);
@@ -2423,6 +2467,7 @@ class Shell {
                 drawPrompt |= m_prompt.IsVisible() && (changed & 32768);
             }
         }
+        m_smooth.Mark(Evenness::kLook);
         const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards;
         // The hand of a clock doesn't need every frame.
         if (drewShell || m_pulls.IsBusy() || m_overview.IsBusy() || m_clock.IsBusy() || m_music.IsBusy() || m_cards.IsBusy() || m_island.IsBusy()) {
@@ -2452,7 +2497,9 @@ class Shell {
         if (SUCCEEDED(hr) && drawMessage) hr = m_message.Draw(*m_glass), what = L"Message";
         if (SUCCEEDED(hr) && drawTray) hr = m_tray.Draw(*m_glass), what = L"Tray";
         if (SUCCEEDED(hr) && drawPrompt) hr = m_prompt.Draw(*m_glass), what = L"Prompt";
+        m_smooth.Mark(Evenness::kDraw);
         if (SUCCEEDED(hr) && drew) hr = m_glass->Commit(), what = L"all";
+        m_smooth.Mark(Evenness::kCommit);
         if (FAILED(hr)) {
             // The driver was updated or restarted, for example.
             Log(Format(L"Drawing failed: %s 0x%08X, device 0x%08X", what, hr, m_glass->DeviceState()));
@@ -2483,86 +2530,115 @@ class Shell {
     }
 
     // What doesn't have to be done for every frame.
-    void Slow(bool tray) {
-        // An antivirus can be busy with a new file, so it's tried for a while.
-        if (g_settings.hideTaskbar && !m_canHideTaskbar && !m_keepTaskbar && !g_testDraw && m_watcherTries < 20 && Seconds() >= m_watcherAt) {
-            m_watcherAt = Seconds() + 3;
-            m_watcherTries++;
-            m_canHideTaskbar = taskbar::SpawnWatcher();
-        }
-        if (g_settings.hideTaskbar && m_canHideTaskbar && !tray) {
-            taskbar::Hide();
-        }
-        if (!g_testDraw) {
-            m_pulls.Look(AllWindows(true));
-        }
-        if (!g_testDraw && m_glassCursor.Look(g_settings.cursor)) {
-            g_settings.cursor = m_was.cursor = false;
-            g_settings.Save();
-            m_settingsWindow.cursorCrashed = true;
-        }
-        m_settingsWindow.cursorOther = m_glassCursor.other;
-        Ringing();
-        LookAtFolders();
-        KeepTray();
-        KeepWeather();
-        if (g_settings.updates && Seconds() > m_updateAt) {
-            m_updateAt = Seconds() + 24 * 3600;
-            LookForUpdates(false);
+    // One thing after another, each in a picture of its own.
+    static constexpr int kSlowSteps = 7;
+    void Slow(int step, bool tray) {
+        switch (step) {
+            case 0:
+                // An antivirus can be busy with a new file, so it's tried for a while.
+                if (g_settings.hideTaskbar && !m_canHideTaskbar && !m_keepTaskbar && !g_testDraw && m_watcherTries < 20 && Seconds() >= m_watcherAt) {
+                    m_watcherAt = Seconds() + 3;
+                    m_watcherTries++;
+                    m_canHideTaskbar = taskbar::SpawnWatcher();
+                }
+                if (g_settings.hideTaskbar && m_canHideTaskbar && !tray) {
+                    taskbar::Hide();
+                }
+                break;
+            case 1:
+                if (!g_testDraw) {
+                    m_pulls.Look(AllWindows(true));
+                }
+                break;
+            case 2: {
+                if (!g_testDraw && m_glassCursor.Look(g_settings.cursor)) {
+                    g_settings.cursor = m_was.cursor = false;
+                    g_settings.Save();
+                    m_settingsWindow.cursorCrashed = true;
+                }
+                m_settingsWindow.cursorOther = m_glassCursor.other;
+                // It can't see our windows by itself when they're left out of captures.
+                m_cursorWindow = FindWindowW(L"FurtherisCursor", nullptr);  // It may have been started again.
+                const bool share = m_canCapture && !m_posing && g_settings.inScreenshots != 2 && m_glassCursor.IsRunning();
+                if (share != pictures::g_wanted) {
+                    pictures::g_wanted = share;
+                    InvalidateAll();
+                }
+                break;
+            }
+            case 3:
+                Ringing();
+                LookAtFolders();
+                break;
+            case 4:
+                KeepTray();
+                break;
+            case 5:
+                KeepWeather();
+                if (g_settings.updates && Seconds() > m_updateAt) {
+                    m_updateAt = Seconds() + 24 * 3600;
+                    LookForUpdates(false);
+                }
+                m_bar.SetNews(g_settings.notifications && !m_notes.IsOpen() && m_notes.HasNew());
+                if (!m_appsLoaded && g_settings.launchpad && Seconds() > m_startedAt + 6) {
+                    m_appsLoaded = true;
+                    m_launchpad.Load();
+                }
+                LookAtWallpaper();
+                break;
+            case 6:
+                if (!m_fullscreen) {
+                    KeepOnTop(tray);
+                }
+                break;
         }
         m_message.off = m_fullscreen || !m_glass;
-        m_bar.SetNews(g_settings.notifications && !m_notes.IsOpen() && m_notes.HasNew());
-        if (!m_appsLoaded && g_settings.launchpad && Seconds() > m_startedAt + 6) {
-            m_appsLoaded = true;
-            m_launchpad.Load();
+        // Whether something fills the screen is seen soon.
+        if (step % 3 == 2 || m_fullscreen) {
+            const bool alone = fullscreen::IsExclusive();
+            const bool fullscreen = IsFullscreen() && Seconds() > m_forwardUntil && !HasSomethingOpen();
+            const bool other = std::exchange(m_alone, alone) != alone;
+            if (fullscreen != m_fullscreen) {
+                SetFullscreen(fullscreen);
+            } else if (other) {
+                TakeKeys();
+            }
         }
-        // It can't see our windows by itself when they're left out of captures.
-        m_cursorWindow = FindWindowW(L"FurtherisCursor", nullptr);  // It may have been started again.
-        const bool share = m_canCapture && !m_posing && g_settings.inScreenshots != 2 && m_glassCursor.IsRunning();
-        if (share != pictures::g_wanted) {
-            pictures::g_wanted = share;
+    }
+    void LookAtWallpaper() {
+        const double now = Seconds();
+        if (now < m_wallpaperAt) {
+            return;
+        }
+        m_wallpaperAt = now + 2;
+        if (g_settings.theme == 0 && DarkTheme() != IsDark()) {
+            OnMessage(m_window, WM_SETTINGCHANGE, 0, 0);  // Not every program says so.
+        }
+        std::wstring stamp = WallpaperStamp();
+        if (stamp != m_wallpaper && m_glass) {
+            m_wallpaper = std::move(stamp);
+            m_glass->WallpaperChanged();
+            m_clock.Invalidate();
+            m_music.Invalidate();
+            m_cards.Invalidate();
             InvalidateAll();
         }
-        const bool fullscreen = IsFullscreen();
-        if (fullscreen != m_fullscreen) {
-            m_fullscreen = fullscreen;
-            m_fullscreenAt = Seconds();
-            if (!fullscreen) {
-                GameMode(false);
-            }
-            TakeKeys();
-            for (HWND window : {m_window, m_input, m_bar.Window()}) {
-                const bool show = !fullscreen && (window != m_bar.Window() || g_settings.menuBar);
-                ShowWindow(window, show ? SW_SHOWNOACTIVATE : SW_HIDE);
-            }
-            if (fullscreen) {
-                CloseAll();
-                ClosePreviews(0);
-                m_banner.Later();
-                if (m_glass) {
-                    m_glass->StopCapture();
-                }
-            }
-            ShowIsland();
-            ShowMinis();
-            InvalidateAll();
-        }
-        if (!m_fullscreen) {
-            if (!tray) {
-                const bool up = StayOnTop(m_window, m_inputRect);
-                if (StayOnTop(m_input, m_inputRect) || up) {
-                    // These are above the dock.
-                    for (HWND window : {m_pulls.Minis(), m_badges.IsShown() ? m_badges.Window() : nullptr}) {
-                        if (window) {
-                            SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-                        }
+    }
+    void KeepOnTop(bool tray) {
+        if (!tray) {
+            const bool up = StayOnTop(m_window, m_inputRect);
+            if (StayOnTop(m_input, m_inputRect) || up) {
+                // These are above the dock.
+                for (HWND window : {m_pulls.Minis(), m_badges.IsShown() ? m_badges.Window() : nullptr}) {
+                    if (window) {
+                        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
                     }
                 }
             }
-            const bool raised = g_settings.menuBar && StayOnTop(m_bar.Window(), m_bar.Area());
-            if (g_settings.island && (raised || StayOnTop(m_island.Touch(), m_island.Area()))) {
-                m_island.Raise();
-            }
+        }
+        const bool raised = g_settings.menuBar && StayOnTop(m_bar.Window(), m_bar.Area());
+        if (g_settings.island && (raised || StayOnTop(m_island.Touch(), m_island.Area()))) {
+            m_island.Raise();
         }
     }
 
@@ -2877,7 +2953,10 @@ class Shell {
     guards::Guards m_guards;
     inside::Host m_notepad{inside::kTargets[0]}, m_explorer{inside::kTargets[1]};
     inside::Early m_early;
-    double m_insideAt = 0, m_wallpaperAt = 0;
+    double m_insideAt = 0, m_wallpaperAt = 0, m_mouseAt = 0, m_forwardUntil = 0;
+    int m_insideStep = 0, m_slowStep = kSlowSteps - 1;
+    bool m_alone = false;  // A game has the screen for itself.
+    Evenness m_smooth{L"Desktop"};
     std::wstring m_wallpaper;
     Previews m_previews;
     cursor::Host m_glassCursor;

@@ -115,6 +115,7 @@ struct Screen {
     bool whole = false;  // The next picture is copied as a whole.
     RECT touched{};      // Of the texture, what may be new since someone emptied this.
 
+    bool calm = true;  // Nothing moves right now, so a look at all of it holds nothing up.
     ULONGLONG wholeEvery = 1500;  // How often it looks past them at the whole screen, in ms.
     LONG minWidth = 128, margin = 8;  // Of what it looks at.
     std::unique_ptr<Eye> eye;  // If our windows can be seen by everyone, it looks past them.
@@ -377,7 +378,7 @@ struct Screen {
         }
         // Now and then all of it, for what opens next.
         m_elsewhere |= elsewhere;
-        if (!complete ? now - m_wholeAt > 300 : m_elsewhere && now - m_wholeAt > wholeEvery) {
+        if (!complete ? now - m_wholeAt > 300 : m_elsewhere && calm && now - m_wholeAt > wholeEvery) {
             m_wholeAt = now;
             m_elsewhere = false;
             eye->Look(63, rect, !complete);

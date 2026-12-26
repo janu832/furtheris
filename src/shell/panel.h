@@ -201,6 +201,15 @@ class Panel {
         if (take) {
             ShowWindow(m_window, SW_SHOWNORMAL);
             SetForegroundWindow(m_window);
+            if (GetForegroundWindow() != m_window) {
+                // Only who had the last key may do that. This one means nothing.
+                INPUT key[2]{};
+                key[0].type = key[1].type = INPUT_KEYBOARD;
+                key[0].ki.wVk = key[1].ki.wVk = 0xE8;
+                key[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                SendInput(2, key, sizeof(INPUT));
+                SetForegroundWindow(m_window);
+            }
             SetFocus(m_window);
         } else {
             ShowWindow(m_window, SW_SHOWNOACTIVATE);

@@ -62,6 +62,9 @@ class Compositor {
                                kDeviceFlags, nullptr, 0,
                                D3D11_SDK_VERSION, &m_device, nullptr, &context);
         if (SUCCEEDED(hr)) hr = context.As(&m_context);
+        if (ComPtr<IDXGIDevice> device; SUCCEEDED(hr) && SUCCEEDED(m_device.As(&device))) {
+            device->SetGPUThreadPriority(5);  // Little work, but it has to be on time.
+        }
         if (SUCCEEDED(hr)) hr = painter.Init(m_device.Get());
         if (SUCCEEDED(hr) && !g_testDraw) {
             ComPtr<IDXGIDevice> dxgi;
@@ -114,6 +117,7 @@ class Compositor {
         m_soft.Outdated();
     }
     void LookPast(std::vector<HWND> windows) { m_screen.LookPast(std::move(windows)); }
+    void SetCalm(bool calm) { m_screen.calm = calm; }
     void CaptureAnew() { m_screen.whole = true; }
     bool Capturing() const { return m_screen.complete; }
     void WallpaperChanged() {
