@@ -209,6 +209,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // For the old one's watcher, so that it doesn't bring the taskbar back now.
         HANDLE runningToo = CreateMutexW(nullptr, FALSE, legacy::kRunning);
         edges::Clean();  // After a crash.
+        cursor::SystemCursor::Repair();
         if (!g_film && (setup::IsInstalledHere() || setup::Installed().empty())) {
             autostart::Update();
         }

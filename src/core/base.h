@@ -37,7 +37,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-inline constexpr wchar_t kVersion[] = L"0.16.7";  // Also in res/furtheris.rc.
+inline constexpr wchar_t kVersion[] = L"0.16.8";  // Also in res/furtheris.rc.
 
 // For pictures of it (--studio): the shadows are drawn over the wallpaper, and
 // there are pretend apps and music.

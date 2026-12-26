@@ -24,11 +24,13 @@ class SystemCursor {
         }
         // A killed instance could have left it hidden.
         s_show.load()(TRUE);
+        Repair();
         s_previousFilter = SetUnhandledExceptionFilter(CrashFilter);
         return true;
     }
 
     void Uninit() {
+        Blank(false);
         if (const auto show = s_show.exchange(nullptr)) {
             show(TRUE);
         }
@@ -36,8 +38,20 @@ class SystemCursor {
 
     // From any thread, if the one which hides it doesn't respond.
     static void ForceShow() {
+        if (s_blank) {
+            LoadAnew();
+        }
         if (const auto show = s_show.load()) {
             show(TRUE);
+        }
+    }
+
+    bool IsBlanked() const { return s_blank; }
+
+    // If everything of ours was killed at once, nobody was left to do it.
+    static void Repair() {
+        if (IsBlank()) {
+            LoadAnew();
         }
     }
 
@@ -50,18 +64,64 @@ class SystemCursor {
         return m_hidden == hidden;
     }
 
-   private:
-    static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
-        if (const auto show = s_show.load()) {
-            show(TRUE);
+    // Recordings and streams draw the cursor by themselves, also when it's hidden.
+    // They only have nothing to draw if the cursors of Windows are empty.
+    void Blank(bool blank) {
+        const ULONGLONG now = GetTickCount64();
+        if (blank == s_blank && (!blank || now - m_blankAt < 2000)) {
+            return;
         }
+        m_blankAt = now;
+        if (!blank) {
+            LoadAnew();
+        } else if (!s_blank || !IsBlank()) {  // Windows loads them anew for another theme, for example.
+            s_blank = true;
+            for (DWORD id : {32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651}) {
+                BYTE all[128], none[128] = {};
+                memset(all, 0xFF, sizeof(all));
+                if (HCURSOR empty = CreateCursor(GetModuleHandleW(nullptr), 0, 0, 32, 32, all, none); empty && !SetSystemCursor(empty, id)) {
+                    DestroyCursor(empty);
+                }
+            }
+        }
+    }
+
+   private:
+    static void LoadAnew() {
+        s_blank = false;
+        SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0);
+    }
+    // Whether there's nothing on the arrow.
+    static bool IsBlank() {
+        ICONINFO info{};
+        if (!GetIconInfo(LoadCursorW(nullptr, IDC_ARROW), &info)) {
+            return false;
+        }
+        bool blank = false;
+        BITMAP map{};
+        if (!info.hbmColor && info.hbmMask && GetObjectW(info.hbmMask, sizeof(map), &map) && map.bmBitsPixel == 1 && map.bmHeight > 1) {
+            // First what stays of the screen, then what turns around.
+            std::vector<BYTE> bits((size_t)map.bmWidthBytes * map.bmHeight);
+            GetBitmapBits(info.hbmMask, (LONG)bits.size(), bits.data());
+            const auto half = bits.begin() + bits.size() / 2;
+            blank = std::all_of(bits.begin(), half, [](BYTE b) { return b == 0xFF; }) && std::all_of(half, bits.end(), [](BYTE b) { return b == 0; });
+        }
+        if (info.hbmColor) DeleteObject(info.hbmColor);
+        if (info.hbmMask) DeleteObject(info.hbmMask);
+        return blank;
+    }
+
+    static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
+        ForceShow();
         return s_previousFilter ? s_previousFilter(info) : EXCEPTION_CONTINUE_SEARCH;
     }
 
     static inline std::atomic<BOOL(WINAPI*)(BOOL)> s_show = nullptr;
     static inline LPTOP_LEVEL_EXCEPTION_FILTER s_previousFilter = nullptr;
+    static inline std::atomic<bool> s_blank = false;
     HMODULE m_module = nullptr;
     bool m_hidden = false;
+    ULONGLONG m_blankAt = 0;
 };
 
 // The shape for a system cursor, or Shape::Count for an app's own cursor.
@@ -817,6 +877,7 @@ class Overlay {
 
         if (m_fullscreen) {
             // Nothing of ours should be on the screen of a game.
+            m_systemCursor.Blank(false);
             m_systemCursor.SetHidden(false);
             if (m_renderer) {
                 m_renderer->Clear();
@@ -839,6 +900,7 @@ class Overlay {
 
         HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
         if (!EnsureRenderer(monitor)) {
+            m_systemCursor.Blank(false);
             m_systemCursor.SetHidden(false);
             m_cursor = cursor;
             return;
@@ -931,6 +993,9 @@ class Overlay {
 
         // An app that hides the cursor, e.g. while typing, doesn't bring the
         // normal one back, so that it doesn't flash when it's shown again.
+        // Over an app's own cursor they can stay empty, as none of them is shown.
+        const bool foreign = known && showing && shape == Shape::Count;
+        m_systemCursor.Blank(g_settings.inScreenshots == 2 && !lens && (glass || (foreign && m_systemCursor.IsBlanked())));
         m_systemCursor.SetHidden(glass && !lens);
     }
 
