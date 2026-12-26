@@ -29,13 +29,12 @@ struct Relief {
             td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
             D3D11_SUBRESOURCE_DATA data{texels.data(), (UINT)width * (UINT)sizeof(Texel), 0};
             ComPtr<ID3D11Texture2D> texture;
-            if (SUCCEEDED(device->CreateTexture2D(&td, &data, &texture))) {
-                device->CreateShaderResourceView(texture.Get(), nullptr, &m_view);
+            if (SUCCEEDED(device->CreateTexture2D(&td, &data, &texture)) && SUCCEEDED(device->CreateShaderResourceView(texture.Get(), nullptr, &m_view))) {
+                Free(texels);  // The graphics card has them now. Made again when that's lost.
             }
         }
         return m_view.Get();
     }
-    void Lost() { m_view = nullptr; }
 
     // Signed distances to the edge of what's covered, negative inside.
     static std::vector<float> Distances(const std::vector<float>& cover, int w, int h) {

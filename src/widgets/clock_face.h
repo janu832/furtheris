@@ -122,8 +122,7 @@ class ClockFace {
 
     // Its colors can change with what's behind it.
     void Lost() {
-        m_from.Lost();
-        m_to.Lost();
+        m_from = {}, m_to = {}, m_time.clear();
         m_ink.Reset();
         m_hands.Reset();
         m_paint = true;

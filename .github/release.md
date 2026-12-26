@@ -13,7 +13,7 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 **Fixed**
 - Windows no longer jump around the first time it starts on a slow PC
 - Game mode no longer turns on for a moment without a game
-- Closing Furtheris always works, also with many of its windows open
+- Closing Furtheris no longer hangs when many of its windows are open
 - Small icons of older apps are no longer tiny in a frame
 
 For Windows 11 (22H2 or newer, 64-bit). The file isn't signed, so Windows may show a warning.
