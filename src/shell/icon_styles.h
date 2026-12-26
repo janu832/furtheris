@@ -387,6 +387,7 @@ inline void MakeAhead(const std::shared_ptr<IconImage>& icon) {
         Made(*icon, KindOf(Current()), true);
     }
 }
+inline const bool kMakesAhead = (g_makeAhead = MakeAhead, true);
 // Only its look stays, which is all that's needed of most. Loaded again for another one.
 inline void KeepLook(IconImage& icon) {
     const int kind = KindOf(Current());

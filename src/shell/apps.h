@@ -32,7 +32,7 @@ struct IconImage {
 };
 
 namespace icon_styles {
-inline void MakeAhead(const std::shared_ptr<IconImage>& icon);
+inline void (*g_makeAhead)(const std::shared_ptr<IconImage>&) = nullptr;  // Set in icon_styles.h.
 }
 
 struct AppItem {
@@ -527,7 +527,9 @@ class AppWatcher {
             known.icon = EmptyIcon();
         }
         if (isNew) {
-            icon_styles::MakeAhead(known.icon);
+            if (icon_styles::g_makeAhead) {
+                icon_styles::g_makeAhead(known.icon);
+            }
         }
         item.name = known.name;
         item.icon = known.icon;

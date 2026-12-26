@@ -22,7 +22,7 @@ int wmain() {
     CHECK(FAILED(archives::Unpack(root + L"\\zły.zip", again)) && !PathIsDirectoryW((root + L"\\zły").c_str()));
     // Many files, a big one, an empty one and an empty folder.
     const std::wstring d = root + L"\\Dużo"; CreateDirectoryW(d.c_str(), nullptr); CreateDirectoryW((d + L"\\pusty").c_str(), nullptr);
-    std::string big; for (int i = 0; i < 300000; i++) big += std::to_string(i * 7919 % 100003) + " ";
+    std::string big; for (int i = 0; i < 300000; i++) big += std::to_string(i * 7919LL % 100003) + " ";
     WriteFileText(d + L"\\big.txt", big, false); WriteFileText(d + L"\\zero", "", false);
     for (int i = 0; i < 300; i++) WriteFileText(d + Format(L"\\%d.txt", i), std::string(i, 'x'), false);
     CHECK(SUCCEEDED(archives::Pack({d}, L"", made)) && SUCCEEDED(archives::Unpack(made, again)));
