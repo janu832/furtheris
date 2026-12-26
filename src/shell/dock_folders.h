@@ -3,6 +3,7 @@
 #pragma once
 #include <shlobj.h>
 
+#include "../core/away.h"
 #include "apps.h"
 #include "panel.h"
 #include "window_shapes.h"
@@ -145,7 +146,12 @@ class FolderPanel : public Panel {
         m_items.clear();
     }
     void Tick() override {
-        std::lock_guard lock(m_shared->mutex);
+        std::unique_lock lock(m_shared->mutex);
+        if (std::exchange(m_shared->old, false) && !m_path.empty()) {
+            lock.unlock();
+            Load((int)std::lround(64 * m_scale));
+            return;
+        }
         if (m_shared->changed) {
             m_shared->changed = false;
             m_items = m_shared->items;
@@ -244,15 +250,17 @@ class FolderPanel : public Panel {
             openFile(L"/select " + item.path, true);
         });
         entries.push_back(MenuEntry::Line());
-        entry(T(L"Przenieś do kosza"), [this, item] {
-            std::wstring from = item.path + L'\0';
-            SHFILEOPSTRUCTW what{};
-            what.wFunc = FO_DELETE;
-            what.pFrom = from.c_str();
-            what.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT;
-            if (SHFileOperationW(&what) == 0) {
-                Load((int)std::lround(64 * m_scale));
-            }
+        entry(T(L"Przenieś do kosza"), [shared = m_shared, item] {
+            away::Do([shared, item] {
+                std::wstring from = item.path + L'\0';
+                SHFILEOPSTRUCTW what{};
+                what.wFunc = FO_DELETE;
+                what.pFrom = from.c_str();
+                what.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT;
+                SHFileOperationW(&what);
+                std::lock_guard lock(shared->mutex);
+                shared->old = true;
+            });
         });
         const POINT o = Origin();
         openMenu(std::move(entries), {o.x + (LONG)x, o.y + (LONG)y});
@@ -280,7 +288,7 @@ class FolderPanel : public Panel {
         std::mutex mutex;
         std::vector<Item> items;
         unsigned serial = 0;
-        bool changed = false, done = false;
+        bool changed = false, done = false, old = false;
     };
 
     D2D_RECT_F Button() const {

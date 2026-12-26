@@ -158,7 +158,7 @@ class Shell {
             stop ? m_ringer.clocks.Remove(id) : m_ringer.clocks.Toggle(id, schedule::Now());
             m_ringer.clocks.Save();
         };
-        m_island.onClock = [] { taskbar::Spawn(L"--clock 3"); };
+        m_island.onClock = [] { taskbar::Start(L"--clock 3"); };
         m_island.iconOf = [this](const MixerApp& app) -> std::shared_ptr<IconImage> {
             for (auto& item : m_items) {
                 if (item.app.icon && (item.app.key == Lower(app.key) || FileName(item.app.key) == FileName(Lower(app.key)))) {
@@ -203,7 +203,7 @@ class Shell {
             }
         };
         m_settingsWindow.onUpdates = [this] { LookForUpdates(true); };
-        m_bar.openWeather = [] { taskbar::Spawn(L"--weather"); };
+        m_bar.openWeather = [] { taskbar::Start(L"--weather"); };
         m_cards.data.events = m_notes.events = &m_calendar;
         m_settingsWindow.onFolder = [this] { AddFolder(); };
         m_folder.openFile = [this](const std::wstring& path, bool folder) { OpenFile(path, folder); };
@@ -807,9 +807,9 @@ class Shell {
                 Install();
             }
         } else if (ring.kind == Ring::kEvent && again) {
-            taskbar::Spawn(Format(L"--calendar %lld", m_ringDay));
+            taskbar::Start(Format(L"--calendar %lld", m_ringDay));
         } else if (ring.kind == Ring::kTimer && again) {
-            taskbar::Spawn(L"--clock 3");
+            taskbar::Start(L"--clock 3");
         } else if (ring.kind == Ring::kAlarm && again) {
             m_ringer.clocks.AddTimer(9 * 60000, ring.title, schedule::Now());
             m_ringer.clocks.Save();
@@ -862,7 +862,7 @@ class Shell {
             SUCCEEDED(services->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&browser))) && SUCCEEDED(browser->QueryActiveShellView(&view)) && SUCCEEDED(view.As(&folder)) &&
             SUCCEEDED(folder->GetSelection(FALSE, &chosen)) && chosen && SUCCEEDED(chosen->GetCount(&count)) && count > 0 && SUCCEEDED(chosen->GetItemAt(0, &item)) &&
             SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
-            taskbar::Spawn(L"--look \"" + std::wstring(path) + L"\"");
+            taskbar::Start(L"--look \"" + std::wstring(path) + L"\"");
         }
         CoTaskMemFree(path);
     }
@@ -931,7 +931,7 @@ class Shell {
         } else if (id == own::kAll) {
             OpenApps();
         } else if (const std::wstring command = own::Command(id); !command.empty()) {
-            taskbar::Spawn(command);
+            taskbar::Start(command);
         } else if (!g_testDraw) {
             windows::Open((L"shell:AppsFolder\\" + id).c_str());
         }
@@ -1242,7 +1242,7 @@ class Shell {
                     m_banner.Add({{schedule::Ring::kNote, 0, T(L"Nie udało się pobrać"), T(L"Spróbuj jeszcze raz później")}});
                 } else {
                     // The new program asks, and takes the place of this one.
-                    ShellExecuteW(nullptr, L"open", found->version.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    away::Open(found->version);
                 }
                 return 0;
             }
@@ -1736,9 +1736,9 @@ class Shell {
     }
     void OpenFile(const std::wstring& path, bool folder) {
         if (folder && g_settings.files) {
-            taskbar::Spawn(L"--files \"" + path + (path.ends_with(L'\\') ? L"\\\"" : L"\""));
+            taskbar::Start(L"--files \"" + path + (path.ends_with(L'\\') ? L"\\\"" : L"\""));
         } else if (path.starts_with(L"/select ")) {
-            ShellExecuteW(nullptr, nullptr, L"explorer.exe", (L"/select,\"" + path.substr(8) + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+            away::Open(L"explorer.exe", L"/select,\"" + path.substr(8) + L"\"");
         } else {
             windows::Open(path.c_str());
         }
@@ -1810,9 +1810,9 @@ class Shell {
             return;
         }
         if (const std::wstring command = own::Command(what); !command.empty()) {
-            taskbar::Spawn(command);
+            taskbar::Start(command);
         } else if (item.app.trash && g_settings.files) {
-            taskbar::Spawn(L"--files furtheris:bin");
+            taskbar::Start(L"--files furtheris:bin");
         } else if (squirrel::App app; squirrel::Is(what, app)) {
             windows::Open((app.home + L"Update.exe").c_str(), (L"--processStart \"" + app.name + L"\"").c_str());
         } else {
@@ -1891,7 +1891,7 @@ class Shell {
         } else if (app.trash) {
             entries.push_back(MenuBar::Entry(T(L"Otwórz Kosz"), with([this](DockItem& item) { Launch(item); })));
             // Windows asks before it deletes anything.
-            entries.push_back(MenuBar::Entry(T(L"Opróżnij Kosz..."), [] { SHEmptyRecycleBinW(nullptr, nullptr, 0); }));
+            entries.push_back(MenuBar::Entry(T(L"Opróżnij Kosz..."), [] { away::Do([] { SHEmptyRecycleBinW(nullptr, nullptr, 0); }); }));
         } else {
             for (size_t i = 0; i < app.windows.size() && i < 8; i++) {
                 HWND window = app.windows[i];
@@ -1982,25 +1982,25 @@ class Shell {
         const long long now = schedule::Now();
         switch (card.kind) {
             case cards::kCalendar:
-                taskbar::Spawn(L"--calendar");
+                taskbar::Start(L"--calendar");
                 break;
             case cards::kWeather:
-                taskbar::Spawn(L"--weather");
+                taskbar::Start(L"--weather");
                 break;
             case cards::kStocks:
-                ShellExecuteW(nullptr, L"open", (L"https://finance.yahoo.com/quote/" + net::Escape(stocks::Split(card.own.config)[0])).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                away::Open(L"https://finance.yahoo.com/quote/" + net::Escape(stocks::Split(card.own.config)[0]));
                 break;
             case cards::kNote:
                 if (GetFileAttributesW(card.own.config.c_str()) == INVALID_FILE_ATTRIBUTES) {
                     WriteFileText(card.own.config, "", false);
                 }
-                taskbar::Spawn(L"--notes \"" + card.own.config + L"\"");
+                taskbar::Start(L"--notes \"" + card.own.config + L"\"");
                 break;
             case cards::kReminders: {
                 bool today;
                 const std::vector<cards::Todo> all = cards::Todos(m_cards.data, today);
                 if (part < 0 || part >= (int)all.size()) {
-                    taskbar::Spawn(L"--reminders");
+                    taskbar::Start(L"--reminders");
                 } else if (auto* one = m_ringer.reminders.Find(all[part].what->id)) {
                     one->done = true, one->doneAt = schedule::WallNow();
                     m_ringer.reminders.Save();
@@ -2011,7 +2011,7 @@ class Shell {
                 windows::Open(L"ms-settings:powersleep");
                 break;
             case cards::kLoad:
-                taskbar::Spawn(L"--activity");
+                taskbar::Start(L"--activity");
                 break;
             case cards::kTimer: {
                 const schedule::Timer* timer = cards::FirstTimer(m_cards.data);
@@ -2023,7 +2023,7 @@ class Shell {
                     part == cards::kStop ? clocks.Remove(id) : clocks.Toggle(id, now);
                     clocks.Save();
                 } else {
-                    taskbar::Spawn(L"--clock 3");
+                    taskbar::Start(L"--clock 3");
                 }
                 break;
             }
@@ -2037,11 +2037,11 @@ class Shell {
                 if (card.own.config.empty()) {
                     PickFor(card, false);
                 } else {
-                    taskbar::Spawn(L"--view \"" + card.shown.substr(0, card.shown.find(L'|')) + L"\"");
+                    taskbar::Start(L"--view \"" + card.shown.substr(0, card.shown.find(L'|')) + L"\"");
                 }
                 break;
             case cards::kWorld:
-                taskbar::Spawn(L"--clock 0");
+                taskbar::Start(L"--clock 0");
                 break;
         }
     }
@@ -2155,10 +2155,10 @@ class Shell {
             entries.push_back(MenuBar::Entry(T(L"Wybierz kursy..."), with([this](CardWidget& c) { AskSymbols(c); })));
             entries.push_back(MenuEntry::Line());
         } else if (card.kind == cards::kWeather) {
-            entries.push_back(MenuBar::Entry(T(L"Wybierz miasto..."), [] { taskbar::Spawn(L"--weather"); }));
+            entries.push_back(MenuBar::Entry(T(L"Wybierz miasto..."), [] { taskbar::Start(L"--weather"); }));
             entries.push_back(MenuEntry::Line());
         } else if (card.kind == cards::kWorld) {
-            entries.push_back(MenuBar::Entry(T(L"Wybierz miasta..."), [] { taskbar::Spawn(L"--clock 0"); }));
+            entries.push_back(MenuBar::Entry(T(L"Wybierz miasta..."), [] { taskbar::Start(L"--clock 0"); }));
             entries.push_back(MenuEntry::Line());
         }
         for (int i = 0; i < 3; i++) {
@@ -2199,7 +2199,7 @@ class Shell {
         entries.push_back(MenuBar::Entry(T(L"Aplikacje"), [this] { OpenApps(); }, g_settings.launchpad ? L"Win" : L""));
         entries.push_back(MenuBar::Entry(T(L"Wszystkie okna"), [this] { m_openAt = Seconds() + 0.05; }, g_settings.overview ? L"Win+Tab" : L""));
         entries.push_back(MenuBar::Entry(T(L"Szukaj..."), [this] { OpenSearch(); }, g_settings.search ? T(L"Alt+Spacja") : L""));
-        entries.push_back(MenuBar::Entry(T(L"Ustawienia Windows"), [] { taskbar::Spawn(L"--system"); }, L"Win+I"));
+        entries.push_back(MenuBar::Entry(T(L"Ustawienia Windows"), [] { taskbar::Start(L"--system"); }, L"Win+I"));
         entries.push_back(MenuBar::Entry(T(L"Ikony na pulpicie"), [] { windows::SetDesktopIcons(!windows::DesktopIcons()); }));
         entries.back().checked = windows::DesktopIcons();
         entries.push_back(MenuBar::Entry(T(L"Widżety..."), [this] { OpenGallery(); }, g_settings.gallery ? L"Win+W" : L""));

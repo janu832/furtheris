@@ -37,7 +37,7 @@ class WinKeys {
                 HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, Hook, GetModuleHandleW(nullptr), 0);
                 while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
                     if (msg.message == WM_APP) {
-                        taskbar::Spawn(msg.wParam == 'E' ? L"--files" : L"--system");
+                        taskbar::Start(msg.wParam == 'E' ? L"--files" : L"--system");
                     }
                 }
                 if (hook) {

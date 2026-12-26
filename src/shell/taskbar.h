@@ -3,6 +3,7 @@
 #include <atomic>
 #include <thread>
 
+#include "../core/away.h"
 #include "../core/base.h"
 #include "edges.h"
 
@@ -155,6 +156,11 @@ inline bool Spawn(const std::wstring& arguments, HANDLE* process = nullptr) {
         CloseHandle(pi.hProcess);
     }
     return true;
+}
+
+// The same, without waiting for it.
+inline void Start(const std::wstring& arguments) {
+    away::Do([arguments] { Spawn(arguments); });
 }
 
 // Someone who brings the taskbar back, however this process ends.

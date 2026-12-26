@@ -406,7 +406,7 @@ class SearchPanel : public Panel {
             case Found::Folder:
                 Count(found.target);
                 if (where) {
-                    ShellExecuteW(nullptr, nullptr, L"explorer.exe", (L"/select,\"" + found.target + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+                    away::Open(L"explorer.exe", L"/select,\"" + found.target + L"\"");
                 } else {
                     windows::Open(found.target.c_str());
                 }
@@ -434,7 +434,7 @@ class SearchPanel : public Panel {
                 } else if (found.target == own::kShell) {
                     openSettings();
                 } else {
-                    taskbar::Spawn(own::Command(found.target));
+                    taskbar::Start(own::Command(found.target));
                 }
                 break;
         }

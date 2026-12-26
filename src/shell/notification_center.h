@@ -482,7 +482,7 @@ class NotificationCenter : public Panel {
             GetLocalTime(&today);
             if (m_year == today.wYear && m_month == today.wMonth && !g_testDraw) {
                 Close(false);
-                taskbar::Spawn(L"--calendar");  // It's there already: all of the calendar.
+                taskbar::Start(L"--calendar");  // It's there already: all of the calendar.
                 return;
             }
             m_year = today.wYear, m_month = today.wMonth;

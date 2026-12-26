@@ -1,5 +1,6 @@
 // Things done with windows of other apps.
 #pragma once
+#include "../core/away.h"
 #include "apps.h"
 #include "settings_links.h"
 #include "taskbar.h"
@@ -148,14 +149,10 @@ inline void Keys(std::initializer_list<WORD> keys) {
 
 inline void Open(PCWSTR what, PCWSTR arguments = nullptr) {
     if (const int page = settings_links::PageOf(what); g_settings.system && page != settings_links::kNone) {
-        if (taskbar::Spawn(page == settings_links::kAny ? L"--system" : Format(L"--system %d", page))) {
-            return;
-        }
+        taskbar::Start(page == settings_links::kAny ? L"--system" : Format(L"--system %d", page));
+        return;
     }
-    auto result = (INT_PTR)ShellExecuteW(nullptr, nullptr, what, arguments, nullptr, SW_SHOWNORMAL);
-    if (result <= 32) {
-        Log(Format(L"ShellExecute %s: %d", what, (int)result));
-    }
+    away::Open(what, arguments ? arguments : L"");
 }
 
 }  // namespace windows
