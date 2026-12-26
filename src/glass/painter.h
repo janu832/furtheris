@@ -84,6 +84,21 @@ float3 Screen(float2 p) {
     return c;
 }
 
+// Points spread evenly in a circle, like the seeds of a sunflower: `turn` is what the
+// noise of a pixel turns them by.
+static const int kTaps = 18;
+static const float2 kSeeds[kTaps] = {
+    float2(0.166667, 0.000000), float2(-0.212859, 0.194998), float2(0.032579, -0.371251),
+    float2(0.268300, 0.349942), float2(-0.492358, -0.087085), float2(0.466398, -0.296695),
+    float2(-0.155992, 0.580326), float2(-0.297527, -0.572839), float2(0.645493, 0.235714),
+    float2(-0.671513, 0.277214), float2(0.323695, -0.691776), float2(0.239246, 0.762660),
+    float2(-0.721026, -0.417812), float2(0.845818, -0.185988), float2(-0.516161, 0.734257),
+    float2(-0.119297, -0.920260), float2(0.732128, 0.616973), float2(-0.985169, 0.040794)
+};
+float2 Around(int k, float2 turn) {
+    return g_blur * float2(kSeeds[k].x * turn.x - kSeeds[k].y * turn.y, kSeeds[k].x * turn.y + kSeeds[k].y * turn.x);
+}
+
 // A box with continuous corners. x = distance in pixels, yz = direction out.
 float3 Box(float2 p, float2 h, float r) {
     float n = g_corner;
@@ -166,13 +181,20 @@ float4 PsGlass(VsOut i) : SV_Target {
     if (g_hasScreen > 0.5) {
         float noise = frac(52.9829189 * frac(dot(i.pos.xy, float2(0.06711056, 0.00583715))));
         col = 0.0;
-        const int kTaps = 18;
-        for (int k = 0; k < kTaps; k++) {
-            float a = (k + noise) * 2.39996;
-            float2 o = sqrt((k + 0.5) / kTaps) * g_blur * float2(cos(a), sin(a));
-            col.r += Screen(i.p - n * bend * (1.0 - g_dispersion) + o).r;
-            col.g += Screen(i.p - n * bend + o).g;
-            col.b += Screen(i.p - n * bend * (1.0 + g_dispersion) + o).b;
+        float2 turn;
+        sincos(noise * 2.39996, turn.y, turn.x);
+        if (abs(bend) < 0.05) {
+            // Flat glass, which is most of it: all colors come from the same place.
+            [loop] for (int k = 0; k < kTaps; k++) {
+                col += Screen(i.p + Around(k, turn));
+            }
+        } else {
+            [loop] for (int k = 0; k < kTaps; k++) {
+                float2 o = Around(k, turn);
+                col.r += Screen(i.p - n * bend * (1.0 - g_dispersion) + o).r;
+                col.g += Screen(i.p - n * bend + o).g;
+                col.b += Screen(i.p - n * bend * (1.0 + g_dispersion) + o).b;
+            }
         }
         col /= kTaps;
         float grey = dot(col, float3(0.299, 0.587, 0.114));
@@ -277,10 +299,10 @@ float4 PsRelief(VsOut i) : SV_Target {
     float facing = dot(dir, kLight);
     float3 col = 0.0;
     float noise = frac(52.9829189 * frac(dot(i.pos.xy, float2(0.06711056, 0.00583715))));
-    const int kTaps = 18;
-    for (int k = 0; k < kTaps; k++) {
-        float a = (k + noise) * 2.39996;
-        float2 o = sqrt((k + 0.5) / kTaps) * g_blur * float2(cos(a), sin(a));
+    float2 turn;
+    sincos(noise * 2.39996, turn.y, turn.x);
+    [loop] for (int k = 0; k < kTaps; k++) {
+        float2 o = Around(k, turn);
         col.r += Screen(i.p - n * g_depth * (1.0 - g_dispersion) + o).r;
         col.g += Screen(i.p - n * g_depth + o).g;
         col.b += Screen(i.p - n * g_depth * (1.0 + g_dispersion) + o).b;
@@ -365,6 +387,8 @@ float4 PsPicture(VsOut i) : SV_Target {
 
 class GlassPainter {
    public:
+    RECT clip{};  // If it isn't empty, nothing is drawn outside of it. In the texture of the target.
+
     HRESULT Init(ID3D11Device* device) {
         static ComPtr<ID3DBlob> blobs[11];
         static const struct {
@@ -436,7 +460,11 @@ class GlassPainter {
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         context->RSSetState(m_raster.Get());
         context->RSSetViewports(1, &vp);
-        context->RSSetScissorRects(1, &area);
+        RECT part = area;
+        if (!IsRectEmpty(&clip)) {
+            IntersectRect(&part, &area, &clip);
+        }
+        context->RSSetScissorRects(1, &part);
         context->OMSetBlendState(m_blend.Get(), nullptr, 0xFFFFFFFF);
         context->OMSetRenderTargets(1, &target, nullptr);
         context->VSSetConstantBuffers(0, 1, m_buffer.GetAddressOf());

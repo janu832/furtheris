@@ -29,14 +29,18 @@ struct Shared {
         }
     }
 
-    void Update(ID3D11Device* device, ID3D11DeviceContext* context, HWND from, ID3D11Texture2D* source, const RECT& area) {
+    // Whether a part of it can be changed.
+    bool IsReady() const { return !g_wanted || texture; }
+
+    // `part` of a window of that `size` starts at `at` in `source`.
+    void Update(ID3D11Device* device, ID3D11DeviceContext* context, HWND from, ID3D11Texture2D* source, SIZE size, const RECT& part, POINT at) {
         if (!g_wanted) {
             Stop();
             return;
         }
         if (!texture) {
             D3D11_TEXTURE2D_DESC td{};
-            td.Width = area.right - area.left, td.Height = area.bottom - area.top;
+            td.Width = size.cx, td.Height = size.cy;
             td.MipLevels = td.ArraySize = 1;
             td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
             td.SampleDesc.Count = 1;
@@ -52,8 +56,8 @@ struct Shared {
             window = from;
             SetPropW(window, kHandle, handle);
         }
-        const D3D11_BOX box{(UINT)area.left, (UINT)area.top, 0, (UINT)area.right, (UINT)area.bottom, 1};
-        context->CopySubresourceRegion(texture.Get(), 0, 0, 0, 0, source, 0, &box);
+        const D3D11_BOX box{(UINT)at.x, (UINT)at.y, 0, (UINT)(at.x + part.right - part.left), (UINT)(at.y + part.bottom - part.top), 1};
+        context->CopySubresourceRegion(texture.Get(), 0, part.left, part.top, 0, source, 0, &box);
         context->Flush();
         SetPropW(window, kSerial, (HANDLE)++serial);
     }

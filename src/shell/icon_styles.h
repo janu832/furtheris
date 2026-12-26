@@ -347,10 +347,34 @@ inline Glyph Glassy(const IconImage& icon) {
     return glyph;
 }
 
+// How it's drawn: 0 = in its colors on glass, 1 = cut out in its colors, 2 = in white.
+inline int KindOf(int style) { return style == kColor ? 0 : style == kDark ? 1 : 2; }
+inline std::shared_ptr<const Glyph> Made(const IconImage& icon, int kind, bool ahead = false) {
+    static std::mutex mutex;
+    {
+        std::lock_guard lock(mutex);
+        if (icon.made && icon.madeFor == kind) {
+            return icon.keep || ahead ? icon.made : std::exchange(icon.made, nullptr);
+        }
+    }
+    const auto glyph = std::make_shared<const Glyph>(kind ? Cut(icon, kind == 1) : Glassy(icon));
+    if (icon.keep || ahead) {
+        std::lock_guard lock(mutex);
+        icon.made = glyph, icon.madeFor = kind;
+    }
+    return glyph;
+}
+
 // The color of the tinted look: the one Windows uses, or one of those for widgets.
 inline Rgb WindowsColor();
 // The look that was chosen. Colored icons get dark with everything else.
 inline int Current() { return g_settings.iconStyle == kColor && g_settings.iconDark && IsDark() ? kDark : g_settings.iconStyle; }
+// For the thread that loads an icon.
+inline void MakeAhead(const std::shared_ptr<IconImage>& icon) {
+    if (icon) {
+        Made(*icon, KindOf(Current()), true);
+    }
+}
 
 inline Rgb WindowsColor() {
     DWORD value = 0, size = sizeof(value);

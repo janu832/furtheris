@@ -1,7 +1,6 @@
 // Puts glass into any number of windows, with one capture of the screen for
 // all of them.
 #pragma once
-#include "../core/stats.h"
 #include "capture.h"
 #include "painter.h"
 #include "pictures.h"
@@ -18,6 +17,7 @@ struct Surface {
     ComPtr<IDCompositionVisual> visual;
     ComPtr<IDCompositionSurface> surface;
     pictures::Shared picture;  // For the glass cursor.
+    bool drawn = false;
 };
 
 struct Backdrops {
@@ -120,31 +120,37 @@ class Compositor {
     }
 
     // `draw` gets the target, the area in it, and what's behind the window.
-    // For a window at the bottom, that's always the wallpaper.
+    // For a window at the bottom, that's always the wallpaper. If only `part` of it
+    // changes, the rest is left alone, also by Windows.
     template <class F>
-    HRESULT Draw(Surface& s, POINT origin, F&& draw, bool onWallpaper = false) {
+    HRESULT Draw(Surface& s, POINT origin, F&& draw, bool onWallpaper = false, const RECT* part = nullptr) {
         // Made first, as it's drawn too.
         const Backdrops back = Behind(origin, onWallpaper || !m_screen.complete);
         if (g_testDraw) {
             return TestDraw(s, origin, back, draw);
         }
+        RECT now{0, 0, s.size.cx, s.size.cy};
+        if (part && s.drawn && s.picture.IsReady() && !IntersectRect(&now, &now, part)) {
+            return S_OK;
+        }
         ComPtr<ID3D11Texture2D> texture;
         POINT offset;
-        HRESULT hr = s.surface->BeginDraw(nullptr, IID_PPV_ARGS(&texture), &offset);
+        HRESULT hr = s.surface->BeginDraw(&now, IID_PPV_ARGS(&texture), &offset);
         if (FAILED(hr)) {
             return hr;
         }
         ComPtr<ID3D11RenderTargetView> target;
         hr = m_device->CreateRenderTargetView(texture.Get(), nullptr, &target);
         if (SUCCEEDED(hr)) {
-            const RECT area{offset.x, offset.y, offset.x + s.size.cx, offset.y + s.size.cy};
+            // Where all of the window would be, though only a part of it is there.
+            const RECT area{offset.x - now.left, offset.y - now.top, offset.x - now.left + s.size.cx, offset.y - now.top + s.size.cy};
+            painter.clip = {offset.x, offset.y, offset.x + now.right - now.left, offset.y + now.bottom - now.top};
             const float clear[4] = {};
-            m_context->ClearView(target.Get(), clear, &area, 1);
-            Timer& timer = m_timers[m_timer++ % kTimers];
-            timer.Begin(m_device.Get(), m_context.Get());
+            m_context->ClearView(target.Get(), clear, &painter.clip, 1);
             draw(target.Get(), area, back);
-            timer.End(m_context.Get());
-            s.picture.Update(m_device.Get(), m_context.Get(), s.window, texture.Get(), area);
+            s.picture.Update(m_device.Get(), m_context.Get(), s.window, texture.Get(), s.size, now, offset);
+            painter.clip = {};
+            s.drawn = true;
         }
         HRESULT endHr = s.surface->EndDraw();
         return FAILED(hr) ? hr : endHr;
@@ -268,42 +274,6 @@ class Compositor {
         return S_OK;
     }
 
-    // Measures how long the graphics card takes.
-    struct Timer {
-        ComPtr<ID3D11Query> disjoint, start, stop;
-        bool used = false;
-
-        void Begin(ID3D11Device* device, ID3D11DeviceContext* context) {
-            if (!disjoint) {
-                D3D11_QUERY_DESC qd{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
-                device->CreateQuery(&qd, &disjoint);
-                qd.Query = D3D11_QUERY_TIMESTAMP;
-                device->CreateQuery(&qd, &start);
-                device->CreateQuery(&qd, &stop);
-            }
-            if (!disjoint || !start || !stop) {
-                return;
-            }
-            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT info;
-            UINT64 a, b;
-            if (used && context->GetData(disjoint.Get(), &info, sizeof(info), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
-                !info.Disjoint && context->GetData(start.Get(), &a, sizeof(a), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
-                context->GetData(stop.Get(), &b, sizeof(b), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK) {
-                g_stats.Gpu(1000.0 * (b - a) / info.Frequency);
-            }
-            used = true;
-            context->Begin(disjoint.Get());
-            context->End(start.Get());
-        }
-        void End(ID3D11DeviceContext* context) {
-            if (used) {
-                context->End(stop.Get());
-                context->End(disjoint.Get());
-            }
-        }
-    };
-    static constexpr int kTimers = 12;
-
     Screen m_screen;
     ComPtr<ID3D11Device> m_device;
     ComPtr<ID3D11DeviceContext1> m_context;
@@ -311,6 +281,4 @@ class Compositor {
     ComPtr<ID3D11Texture2D> m_wallpaper;
     SoftCopy m_soft, m_softWallpaper;
     ComPtr<ID3D11ShaderResourceView> m_wallpaperView;
-    Timer m_timers[kTimers];
-    int m_timer = 0;
 };

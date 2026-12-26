@@ -8,7 +8,6 @@
 #include <thread>
 
 #include "../core/settings.h"
-#include "../core/stats.h"
 #include "../core/window_buttons.h"
 #include "../shell/windows.h"
 #include "snap.h"
@@ -88,21 +87,6 @@ class Frames {
     void Repaint() {
         if (HWND control = m_control) {
             PostMessageW(control, WM_APP + 1, 0, 0);
-        }
-    }
-
-    // Called once per frame of the monitor: measures whether a dragged window
-    // and its title bar are in the same place.
-    void Sample() {
-        HWND target = m_dragTarget, frame = m_dragFrame;
-        RECT a, b;
-        if (!target || !frame || !GetBounds(target, a) || !GetWindowRect(frame, &b)) {
-            m_sampled = {};
-            return;
-        }
-        if (a.left != m_sampled.x || a.top != m_sampled.y) {
-            g_stats.Lag(m_dragMode, std::abs(a.left - b.left) + std::abs(a.top - b.top));
-            m_sampled = {a.left, a.top};
         }
     }
 
@@ -425,9 +409,6 @@ class Frames {
     void Remove(HWND target) {
         for (size_t i = 0; i < m_list.size(); i++) {
             if (m_list[i]->target == target) {
-                if (m_dragTarget == target) {
-                    m_dragTarget = nullptr;
-                }
                 std::unique_ptr<Frame> f = std::move(m_list[i]);
                 m_list.erase(m_list.begin() + i);
                 SetWindowLongPtrW(f->window, GWLP_USERDATA, 0);
@@ -497,13 +478,9 @@ class Frames {
                 break;
             case EVENT_SYSTEM_MOVESIZESTART:
                 if (f && !f->dragging) {
-                    self->m_dragMode = 1;
-                    self->m_dragFrame = f->window;
-                    self->m_dragTarget = window;
                 }
                 break;
             case EVENT_SYSTEM_MOVESIZEEND:
-                self->m_dragTarget = nullptr;
                 break;
         }
     }
@@ -920,7 +897,6 @@ class Frames {
         const SnapZone snap = f.moved ? f.snap : SnapZone{};
         f.dragging = false;
         f.heldUntil = 0;
-        m_dragTarget = nullptr;
         m_hint.Hide();
         ReleaseCapture();
         if (snap.kind == SnapZone::Maximize && (GetWindowLongW(f.target, GWL_STYLE) & WS_MAXIMIZEBOX)) {
@@ -960,9 +936,6 @@ class Frames {
                 f.dragRect.bottom = f.dragRect.top + height;
                 Follow(f, true);
             }
-            m_dragMode = 0;
-            m_dragFrame = f.window;
-            m_dragTarget = f.target;
         }
         RECT now, bounds;
         if (!GetWindowRect(f.target, &now) || !GetBounds(f.target, bounds)) {
@@ -992,9 +965,6 @@ class Frames {
 
     std::thread m_thread;
     std::atomic<HWND> m_control = nullptr;
-    std::atomic<HWND> m_dragTarget = nullptr, m_dragFrame = nullptr;
-    std::atomic<int> m_dragMode = 0;
-    POINT m_sampled{};
     std::vector<std::unique_ptr<Frame>> m_list;
     ComPtr<ID2D1Factory> m_d2d;
     ComPtr<IDWriteFactory> m_dwrite;

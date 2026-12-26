@@ -16,12 +16,23 @@
 #include <map>
 #include <thread>
 
+namespace icon_styles {
+struct Glyph;
+}
 struct IconImage {
     int size = 0;
     std::vector<uint32_t> pixels;  // Premultiplied BGRA.
     bool fullBleed = false;        // Fills the whole shape by itself.
     enum Drawing { kSign, kObject, kFace } drawing = kSign;  // How it gets another look, see icon_styles.h.
+    // That look takes a few milliseconds, so it's made ahead, by whoever loads the icon.
+    mutable std::shared_ptr<const icon_styles::Glyph> made;
+    mutable int madeFor = -1;
+    bool keep = false;  // Also after it has been used once.
 };
+
+namespace icon_styles {
+inline void MakeAhead(const std::shared_ptr<IconImage>& icon);
+}
 
 struct AppItem {
     std::wstring key;     // Lowercase path or AppUserModelID.
@@ -476,6 +487,7 @@ class AppWatcher {
 
     void Describe(AppItem& item, const std::wstring& source) {
         Known& known = m_known[item.key];
+        const bool isNew = !known.icon;
         if (!known.icon && g_studio && item.key.starts_with(L"studio:")) {
             known.name = item.key.substr(7);
             ComPtr<IStream> stream;
@@ -512,6 +524,9 @@ class AppWatcher {
         if (!known.icon) {
             // An empty tile is better than nothing.
             known.icon = EmptyIcon();
+        }
+        if (isNew) {
+            icon_styles::MakeAhead(known.icon);
         }
         item.name = known.name;
         item.icon = known.icon;

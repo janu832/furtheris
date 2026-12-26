@@ -2286,7 +2286,6 @@ class Shell {
         const double interval = now - m_lastTick;
         const float dt = std::clamp((float)interval, 0.0005f, 0.05f);
         m_lastTick = now;
-        m_frames.Sample();
 
         if (m_placeAgain) {
             Place();
@@ -2380,7 +2379,6 @@ class Shell {
 
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
-        const double start = Seconds();
         KeepPose(now);
         if (m_canCapture && !m_posing && now >= m_captureAt) {
             // On battery, what moves behind the glass is followed less closely.
@@ -2446,7 +2444,6 @@ class Shell {
             LoseGlass();
             m_retryAt = now + 0.5;
         }
-        g_stats.Tick(interval, drew, (Seconds() - start) * 1000);
     }
 
     // An alarm, over what fills the screen.
@@ -2594,9 +2591,14 @@ class Shell {
                 return hr;
             }
         }
+        // Where it was the last time too, as that has to go.
+        const RECT now = DockScene::Extent(m_frame, m_items);
+        RECT part;
+        UnionRect(&part, &now, &m_drawnAt);
+        m_drawnAt = now;
         return m_glass->Draw(*m_dockSurface, m_origin, [&](ID3D11RenderTargetView* target, const RECT& area, const Backdrops& back) {
             m_scene->Draw(m_glass->Context(), target, area, m_frame, m_items, back.sharp);
-        });
+        }, false, &part);
     }
 
     void Animate(double now, float dt, bool tray) {
@@ -2833,6 +2835,7 @@ class Shell {
     POINT m_origin{};
     std::unique_ptr<Compositor> m_glass;
     std::unique_ptr<Surface> m_dockSurface;
+    RECT m_drawnAt{};
     std::unique_ptr<DockScene> m_scene;
     const double m_startedAt = Seconds();
     double m_retryAt = 0, m_lastTick = 0, m_slowAt = 0, m_targetAt = 0, m_spaceAt = 0, m_trayUntil = 0, m_awakeUntil = 0;

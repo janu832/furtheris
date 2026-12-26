@@ -2,7 +2,7 @@
 #pragma once
 #include <set>
 
-#include "apps.h"
+#include "icon_styles.h"
 #include "search_model.h"
 
 namespace app_list {
@@ -160,6 +160,7 @@ class Loader {
             }
             for (size_t i = 0; i < list.size() && !state->stop; i++) {
                 if (list[i].icon) {
+                    icon_styles::MakeAhead(list[i].icon);  // The look may be another one now.
                     continue;
                 }
                 std::shared_ptr<IconImage> icon = LoadFromSet(list[i].name, list[i].id);
@@ -172,6 +173,10 @@ class Loader {
                     ComPtr<IShellItem> app;
                     SHCreateItemFromParsingName((L"shell:AppsFolder\\" + list[i].id).c_str(), nullptr, IID_PPV_ARGS(&app));
                     icon = LoadIconOf(app.Get(), kIcon);
+                }
+                if (icon) {
+                    icon->keep = true;
+                    icon_styles::MakeAhead(icon);
                 }
                 std::lock_guard lock(state->mutex);
                 if (i < state->apps.size() && state->apps[i].id == list[i].id) {

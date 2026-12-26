@@ -163,6 +163,30 @@ class DockScene {
         m_painter.End();
     }
 
+    // Everything that `Draw` draws is in here.
+    static RECT Extent(const DockFrame& f, const std::vector<DockItem>& items) {
+        const float s = f.scale, u = f.Unit();
+        Box all{f.layout.left - 30 * u, f.PanelTop() - 30 * u, f.layout.right + 30 * u, f.height};
+        for (size_t i = 0; i < items.size() && i < f.layout.slots.size(); i++) {
+            const DockSlot& slot = f.layout.slots[i];
+            const float size = slot.Width(), more = size * 0.2f + 2, shift = items[i].shift.x;
+            all.left = std::min(all.left, slot.left + shift - more), all.right = std::max(all.right, slot.right + shift + more);
+            all.top = std::min(all.top, f.IconBottom() - Bounce(items[i], f.time) * f.metrics.icon - size - more);
+            if ((int)i == f.hovered && f.label > 0) {
+                // A long name can be wider than the dock.
+                const float half = f.side == DockSide::kBottom ? 260 * s : 40 * s, away = f.side == DockSide::kBottom ? 0 : 520 * s;
+                all.left = std::min(all.left, (slot.left + slot.right) / 2 - half), all.right = std::max(all.right, (slot.left + slot.right) / 2 + half);
+                all.top = std::min(all.top, f.IconBottom() - size - 54 * s - away);
+            }
+        }
+        if (f.dragged >= 0) {
+            const float half = f.metrics.icon * 0.8f;
+            all = {std::min(all.left, f.dragAt.x - half), std::min(all.top, f.dragAt.y - half), std::max(all.right, f.dragAt.x + half), std::max(all.bottom, f.dragAt.y + half)};
+        }
+        const Box r = f.Real(all);
+        return {(LONG)std::floor(r.left), (LONG)std::floor(r.top), (LONG)std::ceil(r.right), (LONG)std::ceil(r.bottom)};
+    }
+
     // The icons of apps on their minimized windows, which are above the dock.
     void DrawBadges(const DockFrame& f, const std::vector<DockItem>& items, const Backdrop& back) {
         const IconLook look{f.dark, f.refraction, f.iconStyle, f.iconTint};

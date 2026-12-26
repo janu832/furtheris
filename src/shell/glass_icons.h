@@ -128,11 +128,11 @@ class GlassIcons {
     // The first one of `names` that Furtheris comes with. False if there's none.
     bool Paint(Pen& pen, std::initializer_list<PCWSTR> names, const D2D_RECT_F& r, const GlassLook& look) {
         const int number = First(names), size = Size(r);
-        return number && Glass(pen, {(size_t)number, size, look.style, look.dark}, r, look, [&] { return LoadFromSet(number, size <= 48 ? 128 : 256); });
+        return number && Glass(pen, {(size_t)number, size, look.style, look.dark}, r, look, [&] { return LoadFromSet(number, size <= 48 ? 128 : 256); }, false);
     }
     // Any app's.
     bool Paint(Pen& pen, const std::shared_ptr<IconImage>& icon, const D2D_RECT_F& r, const GlassLook& look) {
-        return icon && Glass(pen, {(size_t)icon.get(), Size(r), look.style, look.dark}, r, look, [&] { return icon; });
+        return icon && Glass(pen, {(size_t)icon.get(), Size(r), look.style, look.dark}, r, look, [&] { return icon; }, true);
     }
     // Without glass, for a folder.
     bool PaintPlain(Pen& pen, std::initializer_list<PCWSTR> names, const D2D_RECT_F& r, float opacity) {
@@ -209,7 +209,7 @@ class GlassIcons {
     }
 
     template <class Load>
-    bool Glass(Pen& pen, const Key& key, const D2D_RECT_F& place, const GlassLook& look, Load load) {
+    bool Glass(Pen& pen, const Key& key, const D2D_RECT_F& place, const GlassLook& look, Load load, bool named) {
         const int size = std::get<1>(key);
         if (size < 8) {
             return false;
@@ -218,9 +218,12 @@ class GlassIcons {
         Sign& sign = at->second;
         if (fresh) {
             if (const std::shared_ptr<IconImage> image = load()) {
-                m_images.push_back(image);  // Its address is its name here.
+                if (named) {
+                    m_images.push_back(image);  // Its address is its name here.
+                }
                 const bool colored = look.style == icon_styles::kColor;
-                const icon_styles::Glyph g = colored ? icon_styles::Glassy(*image) : icon_styles::Cut(*image, look.style == icon_styles::kDark);
+                const auto made = icon_styles::Made(*image, icon_styles::KindOf(look.style));
+                const icon_styles::Glyph& g = *made;
                 if (!g.pixels.empty()) {
                     sign.whole = g.scale >= 1;
                     sign.size = sign.whole ? size : std::max(4, (int)std::lround(size * (colored ? g.scale : std::min(0.86f, g.scale * (size <= 48 ? 1.18f : 1.06f)))));

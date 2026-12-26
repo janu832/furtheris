@@ -68,22 +68,20 @@ class IconArt {
             return nullptr;
         }
         Texture& t = m_icons[icon];
-        const int kind = style == icon_styles::kColor ? 0 : style == icon_styles::kDark ? 1 : 2;
+        const int kind = icon_styles::KindOf(style);
         if (!t.view || t.kind != kind) {
             t = {};
             t.kind = kind;
-            icon_styles::Glyph glyph = kind ? icon_styles::Cut(*icon, kind == 1) : icon_styles::Glassy(*icon);
-            if (glyph.pixels.empty()) {
-                glyph = {icon->size, icon->pixels, 0.74f};
-            }
-            const int size = glyph.size;
-            t.scale = glyph.scale;
+            const auto glyph = icon_styles::Made(*icon, kind);
+            const bool empty = glyph->pixels.empty();
+            const int size = empty ? icon->size : glyph->size;
+            t.scale = empty ? 0.74f : glyph->scale;
             D3D11_TEXTURE2D_DESC td = Desc(size, size, 0);
             td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
             if (FAILED(MakeTexture(td, nullptr, t.texture, t.view))) {
                 return nullptr;
             }
-            context->UpdateSubresource(t.texture.Get(), 0, nullptr, glyph.pixels.data(), size * 4, 0);
+            context->UpdateSubresource(t.texture.Get(), 0, nullptr, (empty ? icon->pixels : glyph->pixels).data(), size * 4, 0);
             context->GenerateMips(t.view.Get());
         }
         return &t;
