@@ -2313,6 +2313,9 @@ class Shell {
             Slow(tray);
             if (now >= m_wallpaperAt) {
                 m_wallpaperAt = now + 2;
+                if (g_settings.theme == 0 && DarkTheme() != IsDark()) {
+                    OnMessage(m_window, WM_SETTINGCHANGE, 0, 0);  // Not every program says so.
+                }
                 std::wstring stamp = WallpaperStamp();
                 if (stamp != m_wallpaper && m_glass) {
                     m_wallpaper = std::move(stamp);

@@ -1,5 +1,6 @@
 // What's in the dock: pinned apps, and the ones with open windows.
 #pragma once
+#include "../core/join.h"
 #include "../core/base.h"
 #include "../core/settings.h"
 #include "own_apps.h"
@@ -211,7 +212,7 @@ class AppWatcher {
         }
         m_wake.notify_all();
         if (m_thread.joinable()) {
-            m_thread.join();
+            JoinThread(m_thread);
         }
     }
     // Returns whether `items` were replaced with newer ones.
@@ -324,7 +325,7 @@ class AppWatcher {
             return;
         }
         WritePrivateProfileStringW(L"dock", L"ownapps", L"5", file.c_str());
-        bool changed = was < 4 && std::erase_if(m_pinned, [](const AppItem& item) { return item.key == own::kFiles || item.key == own::kNotes; });
+        bool changed = was > 0 && was < 4 && std::erase_if(m_pinned, [](const AppItem& item) { return item.key == own::kFiles || item.key == own::kNotes; });
         // Since 0.11 there's a way to all apps, next to the files.
         if (std::none_of(m_pinned.begin(), m_pinned.end(), [](const AppItem& item) { return item.key == own::kAll; })) {
             AppItem all;

@@ -7,6 +7,7 @@
 #include <functional>
 #include <thread>
 
+#include "../core/join.h"
 #include "../core/settings.h"
 #include "../core/window_buttons.h"
 #include "../shell/windows.h"
@@ -35,7 +36,7 @@ class Frames {
             if (HWND control = m_control) {
                 PostMessageW(control, WM_CLOSE, 0, 0);
             }
-            m_thread.join();
+            JoinThread(m_thread);
         }
     }
     // Apps without our frames, by their lowercase path.

@@ -9,6 +9,7 @@
 #include <exdisp.h>
 #include <shldisp.h>
 
+#include "../core/join.h"
 #include "../apps/system_dialog.h"
 #include "../core/settings.h"
 #include "taskbar.h"
@@ -105,7 +106,7 @@ class Guards {
         }
         m_wake.notify_all();
         if (m_thread.joinable()) {
-            m_thread.join();
+            JoinThread(m_thread);
         }
         dialogs::UnhideAll();
     }

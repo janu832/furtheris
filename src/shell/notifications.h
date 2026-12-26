@@ -2,6 +2,7 @@
 // lets no app without a package ask for them, but the file is the user's own.
 // Nothing in it is ever changed.
 #pragma once
+#include "../core/join.h"
 #include "../core/lang.h"
 
 #include <shlwapi.h>
@@ -443,7 +444,7 @@ class Watcher {
         }
         m_wake.notify_all();
         if (m_thread.joinable()) {
-            m_thread.join();
+            JoinThread(m_thread);
         }
     }
     // Something to look at where there's none of it.

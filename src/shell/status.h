@@ -1,5 +1,6 @@
 // Sound, network and battery, watched on a thread of its own.
 #pragma once
+#include "../core/join.h"
 #include "../core/base.h"
 #include "listeners.h"
 
@@ -148,7 +149,7 @@ class StatusWatcher {
         }
         m_wake.notify_all();
         if (m_thread.joinable()) {
-            m_thread.join();
+            JoinThread(m_thread);
         }
     }
     Status Get() {

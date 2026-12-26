@@ -5,6 +5,7 @@
 #include <map>
 #include <thread>
 
+#include "../core/join.h"
 #include "panel.h"
 #include "taskbar.h"
 
@@ -102,7 +103,7 @@ class Host {
             if (HWND window = m_window) {
                 PostMessageW(window, WM_CLOSE, 0, 0);
             }
-            m_thread.join();
+            JoinThread(m_thread);
         }
         std::lock_guard lock(m_mutex);
         m_icons.clear();

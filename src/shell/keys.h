@@ -4,6 +4,7 @@
 #pragma once
 #include <thread>
 
+#include "../core/join.h"
 #include "taskbar.h"
 
 class WinKeys {
@@ -47,7 +48,7 @@ class WinKeys {
             CloseHandle(ready);
         } else {
             PostThreadMessageW(m_id, WM_QUIT, 0, 0);
-            m_thread.join();
+            JoinThread(m_thread);
         }
     }
 
