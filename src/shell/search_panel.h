@@ -560,7 +560,7 @@ class SearchPanel : public Panel {
                 glyphs::Folder(pen, r);
                 break;
             case Found::Setting:
-                if (const PCWSTR name = settings_links::IconOf(found.target); (name && m_glassIcons.Paint(pen, {name}, r, look)) || m_glassIcons.Paint(pen, {L"Settings"}, r, look)) {
+                if (const PCWSTR name = settings_links::IconOf(found.target); (name && m_glassIcons.Paint(pen, {name}, r, look)) || (iconOf && m_glassIcons.Paint(pen, iconOf(own::kSystem), r, look))) {
                     break;
                 }
                 tile({0.45f, 0.49f, 0.57f});
@@ -583,7 +583,7 @@ class SearchPanel : public Panel {
                 glyphs::Globe(pen, x, y, 18 * s, white);
                 break;
             case Found::Action:
-                if (const own::App* app = own::Find(found.target); app && ((iconOf && m_glassIcons.Paint(pen, iconOf(found.target), r, look)) || m_glassIcons.Paint(pen, {app->icon}, r, look))) {
+                if (const own::App* app = own::Find(found.target); app && iconOf && m_glassIcons.Paint(pen, iconOf(found.target), r, look)) {
                     break;
                 }
                 tile({0.24f, 0.26f, 0.32f});

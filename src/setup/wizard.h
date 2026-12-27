@@ -1,6 +1,8 @@
 // The installer: one question on each page, and a button that says yes to all.
 #pragma once
 #include "../core/window_buttons.h"
+#include "../shell/apps.h"
+#include "../shell/glass_icons.h"
 #include "../shell/glyphs.h"
 #include "../shell/own_apps.h"
 #include "../widgets/cover_art.h"
@@ -561,6 +563,19 @@ class Wizard {
     void Icon(Pen& pen, int i, PCWSTR key, float x, float y, float size) {
         if (m_icons[i].empty()) {
             m_icons[i] = own::DrawIcon(key);
+            if (const auto icon = WindowsIcon(key)) {
+                // On a light tile, as most of them have no shape of their own.
+                const std::vector<uint32_t> small = GlassIcons::Scale(icon->pixels, icon->size, 168);
+                m_icons[i].assign(256 * 256, 0);
+                for (int y = 0; y < 256; y++) {
+                    const uint32_t light = 250 - y / 9;
+                    for (int x = 0; x < 256; x++) {
+                        const uint32_t p = x >= 44 && x < 212 && y >= 44 && y < 212 ? small[(size_t)(y - 44) * 168 + (x - 44)] : 0, rest = 255 - (p >> 24);
+                        auto part = [&](int at) { return std::min(255u, (p >> at & 255) + light * rest / 255) << at; };
+                        m_icons[i][(size_t)y * 256 + x] = 0xFF000000 | part(16) | part(8) | part(0);
+                    }
+                }
+            }
         }
         ComPtr<ID2D1Bitmap> bitmap;
         ComPtr<ID2D1BitmapBrush> brush;

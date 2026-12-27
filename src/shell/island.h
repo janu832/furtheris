@@ -1,5 +1,6 @@
 // The windows of the island, and when it shows what.
 #pragma once
+#include "../core/smooth.h"
 #include "../glass/compositor.h"
 #include "island_face.h"
 
@@ -112,7 +113,7 @@ class Island {
 
         POINT cursor{};
         GetCursorPos(&cursor);
-        const bool touched = m_pressed || (PtInRect(&m_area, cursor) && WindowFromPoint(cursor) == m_touch);
+        const bool touched = m_pressed || (PtInRect(&m_area, cursor) && m_under.Is(cursor, m_touch));
         const float x = (cursor.x - m_middle) / m_scale, y = (cursor.y - m_origin.y) / m_scale;
         LookAtTimers();
         // The bubble next to it opens on its own.
@@ -473,6 +474,7 @@ class Island {
     SIZE m_size{1, 1};
     POINT m_origin{};
     RECT m_area{};
+    Under m_under;
     RECT m_drawnAt{};
     double m_noticeUntil = 0, m_movedAt = -10, m_overAt = 0, m_playedAt = -10, m_goneAt = 0, m_paintedAt = 0, m_askedAt = -10;
     bool m_shown = false, m_known = false, m_open = false, m_stay = false, m_pressed = false, m_moves = false, m_dirty = true;

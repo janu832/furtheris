@@ -4,6 +4,7 @@
 #pragma once
 #include <functional>
 
+#include "../core/smooth.h"
 #include "../glass/compositor.h"
 #include "../shell/apps.h"
 #include "../shell/windows.h"
@@ -103,7 +104,7 @@ class DesktopWidget {
 
         POINT cursor{};
         GetCursorPos(&cursor);
-        m_hot = m_drag != kNone || WindowFromPoint(cursor) == m_window;
+        m_hot = m_drag != kNone || m_under.Is(cursor, m_window);
         const float hover = m_hot ? 1.0f : 0.0f;
         if (!m_hover.IsAt(hover, 0.01f)) {
             m_hover.Step(hover, 240, 31, dt);
@@ -400,4 +401,5 @@ class DesktopWidget {
     Spring m_shown, m_hover;
     double m_frontAt = 0, m_againAt = 0;
     bool m_dirty = true, m_moved = true, m_hot = false, m_pulled = false;
+    Under m_under;
 };

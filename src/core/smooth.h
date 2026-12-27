@@ -37,9 +37,33 @@ inline double EvenStep(double interval, double period) {
     return pictures < 8 ? std::max(1.0, std::round(pictures)) * period : interval;
 }
 
+// What's under the cursor. Asking Windows takes long whenever it's busy with windows, so
+// that isn't done for every picture.
+class Under {
+   public:
+    HWND At(POINT cursor) {
+        const double now = Seconds();
+        if ((cursor.x != m_cursor.x || cursor.y != m_cursor.y || now > m_at + 0.2) && now > m_at + 0.03) {
+            m_at = now, m_cursor = cursor;
+            m_window = WindowFromPoint(cursor);
+        }
+        return m_window;
+    }
+    // Without asking when it can't be.
+    bool Is(POINT cursor, HWND window) {
+        RECT r;
+        return GetWindowRect(window, &r) && PtInRect(&r, cursor) && At(cursor) == window;
+    }
+
+   private:
+    double m_at = 0;
+    POINT m_cursor{-99999, -99999};
+    HWND m_window = nullptr;
+};
+
 class Evenness {
    public:
-    enum Part { kMessages, kKeep, kStep, kLook, kDraw, kCommit, kRest, kWait, kParts };
+    enum Part { kMessages, kKeep, kTarget, kDock, kPlace, kMinis, kWidgets, kStep, kLook, kDraw, kCommit, kRest, kWait, kParts };
     double period = 1.0 / 60;
 
     explicit Evenness(PCWSTR name) : m_name(name) {}
@@ -77,7 +101,7 @@ class Evenness {
             m_wroteAt = m_at;
             if (m_pictures > 60 && m_lines < 400) {
                 m_lines++;
-                static constexpr PCWSTR kNames[] = {L"messages", L"upkeep", L"steps", L"look", L"draw", L"commit", L"rest", L"wait"};
+                static constexpr PCWSTR kNames[] = {L"messages", L"upkeep", L"target", L"dock", L"place", L"small windows", L"widgets", L"steps", L"look", L"draw", L"commit", L"rest", L"wait"};
                 std::wstring line = Format(L"%s: %d pictures at %.0f of %.0f Hz, %d late, worst %.1f ms", m_name, m_pictures, m_pictures / m_time, 1 / period, m_late, m_worst * 1000);
                 for (int i = 0; i < kParts; i++) {
                     if (m_by[i]) {

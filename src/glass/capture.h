@@ -279,6 +279,7 @@ struct Screen {
     // too, so what they cover is looked at again when they change, which is cheap.
     unsigned UpdatePast(ID3D11Device* device, ID3D11DeviceContext* context, const std::vector<RECT>& areas) {
         const ULONGLONG now = GetTickCount64();
+        eye->calm = calm;
         if (Eye::s_failed) {
             complete = false;
             if (now - m_wholeAt > 2000) {

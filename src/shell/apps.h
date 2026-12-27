@@ -167,11 +167,6 @@ inline std::shared_ptr<IconImage> LoadFromSet(int number, int size = 256) {
     }
     return icon;
 }
-// Null if there's none for this app.
-inline std::shared_ptr<IconImage> LoadFromSet(const std::wstring& name, const std::wstring& key) {
-    const int number = icon_set::Find(name, key);
-    return number ? LoadFromSet(number) : nullptr;
-}
 
 inline std::shared_ptr<IconImage> LoadIconOf(IShellItem* item, int size = 256) {
     ComPtr<IShellItemImageFactory> factory;
@@ -196,6 +191,39 @@ inline std::shared_ptr<IconImage> LoadIconOf(IShellItem* item, int size = 256) {
     return lines ? PrepareIcon(bm.bmWidth, bm.bmHeight, std::move(px)) : nullptr;
 }
 
+inline std::shared_ptr<IconImage> FromHandle(HICON icon) {
+    ICONINFO parts{};
+    if (!GetIconInfo(icon, &parts)) {
+        return nullptr;
+    }
+    BITMAP bm{};
+    std::vector<uint32_t> px;
+    if (parts.hbmColor && GetObjectW(parts.hbmColor, sizeof(bm), &bm) && bm.bmWidth >= 16 && bm.bmHeight >= 16) {
+        BITMAPINFO info{};
+        info.bmiHeader = {sizeof(BITMAPINFOHEADER), bm.bmWidth, -bm.bmHeight, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+        px.resize((size_t)bm.bmWidth * bm.bmHeight);
+        HDC dc = GetDC(nullptr);
+        if (!GetDIBits(dc, parts.hbmColor, 0, bm.bmHeight, px.data(), &info, DIB_RGB_COLORS) || std::none_of(px.begin(), px.end(), [](uint32_t p) { return p >> 24; })) {
+            px.clear();
+        }
+        ReleaseDC(nullptr, dc);
+    }
+    DeleteObject(parts.hbmColor);
+    DeleteObject(parts.hbmMask);
+    return px.empty() ? nullptr : PrepareIcon(bm.bmWidth, bm.bmHeight, std::move(px));
+}
+
+// One of those that are in a file.
+inline std::shared_ptr<IconImage> IconIn(PCWSTR file, int which, int size = 256) {
+    HICON handle = nullptr;
+    if (SHDefExtractIconW(file, which, 0, &handle, nullptr, size) != S_OK || !handle) {
+        return nullptr;
+    }
+    auto icon = FromHandle(handle);
+    DestroyIcon(handle);
+    return icon;
+}
+
 inline std::wstring NameOf(IShellItem* item) {
     PWSTR text = nullptr;
     std::wstring name;
@@ -216,12 +244,50 @@ inline bool IsCloaked(HWND window) {
     return SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked;
 }
 
-// Whether a window would be on the taskbar.
+// Our apps look like the ones of Windows that they're there for. The icons are taken from
+// the Windows that it runs on, so none of them comes with Furtheris. Null if there's none.
+inline std::shared_ptr<IconImage> WindowsIcon(const std::wstring& key, int size = 256) {
+    static const std::pair<PCWSTR, PCWSTR> all[] = {
+        {own::kFiles, L"%windir%\\explorer.exe"},
+        {own::kNotes, L"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},
+        {own::kNotes, L"%windir%\\System32\\notepad.exe"},
+        {own::kViewer, L"Microsoft.Windows.Photos_8wekyb3d8bbwe!App"},
+        {own::kCalendar, L"microsoft.windowscommunicationsapps_8wekyb3d8bbwe!microsoft.windowslive.calendar"},
+        {own::kWeather, L"Microsoft.BingWeather_8wekyb3d8bbwe!App"},
+        {own::kReminders, L"Microsoft.Todos_8wekyb3d8bbwe!App"},
+        {own::kClock, L"Microsoft.WindowsAlarms_8wekyb3d8bbwe!App"},
+        {own::kCalculator, L"Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
+        {own::kActivity, L"%windir%\\System32\\Taskmgr.exe"},
+        {own::kSystem, L"windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"},
+    };
+    if (g_studio) {
+        return nullptr;
+    }
+    for (const auto& [app, where] : all) {
+        if (key != app) {
+            continue;
+        }
+        WCHAR path[MAX_PATH] = L"";
+        ExpandEnvironmentStringsW(where, path, ARRAYSIZE(path));
+        ComPtr<IShellItem> item;
+        const std::wstring name = wcschr(where, L'!') ? L"shell:AppsFolder\\" + std::wstring(where) : path;
+        if (SUCCEEDED(SHCreateItemFromParsingName(name.c_str(), nullptr, IID_PPV_ARGS(&item)))) {
+            if (auto icon = LoadIconOf(item.Get(), size)) {
+                return icon;
+            }
+        }
+        if (auto icon = wcschr(where, L'!') ? nullptr : IconIn(path, 0, size)) {
+            return icon;
+        }
+    }
+    return nullptr;
+}
+
 // Of one of our apps, also when nothing else has loaded it.
 inline std::shared_ptr<IconImage> OwnIcon(const std::wstring& key) {
     static std::map<std::wstring, std::shared_ptr<IconImage>> all;
     std::shared_ptr<IconImage>& icon = all[key];
-    if (!icon && !(icon = LoadFromSet(own::NameOf(key), key))) {
+    if (!icon && !(icon = WindowsIcon(key))) {
         if (std::vector<uint32_t> pixels = own::DrawIcon(key); !pixels.empty()) {
             icon = PrepareIcon(256, 256, std::move(pixels));
         }
@@ -229,6 +295,7 @@ inline std::shared_ptr<IconImage> OwnIcon(const std::wstring& key) {
     return icon;
 }
 
+// Whether a window would be on the taskbar.
 inline bool IsAppWindow(HWND window) {
     if (!IsWindowVisible(window) || IsCloaked(window) || film::Theirs(window)) {
         return false;
@@ -311,8 +378,9 @@ class AppWatcher {
                 m_pinned = m_newPinned;
             }
             lock.unlock();
+            LookAtBin();
             std::vector<AppItem> items = Collect();
-            std::wstring signature;
+            std::wstring signature = Format(L"%d\n", m_binFull);
             for (auto& item : items) {
                 signature += item.key + (item.pinned ? L"+" : L"");
                 for (HWND window : item.windows) {
@@ -348,10 +416,7 @@ class AppWatcher {
         ComPtr<IShellItem> bin;
         if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_RecycleBinFolder, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(&bin)))) {
             m_bin.name = NameOf(bin.Get());
-            m_bin.icon = LoadFromSet(m_bin.name, L"*bin");
-            if (!m_bin.icon) {
-                m_bin.icon = LoadIconOf(bin.Get());
-            }
+            m_bin.icon = LoadIconOf(bin.Get());
         }
         if (g_studio) {
             AppItem drawn;
@@ -365,6 +430,28 @@ class AppWatcher {
         m_bin.key = L"*bin";
         m_bin.launch = L"shell:RecycleBinFolder";
         m_bin.trash = true;
+        LookAtBin();
+    }
+
+    // The bin of Windows looks different when there's something in it.
+    void LookAtBin() {
+        if (g_studio || GetTickCount64() < m_binAt) {
+            return;
+        }
+        m_binAt = GetTickCount64() + 4000;
+        SHQUERYRBINFO in{};
+        in.cbSize = sizeof(in);
+        if (FAILED(SHQueryRecycleBinW(nullptr, &in)) || m_binFull == (in.i64NumItems > 0 ? 1 : 0)) {
+            return;
+        }
+        m_binFull = in.i64NumItems > 0 ? 1 : 0;
+        SHSTOCKICONINFO where{};
+        where.cbSize = sizeof(where);
+        if (SUCCEEDED(SHGetStockIconInfo(m_binFull ? SIID_RECYCLERFULL : SIID_RECYCLER, SHGSI_ICONLOCATION, &where))) {
+            if (auto icon = IconIn(where.szPath, where.iIcon)) {
+                m_bin.icon = std::move(icon);
+            }
+        }
     }
 
     // Ours were there in versions 0.3 to 0.5. The real ones of Windows are
@@ -552,7 +639,7 @@ class AppWatcher {
         }
         if (!known.icon && item.key.starts_with(L"furtheris:")) {
             known.name = own::NameOf(item.key);
-            known.icon = LoadFromSet(known.name, item.key);
+            known.icon = WindowsIcon(item.key);
             std::vector<uint32_t> pixels = known.icon ? std::vector<uint32_t>{} : own::DrawIcon(item.key);
             if (!pixels.empty()) {
                 known.icon = PrepareIcon(256, 256, std::move(pixels));
@@ -568,9 +655,6 @@ class AppWatcher {
                 if (!description.empty()) {
                     known.name = description;
                 }
-            }
-            if (auto icon = LoadFromSet(known.name, item.key)) {
-                known.icon = std::move(icon);
             }
         }
         if (!known.icon) {
@@ -753,6 +837,8 @@ class AppWatcher {
     // Only used on the thread.
     std::vector<AppItem> m_pinned;
     AppItem m_bin;
+    int m_binFull = -1;
+    ULONGLONG m_binAt = 0;
     std::map<std::wstring, Known> m_known;
     std::map<std::wstring, std::wstring> m_squirrel;
     std::vector<std::wstring> m_order;

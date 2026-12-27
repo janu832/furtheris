@@ -178,10 +178,9 @@ class Loader {
                 if (list[i].icon && !icon_styles::IsLookOld(*list[i].icon)) {
                     continue;
                 }
-                const int number = icon_set::Find(list[i].name, list[i].id);
-                std::shared_ptr<IconImage> icon = number ? LoadFromSet(number, size) : nullptr;
+                std::shared_ptr<IconImage> icon = list[i].ours ? WindowsIcon(list[i].id, size) : nullptr;
                 if (icon) {
-                    // One of ours.
+                    // Like the one of Windows.
                 } else if (list[i].ours) {
                     std::vector<uint32_t> pixels = own::DrawIcon(list[i].id);
                     icon = pixels.empty() ? nullptr : size == 128 ? PrepareIcon(128, 128, Half(pixels)) : PrepareIcon(256, 256, std::move(pixels));

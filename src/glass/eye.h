@@ -18,9 +18,11 @@ class Eye {
         std::vector<uint32_t> pixels;  // BGRA, without gaps.
         std::vector<RECT> same;        // Where it's as it was, of the places that are looked at.
     };
+    static inline std::atomic<bool> s_gentle = false;  // Leave Windows more time than it takes. For a lot of glass.
     static inline std::atomic<bool> s_failed = false;  // For now. It's tried again.
     // In seconds. Our own windows also count as something new, so most looks find nothing.
     static constexpr double kEvery = 0.011, kQuiet = 0.05;
+    std::atomic<bool> calm = true;  // Nothing of ours moves right now.
 
     // For the log: how many looks there were, and how long they took.
     static std::wstring Told() {
@@ -76,7 +78,7 @@ class Eye {
             }
             Place& p = m_places[place];
             if (!EqualRect(&p.r, &r)) {
-                p.due = std::min(p.due, p.at + kEvery), p.quiet = 0;
+                p.due = std::min(p.due, p.at + std::max(kEvery, s_gentle ? 2 * p.took : 0)), p.quiet = 0;
             }
             p.r = r, p.on = true, p.always |= always;
             m_rest = false;
@@ -111,7 +113,7 @@ class Eye {
         RECT r{}, last{};
         uint64_t sum = 0;  // Of what was there.
         bool on = false, always = false;
-        double at = 0;   // The last look.
+        double at = 0, took = 0;  // The last look, and how long one takes.
         double due = 0;  // Not before that: every look is work for Windows, that the whole screen waits for.
         int quiet = 0;   // How often in a row there was nothing new.
     };
@@ -327,8 +329,9 @@ class Eye {
                     } else if (wanted) {
                         Place& p = eye->m_places[place];
                         p.quiet = p.sum == sum ? std::min(p.quiet + 1, 8) : 0;
-                        p.at = now;
-                        p.due = now + (p.quiet > 1 ? kQuiet : kEvery);
+                        // Windows does little else meanwhile, so for what's big most of the time is left to it.
+                        p.at = s_gentle ? after : now, p.took = after - now;
+                        p.due = p.at + std::max(p.quiet > 1 ? kQuiet : kEvery, s_gentle ? p.took * (eye->calm ? 1.5 : 4) : 0);
                         if (std::exchange(p.always, false) || !EqualRect(&p.last, &r) || p.sum != sum) {
                             // Of other places, it has now what this one has.
                             std::vector<RECT> same;

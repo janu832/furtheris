@@ -83,9 +83,13 @@ Polish and English. The settings are in the menu at the top left.
 `./build.sh` makes `build/Furtheris.exe` on Linux or Windows with
 `pip install ziglang`. `./test.sh wine` runs the tests on Linux.
 
-Pictures for icons can be put into `res/icons` (the names are in `src/shell/icon_set.h`).
-They aren't part of this repository. Without them, or with `OWN_ICONS=1`, Furtheris draws
-its own.
+Our apps have the icons of the Windows apps they stand in for. They're loaded from the
+Windows that Furtheris runs on, so none of them is in this repository or in the `.exe`.
+Where there's none, it draws its own (`src/shell/apps.h`, `src/shell/own_apps.h`).
+
+Pictures for the settings and for folders can be put into `res/icons` (the names are in
+`src/shell/icon_set.h`). They aren't part of this repository either. Without them, or with
+`OWN_ICONS=1`, those are drawn too.
 
 | Folder | What's in it |
 | --- | --- |

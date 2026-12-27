@@ -1,5 +1,5 @@
-// The icons that Furtheris comes with, for its own apps, for the settings and for
-// apps of Windows. They're in the .exe, unless it was built without them.
+// The icons that Furtheris comes with, for the settings and for folders. Apps have the
+// ones of Windows. They're in the .exe, unless it was built without them.
 #pragma once
 #include <shlwapi.h>
 #include <wincodec.h>
@@ -25,69 +25,12 @@ inline std::wstring Core(const std::wstring& name) {
     return core;
 }
 
-// What an app can be called: its name, and what its program or package is called.
-inline std::vector<std::wstring> NamesOf(const std::wstring& name, const std::wstring& key) {
-    std::vector<std::wstring> names;
-    auto add = [&](const std::wstring& one) {
-        const std::wstring core = Core(one);
-        if (core.size() > 1 && std::find(names.begin(), names.end(), core) == names.end()) {
-            names.push_back(core);
-        }
-    };
-    static const std::map<std::wstring, std::vector<PCWSTR>> ours = {
-        {L"furtheris:files", {L"Files", L"Pliki", L"Finder", L"Explorer"}}, {L"furtheris:notes", {L"Notepad", L"Notatnik", L"Notes", L"TextEdit"}},
-        {L"furtheris:system", {L"Settings", L"Ustawienia", L"System Settings", L"System Preferences"}}, {L"furtheris:apps", {L"Apps", L"Aplikacje", L"Launchpad"}},
-        {L"furtheris:shell", {L"Furtheris"}}, {L"furtheris:viewer", {L"Preview"}}, {L"furtheris:reminders", {L"Reminders"}}, {L"furtheris:clock", {L"Clock"}},
-        {L"furtheris:calculator", {L"Calculator"}}, {L"furtheris:activity", {L"Activity Monitor"}}, {L"furtheris:calendar", {L"Calendar"}}, {L"furtheris:weather", {L"Weather"}}, {L"*bin", {L"Bin", L"Trash", L"Kosz", L"Recycle Bin"}}};
-    add(name);
-    if (const auto at = ours.find(key); at != ours.end()) {
-        for (PCWSTR one : at->second) {
-            add(one);
-        }
-        return names;
-    }
-    const size_t mark = key.find_last_of(L'!');
-    std::wstring last = key.substr(key.find_last_of(L'\\') + 1);
-    if (last.size() > 4 && _wcsicmp(last.c_str() + last.size() - 4, L".exe") == 0) {
-        // Many programs are only called like what they do.
-        const std::wstring stem = search::Plain(last.substr(0, last.size() - 4));
-        if (stem != L"update" && stem != L"updater" && stem != L"launcher" && stem != L"setup" && stem != L"app" && stem != L"settings") {
-            add(stem);
-        }
-    } else if (mark != std::wstring::npos) {
-        // Like SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify.
-        const std::wstring app = key.substr(mark + 1);
-        if (_wcsicmp(app.c_str(), L"app") != 0) {
-            add(app);
-        }
-    }
-    return names;
-}
-
 // The number of one of them. 0 if there's none with that name.
 inline int Number(const std::wstring& core) {
     const auto at = std::lower_bound(std::begin(kNames), std::end(kNames), core, [](PCWSTR a, const std::wstring& b) { return a < b; });
     return at != std::end(kNames) && core == *at ? kFirst + (int)(at - std::begin(kNames)) : 0;
 }
 inline HRSRC Resource(int number) { return number ? FindResourceW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(number), RT_RCDATA) : nullptr; }
-
-// The one for an app, or 0.
-inline int Find(const std::wstring& name, const std::wstring& key) {
-    // What Windows calls these depends on its language.
-    static const std::pair<PCWSTR, PCWSTR> windows[] = {{L"microsoft.windowscalculator_", L"calculator"}, {L"microsoft.windowsalarms_", L"clock"}, {L"microsoft.bingweather_", L"weather"},
-                                                        {L"!microsoft.windowslive.calendar", L"calendar"}, {L"microsoft.todos_", L"reminders"}, {L"\\taskmgr.exe", L"activitymonitor"}};
-    for (auto& [part, icon] : windows) {
-        if (StrStrIW(key.c_str(), part) && Resource(Number(icon))) {
-            return Number(icon);
-        }
-    }
-    for (auto& one : NamesOf(name, key)) {
-        if (const int number = Number(one); Resource(number)) {
-            return number;
-        }
-    }
-    return 0;
-}
 
 // Straight BGRA, `size` high and wide. Empty if it isn't a picture.
 inline std::vector<uint32_t> Decode(const void* data, size_t length, int size) {

@@ -10,9 +10,6 @@ int wmain() {
     for (size_t i = 1; i < std::size(kNames); i++) CHECK(wcscmp(kNames[i - 1], kNames[i]) < 0);  // Their numbers follow from this.
     CHECK(Core(L"Wi-Fi") == L"wifi" && Core(L"Activity Monitor") == L"activitymonitor" && Core(L"Źródło") == L"zrodlo");
     CHECK(Number(L"about") == kFirst && Number(L"wifi") == kFirst + (int)std::size(kNames) - 1 && Number(L"chrome") == 0);
-    auto has = [](const std::vector<std::wstring>& all, PCWSTR one) { return std::find(all.begin(), all.end(), one) != all.end(); };
-    CHECK(has(NamesOf(L"Pliki", L"furtheris:files"), L"finder") && has(NamesOf(L"Kosz", L"*bin"), L"trash"));
-    CHECK(!has(NamesOf(L"Something", L"some.package_x!app"), L"app"));
     CHECK(!Resource(kFirst) && !LoadFromSet(kFirst, 64));  // They aren't in the tests, and that's no problem.
 
     // A white dot on blue, with round corners.

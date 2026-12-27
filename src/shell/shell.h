@@ -45,6 +45,7 @@ class Shell {
             return false;
         }
         DrawsWhatMoves();
+        Eye::s_gentle = true;
         while (!m_quit) {
             m_smooth.Mark(Evenness::kWait);
             m_smooth.Done(m_moving, [] { return Eye::Told(); });
@@ -1463,7 +1464,7 @@ class Shell {
             panel->Close();
         }
         LoseGlass();
-        m_inputRect = {};
+        m_inputRect = m_touchRect = {};
         m_placeAgain = false;
         Measure();
         m_spaceAt = Seconds() + (other ? 1.2 : 0.3);
@@ -2408,6 +2409,7 @@ class Shell {
             }
         }
         if (m_fullscreen && !m_banner.IsVisible()) {
+            m_moving = false;
             GameMode(now - m_fullscreenAt > 10);  // Not for something that's only there for a moment.
             Sleep(60);
             m_lastTick = Seconds();
@@ -2423,18 +2425,22 @@ class Shell {
             DrawAlone(now, dt);
             return;
         }
+        m_smooth.Mark(Evenness::kTarget);
         Animate(now, dt, tray);
+        m_smooth.Mark(Evenness::kDock);
         m_pulls.Step();
         ShowMinis();
+        m_smooth.Mark(Evenness::kMinis);
         UpdatePreviews(now);
         const bool showBar = g_settings.menuBar;
         bool drawBar = showBar && m_bar.Step();
         bool drawPopup = m_popup.Step(dt), drawSearch = m_search.Step(dt), drawCenter = m_center.Step(dt), drawApps = m_launchpad.Step(dt), drawNotes = m_notes.Step(dt), drawSettings = m_settingsWindow.Step(), drawTabs = m_switcher.Step(dt), drawBanner = m_banner.Step(dt), drawWindows = m_overview.Step(dt), drawGallery = m_gallery.Step(dt), drawFolder = m_folder.Step(dt), drawMessage = m_message.Step(dt), drawTray = m_tray.Step(dt), drawPrompt = m_prompt.Step(dt);
 
+        m_smooth.Mark(Evenness::kStep);
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
         m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray;
-        m_smooth.Mark(Evenness::kStep);
+        m_smooth.Mark(Evenness::kWidgets);
         KeepPose(now);
         LookPast();  // Some windows are only made when they're needed.
         if (m_canCapture && !m_posing && now >= m_captureAt) {
@@ -2447,8 +2453,9 @@ class Shell {
                                       : m_frame.PanelTop();
                 const Box around = m_frame.Real(Box{m_frame.layout.left - reach, std::max(0.0f, top - reach), m_frame.layout.right + reach, m_frame.height});
                 const RECT dock{m_origin.x + (LONG)around.left, m_origin.y + (LONG)around.top, m_origin.x + (LONG)around.right, m_origin.y + (LONG)around.bottom};
+                const bool gone = m_away.x == 1;  // Nothing is seen of it, so what's behind it doesn't matter.
                 m_glass->SetCalm(!m_moving && now - m_mouseAt > 0.25);
-                const unsigned changed = m_glass->Capture({dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area()});
+                const unsigned changed = m_glass->Capture({gone ? RECT{} : dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area()});
                 m_dirty |= (changed & 1) != 0;
                 drawBar |= showBar && (changed & 2);
                 drawPopup |= m_popup.IsVisible() && (changed & 4);
@@ -2697,7 +2704,7 @@ class Shell {
         POINT cursor{};
         bool over = false;
         if (GetCursorPos(&cursor)) {
-            over = m_down >= 0 || (PtInRect(&m_inputRect, cursor) && IsOurs(WindowFromPoint(cursor)));
+            over = m_down >= 0 || (PtInRect(&m_touchRect, cursor) && IsOurs(m_under.At(cursor)));
         }
         const V2 at = m_frame.Virtual({(float)(cursor.x - m_origin.x), (float)(cursor.y - m_origin.y)});
 
@@ -2803,13 +2810,34 @@ class Shell {
         }
         const Box touch = m_frame.Real(Box{m_frame.layout.left, std::min(top, m_frame.height), m_frame.layout.right, m_frame.height});
         RECT input{m_origin.x + (LONG)std::floor(touch.left), m_origin.y + (LONG)std::floor(touch.top), m_origin.x + (LONG)std::ceil(touch.right), m_origin.y + (LONG)std::ceil(touch.bottom)};
-        if (input.top >= input.bottom || input.left >= input.right) {
+        const bool nothing = input.top >= input.bottom || input.left >= input.right;
+        if (nothing) {
             input = {m_screenRect.left, m_screenRect.bottom + 4, m_screenRect.left + 1, m_screenRect.bottom + 5};  // Nothing to click on.
         }
+        // Moving a window can take longer than a picture is there. So when the dock starts to
+        // grow or to slide, it gets all the room it can need, and that's given back at the end.
+        m_touchRect = input;
+        const bool still = m_amount.x == 0 && (m_away.x == 0 || m_away.x == 1);
+        if (!still && m_away.x < 1) {
+            RECT both;
+            UnionRect(&both, &input, &m_inputRect);
+            if (EqualRect(&both, &m_inputRect) || nothing) {
+                input = m_inputRect;
+            } else {
+                const float drop = std::exchange(m_frame.drop, 0.0f), room = m_frame.metrics.icon * m_frame.metrics.magnify;
+                const Box most = m_frame.Real(Box{m_frame.layout.left - room, std::max(0.0f, std::min(m_frame.PanelTop(), m_frame.IconBottom() - room)), m_frame.layout.right + room, m_frame.height});
+                m_frame.drop = drop;
+                const RECT all{m_origin.x + (LONG)std::floor(most.left), m_origin.y + (LONG)std::floor(most.top), m_origin.x + (LONG)std::ceil(most.right), m_origin.y + (LONG)std::ceil(most.bottom)};
+                UnionRect(&input, &m_touchRect, &all);
+                IntersectRect(&input, &input, &m_screenRect);
+            }
+        }
         if (!EqualRect(&input, &m_inputRect)) {
+            m_smooth.Mark(Evenness::kDock);
             m_inputRect = input;
             SetWindowPos(m_input, nullptr, input.left, input.top, input.right - input.left, input.bottom - input.top,
                          SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOREDRAW);
+            m_smooth.Mark(Evenness::kPlace);
         }
     }
 
@@ -2924,6 +2952,7 @@ class Shell {
     HWND m_window = nullptr, m_input = nullptr;
     HMONITOR m_monitor = nullptr;
     RECT m_screenRect{}, m_inputRect{};
+    RECT m_touchRect{};  // Where the dock really is. The window that takes the clicks can be larger.
     POINT m_origin{};
     std::unique_ptr<Compositor> m_glass;
     std::unique_ptr<Surface> m_dockSurface;
@@ -2957,6 +2986,7 @@ class Shell {
     int m_insideStep = 0, m_slowStep = kSlowSteps - 1;
     bool m_alone = false;  // A game has the screen for itself.
     Evenness m_smooth{L"Desktop"};
+    Under m_under;
     std::wstring m_wallpaper;
     Previews m_previews;
     cursor::Host m_glassCursor;
