@@ -4,8 +4,8 @@
 #include "icons.rc"
 INSIDE RCDATA "../build/FurtherisInside.dll"
 1 VERSIONINFO
-FILEVERSION 0,16,13,0
-PRODUCTVERSION 0,16,13,0
+FILEVERSION 0,16,14,0
+PRODUCTVERSION 0,16,14,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -15,9 +15,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "janu832"
       VALUE "FileDescription", "Furtheris"
-      VALUE "FileVersion", "0.16.13"
+      VALUE "FileVersion", "0.16.14"
       VALUE "ProductName", "Furtheris"
-      VALUE "ProductVersion", "0.16.13"
+      VALUE "ProductVersion", "0.16.14"
       VALUE "OriginalFilename", "Furtheris.exe"
     END
   END

@@ -376,7 +376,7 @@ class Shell {
                                               m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window()}; }
 
     void ShowIsland() {
-        const bool on = g_settings.island && !m_fullscreen;
+        const bool on = g_settings.island && !m_fullscreen && !m_appearAt;
         m_bar.KeepFree(g_settings.island ? IslandFace::kSongWidth : 0);
         m_island.Show(on);
         if (on) {
@@ -498,11 +498,13 @@ class Shell {
             GameMode(false);
         }
         TakeKeys();
-        for (HWND window : {m_window, m_input, m_bar.Window()}) {
-            const bool show = !fullscreen && (window != m_bar.Window() || g_settings.menuBar);
-            ShowWindow(window, show ? SW_SHOWNOACTIVATE : SW_HIDE);
-        }
+        // After a game everything starts anew, and the first pictures take a while. So they're
+        // made before any of it is shown, and nothing is seen to stand still.
+        m_appearAt = fullscreen ? 0 : Seconds();
         if (fullscreen) {
+            for (HWND window : {m_window, m_input, m_bar.Window()}) {
+                ShowWindow(window, SW_HIDE);
+            }
             CloseAll();
             ClosePreviews(0);
             m_banner.Later();
@@ -513,6 +515,23 @@ class Shell {
         ShowIsland();
         ShowMinis();
         InvalidateAll();
+    }
+    // Shows what SetFullscreen has hidden, as soon as it's drawn.
+    void Appear() {
+        const double took = Seconds() - m_appearAt;
+        // With what's really behind it, but it isn't waited for that for long.
+        if ((!m_canCapture || !m_glass->Capturing()) && took < (m_canCapture ? 0.5 : 0)) {
+            return;
+        }
+        m_appearAt = 0;
+        ShowWindow(m_window, SW_SHOWNOACTIVATE);
+        ShowWindow(m_input, SW_SHOWNOACTIVATE);
+        ShowWindow(m_bar.Window(), g_settings.menuBar ? SW_SHOWNOACTIVATE : SW_HIDE);
+        ShowIsland();
+        ShowMinis();
+        m_lastTick = Seconds();
+        m_moving = false;
+        Log(Format(L"Back after %.0f ms", took * 1000));
     }
 
     void OpenSearch() {
@@ -709,7 +728,7 @@ class Shell {
     void ShowMinis() {
         std::vector<Pulls::Mini> minis;
         // What fills the screen has nothing on it.
-        for (size_t i = 0; !m_fullscreen && i < m_items.size() && i < m_frame.layout.slots.size(); i++) {
+        for (size_t i = 0; !m_fullscreen && !m_appearAt && i < m_items.size() && i < m_frame.layout.slots.size(); i++) {
             const DockItem& item = m_items[i];
             if (item.mini && IsWindow(item.mini)) {
                 Box place = m_frame.MiniBox(item, m_frame.layout.slots[i]);
@@ -1062,7 +1081,7 @@ class Shell {
             m_glassCursor.SettingsChanged();
         }
         if (s.menuBar != m_was.menuBar) {
-            ShowWindow(m_bar.Window(), s.menuBar && !m_fullscreen ? SW_SHOWNOACTIVATE : SW_HIDE);
+            ShowWindow(m_bar.Window(), s.menuBar && !m_fullscreen && !m_appearAt ? SW_SHOWNOACTIVATE : SW_HIDE);
             m_bar.Repaint();
         }
         if (s.dockSide != m_was.dockSide) {
@@ -2546,6 +2565,8 @@ class Shell {
             Log(Format(L"Drawing failed: %s 0x%08X, device 0x%08X", what, hr, m_glass->DeviceState()));
             LoseGlass();
             m_retryAt = now + 0.5;
+        } else if (m_appearAt) {
+            Appear();
         }
     }
 
@@ -2975,6 +2996,7 @@ class Shell {
     HWND m_window = nullptr, m_input = nullptr;
     HWND m_filling = nullptr;  // The window that fills the screen.
     int m_fillLines = 0;
+    double m_appearAt = 0;     // Since when everything is made ready to be shown again, or 0.
     HMONITOR m_monitor = nullptr;
     RECT m_screenRect{}, m_inputRect{};
     RECT m_touchRect{};  // Where the dock really is. The window that takes the clicks can be larger.
