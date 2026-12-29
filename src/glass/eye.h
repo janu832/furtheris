@@ -167,7 +167,6 @@ class Eye {
         struct Lens {
             HWND host = nullptr, glass = nullptr;
             LONG w = 0, h = 0;
-            unsigned list = 0;
         };
         std::vector<Lens> lenses;
         std::wstring why;
@@ -223,19 +222,18 @@ class Eye {
             lenses.push_back(l);
             return &lenses.back();
         }
-        bool LookAt(const RECT& r, std::vector<HWND>& hidden, unsigned list, std::vector<uint32_t>& out) {
+        bool LookAt(const RECT& r, std::vector<HWND>& hidden, std::vector<uint32_t>& out) {
             const LONG w = r.right - r.left, h = r.bottom - r.top;
             Lens* l = LensOf(w, h);
             if (!l) {
                 return false;
             }
-            if (l->list != list) {
-                std::erase_if(hidden, [](HWND window) { return !IsWindow(window); });
-                if (!filter(l->glass, 0, (int)hidden.size(), hidden.data())) {
-                    why = Format(L"list of %u, %u", (UINT)hidden.size(), GetLastError());
-                    return false;  // We would look at ourselves.
-                }
-                l->list = list;
+            // Windows only leaves out what's on the screen when it gets the list, and not what
+            // opens later. So it gets the list every time, which takes no time.
+            std::erase_if(hidden, [](HWND window) { return !IsWindow(window); });
+            if (!filter(l->glass, 0, (int)hidden.size(), hidden.data())) {
+                why = Format(L"list of %u, %u", (UINT)hidden.size(), GetLastError());
+                return false;  // We would look at ourselves.
             }
             out.clear();
             s_out = &out;
@@ -311,7 +309,7 @@ class Eye {
                 if (!eye) {
                     continue;
                 }
-                const bool ok = LookAt(r, hidden, list, pixels);
+                const bool ok = LookAt(r, hidden, pixels);
                 const uint64_t sum = ok ? Sum(pixels, r, r) : 0;
                 const double after = Seconds();
                 const int took = (int)((after - now) * 1e6);

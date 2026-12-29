@@ -1611,14 +1611,47 @@ class Shell {
         return below;
     }
 
-    bool IsFullscreen() const {
-        if (fullscreen::IsExclusive()) {
-            return true;
-        }
-        HWND window = GetForegroundWindow();
+    bool Fills(HWND window) const {
         // What gets cut out of the screen should have our windows on it.
         return fullscreen::Covers(window, m_screenRect) && !IsOurs(window) && !windows::IsDesktop(window) && WindowBand(window) <= 1 &&
                windows::ClassOf(window) != L"#32769" && !windows::IsSnipping(window);
+    }
+    // What fills the screen, or null.
+    HWND Filling() const {
+        HWND window = GetForegroundWindow();
+        if (fullscreen::IsExclusive()) {
+            return window ? window : m_filling;
+        }
+        if (Fills(window)) {
+            return window;
+        }
+        // While it's still there, it doesn't matter that nothing is in front for a moment, or
+        // a chat's overlay, a question of its own, or something on another screen.
+        if (!m_filling || !IsWindow(m_filling) || !Fills(m_filling)) {
+            return nullptr;
+        }
+        const bool other = window && !IsOurs(window) && (windows::IsDesktop(window) || IsAppWindow(window)) && GetAncestor(window, GA_ROOTOWNER) != m_filling &&
+                           MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) == m_monitor;
+        return other ? nullptr : m_filling;
+    }
+    void LookAtFullscreen() {
+        const bool alone = fullscreen::IsExclusive();
+        HWND window = Filling();
+        const bool fullscreen = window && Seconds() > m_forwardUntil && !HasSomethingOpen();
+        const bool other = std::exchange(m_alone, alone) != alone;
+        if (window != m_filling) {
+            m_filling = window;
+            const std::wstring path = window ? Frames::PathOf(window) : L"";
+            if (m_fillLines++ < 200) {
+                Log(window ? Format(L"Fills the screen: %s, %s, style %08X %08X%s", path.substr(path.rfind(L'\\') + 1).c_str(), windows::ClassOf(window).c_str(), (UINT)GetWindowLongW(window, GWL_STYLE), (UINT)GetWindowLongW(window, GWL_EXSTYLE), alone ? L", alone" : L"")
+                           : L"Nothing fills the screen anymore, in front: " + windows::ClassOf(GetForegroundWindow()));
+            }
+        }
+        if (fullscreen != m_fullscreen) {
+            SetFullscreen(fullscreen);
+        } else if (other) {
+            TakeKeys();
+        }
     }
 
     // ---- Apps ----
@@ -2377,6 +2410,7 @@ class Shell {
         m_smooth.Mark(Evenness::kKeep);
         if (now >= m_targetAt) {
             m_targetAt = now + 0.08;
+            LookAtFullscreen();
             HWND window = GetForegroundWindow();
             if (window && !IsOurs(window)) {
                 m_bar.SetTarget(GetAncestor(window, GA_ROOTOWNER));
@@ -2600,17 +2634,6 @@ class Shell {
                 break;
         }
         m_message.off = m_fullscreen || !m_glass;
-        // Whether something fills the screen is seen soon.
-        if (step % 3 == 2 || m_fullscreen) {
-            const bool alone = fullscreen::IsExclusive();
-            const bool fullscreen = IsFullscreen() && Seconds() > m_forwardUntil && !HasSomethingOpen();
-            const bool other = std::exchange(m_alone, alone) != alone;
-            if (fullscreen != m_fullscreen) {
-                SetFullscreen(fullscreen);
-            } else if (other) {
-                TakeKeys();
-            }
-        }
     }
     void LookAtWallpaper() {
         const double now = Seconds();
@@ -2950,6 +2973,8 @@ class Shell {
     double m_watcherAt = 0;
     bool m_quit = false;
     HWND m_window = nullptr, m_input = nullptr;
+    HWND m_filling = nullptr;  // The window that fills the screen.
+    int m_fillLines = 0;
     HMONITOR m_monitor = nullptr;
     RECT m_screenRect{}, m_inputRect{};
     RECT m_touchRect{};  // Where the dock really is. The window that takes the clicks can be larger.

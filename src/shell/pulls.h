@@ -5,6 +5,7 @@
 #include <map>
 
 #include "../core/settings.h"
+#include "live_pictures.h"
 #include "window_shapes.h"
 #include "windows.h"
 
@@ -66,7 +67,7 @@ class PictureHost {
         return picture;
     }
     // `part` is what's shown of it.
-    static void Put(HTHUMBNAIL picture, const RECT& to, BYTE opacity = 255, const RECT* part = nullptr) {
+    static void Put(HTHUMBNAIL picture, const RECT& to, BYTE opacity = 255, const RECT* part = nullptr, bool now = false) {
         DWM_THUMBNAIL_PROPERTIES p{};
         p.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_RECTDESTINATION | (part ? DWM_TNP_RECTSOURCE : 0);
         p.fVisible = to.right > to.left && to.bottom > to.top && opacity > 0;
@@ -75,7 +76,11 @@ class PictureHost {
         if (part) {
             p.rcSource = *part;
         }
-        DwmUpdateThumbnailProperties(picture, &p);
+        if (now) {
+            DwmUpdateThumbnailProperties(picture, &p);
+        } else {
+            LivePictures::Put(picture, p);
+        }
     }
 
    private:
@@ -105,7 +110,7 @@ class Pulls {
         }
         m_moves.clear();
         for (auto& [window, mini] : m_minis) {
-            DwmUnregisterThumbnail(mini.picture);
+            LivePictures::Drop(mini.picture);
         }
         m_minis.clear();
         m_all.Destroy();
@@ -184,7 +189,7 @@ class Pulls {
         if (move->size.cx <= 0 || move->size.cy <= 0) {
             return false;
         }
-        Put(*move, out ? 1.0f : 0.0f);
+        Put(*move, out ? 1.0f : 0.0f, true);  // There before the real one goes.
         if (!m_shown) {
             m_shown = true;
             m_all.Show(screen);
@@ -244,7 +249,7 @@ class Pulls {
         if (all.empty()) {
             if (!m_minis.empty()) {
                 for (auto& [window, one] : m_minis) {
-                    DwmUnregisterThumbnail(one.picture);
+                    LivePictures::Drop(one.picture);
                 }
                 m_minis.clear();
                 m_dock.Hide();
@@ -260,7 +265,7 @@ class Pulls {
         }
         for (auto at = m_minis.begin(); at != m_minis.end();) {
             if (std::none_of(all.begin(), all.end(), [&](const Mini& mini) { return mini.window == at->first; })) {
-                DwmUnregisterThumbnail(at->second.picture);
+                LivePictures::Drop(at->second.picture);
                 at = m_minis.erase(at);
             } else {
                 ++at;
@@ -306,7 +311,7 @@ class Pulls {
         double startedAt = 0, shownAt = 0;
         ~Move() {
             for (HTHUMBNAIL picture : pictures) {
-                DwmUnregisterThumbnail(picture);
+                LivePictures::Drop(picture);
             }
         }
     };
@@ -324,12 +329,12 @@ class Pulls {
         BOOL off = on;
         DwmSetWindowAttribute(window, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof(off));
     }
-    void Put(Move& move, float t) {
+    void Put(Move& move, float t, bool now = false) {
         if (move.pictures.size() == 1) {
             const float k = Smooth(t);
             const Box& a = move.place, &b = move.goal;
-            const Box now{a.left + (b.left - a.left) * k, a.top + (b.top - a.top) * k, a.right + (b.right - a.right) * k, a.bottom + (b.bottom - a.bottom) * k};
-            PictureHost::Put(move.pictures[0], Rounded(now, move.screen.left, move.screen.top));
+            const Box here{a.left + (b.left - a.left) * k, a.top + (b.top - a.top) * k, a.right + (b.right - a.right) * k, a.bottom + (b.bottom - a.bottom) * k};
+            PictureHost::Put(move.pictures[0], Rounded(here, move.screen.left, move.screen.top), 255, nullptr, now);
             return;
         }
         const auto strips = PullWindow(move.place, move.goal, t, (int)move.pictures.size(), side);
@@ -344,7 +349,7 @@ class Pulls {
             } else {
                 part.left = std::lround((1 - s.to) * w), part.right = std::lround((1 - s.from) * w);
             }
-            PictureHost::Put(move.pictures[i], Rounded(s.place, move.screen.left, move.screen.top), 255, &part);
+            PictureHost::Put(move.pictures[i], Rounded(s.place, move.screen.left, move.screen.top), 255, &part, now);
         }
     }
 

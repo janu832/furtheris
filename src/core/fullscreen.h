@@ -17,7 +17,8 @@ inline bool IsOverlay(HWND window) {
 
 inline bool Covers(HWND window, const RECT& screen) {
     RECT r;
-    return window && !(GetWindowLongW(window, GWL_STYLE) & WS_THICKFRAME) && GetWindowRect(window, &r) && r.left <= screen.left && r.top <= screen.top &&
+    // Some keep a border to be resized by. But a maximized one with that is just a window.
+    return window && !((GetWindowLongW(window, GWL_STYLE) & WS_THICKFRAME) && IsZoomed(window)) && GetWindowRect(window, &r) && r.left <= screen.left && r.top <= screen.top &&
            r.right >= screen.right && r.bottom >= screen.bottom && !IsOverlay(window);
 }
 

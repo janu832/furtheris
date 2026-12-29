@@ -84,7 +84,7 @@ class Overview {
                 std::rotate(m_all.begin() + i, m_all.begin() + i + 1, m_all.end());
                 Tile& top = m_all.back();
                 if (top.picture) {
-                    DwmUnregisterThumbnail(top.picture);
+                    LivePictures::Drop(top.picture);
                     top.picture = m_host.Add(top.window, &top.size);
                 }
                 break;
@@ -109,7 +109,7 @@ class Overview {
         if (std::erase_if(m_all, [](Tile& tile) {
                 const bool gone = !IsWindow(tile.window) || (!g_testDraw && !IsWindowVisible(tile.window));
                 if (gone && tile.picture) {
-                    DwmUnregisterThumbnail(tile.picture);
+                    LivePictures::Drop(tile.picture);
                 }
                 return gone;
             })) {
@@ -194,12 +194,12 @@ class Overview {
     void Drop() {
         for (Tile& tile : m_all) {
             if (tile.picture) {
-                DwmUnregisterThumbnail(tile.picture);
+                LivePictures::Drop(tile.picture);
             }
         }
         m_all.clear();
         if (m_desktop) {
-            DwmUnregisterThumbnail(m_desktop);
+            LivePictures::Drop(m_desktop);
             m_desktop = nullptr;
         }
     }
