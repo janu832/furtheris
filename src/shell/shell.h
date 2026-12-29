@@ -870,9 +870,11 @@ class Shell {
             return;
         }
         // Something else may want it otherwise. It isn't fought over all the time.
-        m_roomAt = now + (++m_roomTries > 6 ? 20 : 1);
-        const bool done = SystemParametersInfoW(SPI_SETWORKAREA, 0, &r, SPIF_SENDCHANGE);
-        Log(Format(L"Room for the windows on the side: %d, %d", room, done));
+        m_roomAt = now + (++m_roomTries > 4 ? 60 : 1);
+        // Nobody is told: Explorer would count it anew without us. Windows that are already
+        // maximized are moved by MoveAside.
+        const bool done = SystemParametersInfoW(SPI_SETWORKAREA, 0, &r, 0);
+        Log(Format(L"Room for the windows on the side: %d, was %d-%d, %d", room, mi.rcWork.left, mi.rcWork.right, done));
     }
     // Returns whether it goes away from the strip. Each is only moved once, as it can be
     // put there on purpose too.
