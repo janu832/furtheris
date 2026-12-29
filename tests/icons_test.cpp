@@ -29,6 +29,16 @@ int wmain() {
     // Black on white becomes white on the dark.
     for (uint32_t& p : icon.pixels) p = p == 0xFFFFFFFF ? 0xFF101010 : p ? 0xFFF4F4F4 : 0;
     const auto black = icon_styles::Cut(icon, true);
+    // A folder fills nearly all of its square, but its color isn't a background.
+    std::vector<uint32_t> px(256 * 256);
+    for (int y = 24; y < 232; y++) {
+        for (int x = 8; x < 248; x++) {
+            const bool there = y >= 44 || x < 120, clip = y > 160 && x > 62 && x < 194;
+            px[(size_t)y * 256 + x] = !there ? 0 : clip ? 0xFF1C7FD0 : y < 70 ? 0xFFDC9E21 : 0xFFFFD060;
+        }
+    }
+    const auto folder = PrepareIcon(256, 256, px);
+    CHECK(folder && !icon_styles::Look(*folder, 2).hadPlate);
     CHECK(black.hadPlate && (black.pixels[(size_t)black.size * black.size / 2 + black.size / 2] & 255) > 190);
 
     // Colored ones are dark in the dark theme, unless that's turned off.

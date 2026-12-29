@@ -273,6 +273,10 @@ inline std::shared_ptr<IconImage> WindowsIcon(const std::wstring& key, int size 
         const std::wstring name = wcschr(where, L'!') ? L"shell:AppsFolder\\" + std::wstring(where) : path;
         if (SUCCEEDED(SHCreateItemFromParsingName(name.c_str(), nullptr, IID_PPV_ARGS(&item)))) {
             if (auto icon = LoadIconOf(item.Get(), size)) {
+                // These are things, and not a sign on a background.
+                if (key == own::kFiles || key == own::kNotes) {
+                    icon->drawing = IconImage::kObject;
+                }
                 return icon;
             }
         }

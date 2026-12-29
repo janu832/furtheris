@@ -148,6 +148,17 @@ inline Glyph Cut(const IconImage& icon, bool colored, std::vector<float>* where 
         }
     }
 
+    if (glyph.hadPlate) {
+        // A background is the same on the left and on the right. A folder with its tab or
+        // a page with a folded corner isn't: that's the thing itself.
+        float other = 0;
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n / 2; x++) {
+                other += std::fabs(alpha[(size_t)y * n + x] - alpha[(size_t)y * n + n - 1 - x]);
+            }
+        }
+        glyph.hadPlate = other < 0.02f * area;
+    }
     if (icon.drawing == IconImage::kObject) {
         glyph.hadPlate = false;  // It only looks like one.
     }
