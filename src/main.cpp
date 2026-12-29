@@ -213,7 +213,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!g_film && (setup::IsInstalledHere() || setup::Installed().empty())) {
             autostart::Update();
         }
-        DeleteFileW((DataFolder() + L"\\log.txt").c_str());
+        // The one before stays too, as it tells how the last time ended.
+        MoveFileExW((DataFolder() + L"\\log.txt").c_str(), (DataFolder() + L"\\log.old.txt").c_str(), MOVEFILE_REPLACE_EXISTING);
         DeleteFileW(inside::ReportPath().c_str());
         Log(std::wstring(L"Furtheris ") + kVersion);
         if (logon) {

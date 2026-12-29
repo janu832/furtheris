@@ -57,7 +57,7 @@ inline void Copy(const std::wstring& from, const std::wstring& to) {
             continue;
         }
         const std::wstring type = relative.extension().wstring();
-        if (type == L".state" || name == L"log.txt" || name.starts_with(L"tafla-")) {
+        if (type == L".state" || name == L"log.txt" || name == L"log.old.txt" || name.starts_with(L"tafla-")) {
             continue;
         }
         fs::copy_file(i->path(), part / relative, fs::copy_options::overwrite_existing, ignored);

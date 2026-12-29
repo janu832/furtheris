@@ -43,6 +43,27 @@ int wmain() {
     messages::Plain(L"Za&pisz", &key);
     CHECK(key == L'P');
 
+    // In one color: a tile without what's on it, or all of a shape that has none. A plain tile stays.
+    {
+        tray::Host some;
+        some.Pretend();
+        const auto icons = some.Get();
+        auto at = [&](int i, int x, int y) { return (int)tray::InOneColor(*icons[i].picture)[y * 32 + x]; };
+        CHECK(icons.size() == 3);
+        CHECK(at(0, 10, 15) < 12 && at(0, 15, 15) > 240 && at(0, 0, 0) == 0);
+        CHECK(at(1, 19, 15) == 255 && at(1, 31, 0) == 0);
+        CHECK(at(2, 15, 15) == 255 && at(2, 15, 8) == 0);
+        tray::Picture plain{16, 16, std::vector<uint32_t>(256, 0xFF3060C0)};
+        CHECK(tray::InOneColor(plain)[100] == 255);
+        // They're found again when their windows and folders are others.
+        std::vector<tray::Icon> before(3), after(3);
+        before[0].path = L"C:\\Chat\\app-1.0\\Chat.exe", before[1].path = L"C:\\Cloud.exe", before[2].path = L"C:\\Cloud.exe";
+        after[0].path = after[1].path = L"D:\\cloud.exe", after[2].path = L"C:\\Chat\\app-1.1\\Chat.exe";
+        after[2].id = 77;
+        const auto was = tray::Pins::Keys(before), is = tray::Pins::Keys(after);
+        CHECK(was[0] == is[2] && was[1] == is[0] && was[2] == is[1] && was[1] != was[2]);
+    }
+
     // Icons are kept, changed and taken away like apps say it.
     tray::Host host;
     HWND window = CreateWindowExW(0, L"Static", L"", 0, 0, 0, 10, 10, HWND_MESSAGE, nullptr, nullptr, nullptr);

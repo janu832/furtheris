@@ -21,6 +21,7 @@
 #include "banner.h"
 #include "clips.h"
 #include "hot_corners.h"
+#include "side_strip.h"
 #include "overview.h"
 #include "pulls.h"
 #include "settings_window.h"
@@ -97,6 +98,8 @@ class Shell {
         m_trayHost.Stop();
         m_weather.Stop();
         m_keys.Set({});
+        BringAll();
+        m_side.Destroy();
         m_pulls.Destroy();
         m_overview.Destroy();
         m_switcher.Destroy();
@@ -183,7 +186,16 @@ class Shell {
         m_search.clips = &m_clips;
         m_search.paste = [this] { m_pasteAt = Seconds() + 0.12; };
         m_center.openOverview = [this] { m_openAt = Seconds() + 0.05; };
-        m_pulls.goalOf = [this](HWND window, Box& goal) { return PlaceInDock(window, goal); };
+        m_pulls.goalOf = [this](HWND window, Box& goal) { return m_side.PlaceOf(window, goal) || PlaceInDock(window, goal); };
+        m_pulls.elsewhere = [this](HWND window) { return m_side.Holds(window); };
+        m_side.iconOf = [this](HWND window) {
+            const DockItem* item = ItemWith(window);
+            return item ? item->app.icon : nullptr;
+        };
+        m_side.isMoving = [this](HWND window) { return m_pulls.IsMoving(window); };
+        m_side.choose = [this](unsigned id) { Rearrange(m_sideList.Choose(id)); };
+        m_side.join = [this](unsigned id) { Rearrange(m_sideList.Join(id)); };
+        m_side.menu = [this](unsigned id, POINT at) { OpenSideMenu(id, at); };
         m_overview.choose = [](HWND window) { windows::Activate(window); };
         m_overview.onClosed = [this] { m_apps.Hurry(); };
         m_switcher.choose = [this](const Switcher::One& one) {
@@ -311,6 +323,12 @@ class Shell {
         m_bar.menuOpen = [this] { return m_popup.IsOpen(); };
         m_bar.ownMenu = [this] { return OwnMenu(); };
         m_tray.host = &m_trayHost;
+        m_tray.pins = &m_pins;
+        m_tray.onPins = [this] { ShowPins(true); };
+        m_pins.Load();
+        if (g_testDraw) {
+            m_trayHost.Pretend();
+        }
         m_tray.showTaskbar = [this] { ShowTray(); };
         m_bar.showTray = [this] { OpenTray(); };
         m_bar.nameOf = [this](HWND window) { return NameOfWindow(window); };
@@ -373,7 +391,7 @@ class Shell {
 
     // Windows that show what's behind them.
     std::vector<HWND> Glass() const { return {m_window, m_input, m_bar.Window(), m_island.Window(), m_island.Touch(), m_popup.Window(), m_search.Window(), m_center.Window(), m_launchpad.Window(), m_notes.Window(), m_settingsWindow.Window(),
-                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window()}; }
+                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_side.Window(), m_side.Front()}; }
 
     void ShowIsland() {
         const bool on = g_settings.island && !m_fullscreen && !m_appearAt;
@@ -502,6 +520,7 @@ class Shell {
         // made before any of it is shown, and nothing is seen to stand still.
         m_appearAt = fullscreen ? 0 : Seconds();
         if (fullscreen) {
+            m_side.Away();
             for (HWND window : {m_window, m_input, m_bar.Window()}) {
                 ShowWindow(window, SW_HIDE);
             }
@@ -588,11 +607,16 @@ class Shell {
         ComeForward();
         CloseAll();
         std::vector<Overview::One> all;
-        for (HWND window : AllWindows(false)) {
+        for (HWND window : AllWindows(true)) {
             Overview::One one;
             one.window = window;
+            const bool waits = m_sideList.IsSent(window);
+            if (IsIconic(window) && !waits) {
+                continue;
+            }
             if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != m_monitor ||
-                (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &one.place, sizeof(one.place))) && !GetWindowRect(window, &one.place))) {
+                ((waits ? (one.place = m_pulls.PlaceOf(window), true) : false) && IsRectEmpty(&one.place)) ||
+                (!waits && FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &one.place, sizeof(one.place))) && !GetWindowRect(window, &one.place))) {
                 continue;
             }
             one.title = windows::Title(window);
@@ -725,6 +749,132 @@ class Shell {
         windows::Activate(window);
         m_apps.Hurry();
     }
+
+    // ---- Windows on the side ----
+
+    // Looks at what's used now. Not more often than needed, as it goes through all windows.
+    void LookAtSide(double now) {
+        if (m_overview.IsVisible() || m_switcher.IsActive()) {
+            return;
+        }
+        if (!g_settings.side) {
+            if (m_sideOn) {
+                BringAll();
+                Log(L"The windows on the side are back");
+            }
+            return;
+        }
+        HWND front = GetForegroundWindow();
+        front = front ? GetAncestor(front, GA_ROOTOWNER) : nullptr;
+        if (now < m_sideAt && front == m_sideFront) {
+            return;
+        }
+        m_sideOn = true;
+        m_sideAt = now + 0.35;
+        m_sideFront = front;
+        std::map<HWND, const std::wstring*> apps;
+        for (const AppItem& app : m_lastApps) {
+            for (HWND window : app.windows) {
+                apps[window] = &app.key;
+            }
+        }
+        const RECT column = m_side.Column();
+        m_sideCovered = false;
+        std::vector<SideList::Seen> seen;
+        for (HWND window : AllWindows(true)) {
+            const auto app = apps.find(window);
+            if (app == apps.end() || MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != m_monitor) {
+                continue;
+            }
+            const bool iconic = IsIconic(window);
+            RECT r, both;
+            if (!iconic && !m_sideList.IsSent(window) && (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || GetWindowRect(window, &r))) {
+                m_sideCovered |= IntersectRect(&both, &r, &column) != 0;
+            }
+            seen.push_back({window, *app->second, iconic, !iconic && fullscreen::Covers(window, m_screenRect)});
+        }
+        Rearrange(m_sideList.Look(seen, front));
+    }
+    void Rearrange(const SideList::Todo& todo) {
+        // Those that come back start from where they are, before others take the place.
+        for (size_t i = 0; i < todo.bring.size(); i++) {
+            const HWND window = todo.bring[i];
+            if (!todo.front && i + 1 == todo.bring.size()) {
+                windows::MayComeToFront();
+                ComeBack(window);
+            } else {
+                Return(window, todo.front);
+            }
+        }
+        RECT free = m_screenRect;
+        free.top += g_settings.menuBar ? m_bar.Height() : 0;
+        CutDock(free, !g_settings.autoHide);
+        m_side.Place(m_screenRect, free, m_frame.scale, m_frame.side == DockSide::kLeft);
+        if (m_side.Sync(m_sideList)) {
+            ApplyAffinity();
+        }
+        for (HWND window : todo.send) {
+            ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
+        }
+        if (!todo.send.empty() || !todo.bring.empty()) {
+            Log(Format(L"To the side: %d, back: %d, there now: %d", (int)todo.send.size(), (int)todo.bring.size(), (int)m_sideList.Side().size()));
+            m_apps.Hurry();
+            if (!m_lastApps.empty() && !m_dragging) {
+                Sync(m_lastApps);
+            }
+        }
+    }
+    // Without the keyboard, behind another one or above all of them.
+    void Return(HWND window, HWND front) {
+        auto show = [window, front] {
+            ShowWindowAsync(window, SW_SHOWNOACTIVATE);
+            SetWindowPos(window, front && !(GetWindowLongW(front, GWL_EXSTYLE) & WS_EX_TOPMOST) ? front : HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        };
+        const bool was = m_pulls.Moving() != nullptr;
+        if (!m_pulls.Start(window, true, m_screenRect, show)) {
+            show();
+        }
+        if (!was && m_pulls.Moving()) {
+            ApplyAffinity();
+        }
+    }
+    void BringAll() {
+        for (HWND window : m_sideList.Clear()) {
+            ShowWindowAsync(window, SW_SHOWNOACTIVATE);
+        }
+        m_side.Hide();
+        m_sideOn = m_sideCovered = false;
+        m_sideFront = nullptr;
+        m_sideAt = 0;
+        m_apps.Hurry();
+    }
+    void OpenSideMenu(unsigned id, POINT at) {
+        const std::vector<HWND> windows = m_sideList.Waiting(id);
+        if (windows.empty()) {
+            return;
+        }
+        MenuEntries entries;
+        for (HWND window : windows) {
+            entries.push_back(MenuBar::Entry(windows::Title(window), [this, id, window] {
+                Rearrange(m_sideList.Choose(id));
+                windows::Activate(window);
+            }));
+        }
+        entries.push_back(MenuEntry::Line());
+        if (m_sideList.Center()) {
+            entries.push_back(MenuBar::Entry(T(L"Dołącz do okna na środku"), [this, id] { Rearrange(m_sideList.Join(id)); }));
+        }
+        if (m_sideList.IsMixed(id)) {
+            entries.push_back(MenuBar::Entry(T(L"Rozdziel"), [this, id] { Rearrange(m_sideList.Split(id)); }));
+        }
+        entries.push_back(MenuBar::Entry(windows.size() > 1 ? T(L"Zamknij wszystkie okna") : T(L"Zamknij okno"), [windows] {
+            for (HWND window : windows) {
+                windows::Command(window, SC_CLOSE);
+            }
+        }));
+        OpenPopup(std::move(entries), at, Popup::Below, m_frame.side == DockSide::kLeft ? Ui::Right : Ui::Left);
+    }
+
     void ShowMinis() {
         std::vector<Pulls::Mini> minis;
         // What fills the screen has nothing on it.
@@ -952,6 +1102,9 @@ class Shell {
             case hot_corners::kOverview:
                 OpenOverview();
                 break;
+            case hot_corners::kSide:
+                ToggleSide();
+                break;
             case hot_corners::kDesktop:
                 windows::Keys({VK_LWIN, 'D'});
                 break;
@@ -974,6 +1127,12 @@ class Shell {
                 PostMessageW(m_input, WM_SYSCOMMAND, SC_MONITORPOWER, 2);
                 break;
         }
+    }
+    void ToggleSide() {
+        g_settings.side = !g_settings.side;
+        g_settings.Save();
+        m_was.side = g_settings.side;
+        m_settingsWindow.Refresh();
     }
     void OpenControls(POINT at) {
         CloseAll(&m_center);
@@ -1501,6 +1660,7 @@ class Shell {
         m_message.Lost();
         m_settingsWindow.Lost();
         m_overview.Lost();
+        m_side.Lost();
         m_banner.Lost();
         m_badges.Lost();
         m_clock.Lost();
@@ -1591,7 +1751,7 @@ class Shell {
     bool IsOurs(HWND window) const {
         return window && (window == m_input || window == m_window || window == m_bar.Window() || window == m_island.Window() || window == m_island.Touch() || window == m_popup.Window() ||
                           window == m_search.Window() || window == m_center.Window() || window == m_launchpad.Window() || window == m_notes.Window() ||
-                          window == m_switcher.Window() || window == m_banner.Window() || window == m_overview.Window() || window == m_overview.Front() || window == m_badges.Window() || m_pulls.Ours(window) ||
+                          window == m_switcher.Window() || window == m_banner.Window() || window == m_overview.Window() || window == m_overview.Front() || window == m_badges.Window() || m_pulls.Ours(window) || m_side.Ours(window) ||
                           window == m_previews.Window() || window == m_clock.Window() || window == m_music.Window() || window == m_gallery.Window() || window == m_folder.Window() || window == m_message.Window() || window == m_tray.Window() || window == m_prompt.Window() || m_cards.Ours(window));
     }
 
@@ -1696,7 +1856,7 @@ class Shell {
         std::vector<DockItem> next, minis;
         for (auto& app : apps) {
             for (HWND window : app.windows) {
-                if (g_settings.minis && IsIconic(window) && IsWindow(window)) {
+                if (g_settings.minis && !m_sideList.IsSent(window) && IsIconic(window) && IsWindow(window)) {
                     DockItem mini;
                     mini.mini = window;
                     mini.app.key = Format(L"*mini %p", window);
@@ -2306,6 +2466,8 @@ class Shell {
         entries.push_back(MenuBar::Entry(T(L"Ustawienia Furtheris..."), [this] { m_settingsWindow.Show(); }));
         entries.push_back(MenuBar::Entry(T(L"Aplikacje"), [this] { OpenApps(); }, g_settings.launchpad ? L"Win" : L""));
         entries.push_back(MenuBar::Entry(T(L"Wszystkie okna"), [this] { m_openAt = Seconds() + 0.05; }, g_settings.overview ? L"Win+Tab" : L""));
+        entries.push_back(MenuBar::Entry(T(L"Okna z boku"), [this] { ToggleSide(); }));
+        entries.back().checked = g_settings.side;
         entries.push_back(MenuBar::Entry(T(L"Szukaj..."), [this] { OpenSearch(); }, g_settings.search ? T(L"Alt+Spacja") : L""));
         entries.push_back(MenuBar::Entry(T(L"Ustawienia Windows"), [] { taskbar::Start(L"--system"); }, L"Win+I"));
         entries.push_back(MenuBar::Entry(T(L"Ikony na pulpicie"), [] { windows::SetDesktopIcons(!windows::DesktopIcons()); }));
@@ -2339,6 +2501,19 @@ class Shell {
         POINT at;
         GetCursorPos(&at);
         m_tray.Open((float)at.x, (float)m_screenRect.top + m_bar.Height() + 8 * m_frame.scale, m_screenRect, m_frame.scale, m_bar.Target());
+    }
+    // The icons that stay in the menu bar.
+    void ShowPins(bool changed) {
+        const unsigned serial = m_trayHost.Serial();
+        const bool on = g_settings.tray && (g_testDraw || m_trayHost.IsOn());
+        for (const tray::Icon& icon : m_shownPins) {
+            changed |= icon.window && !IsWindow(icon.window);
+        }
+        if (changed || serial != m_pinSerial || on != m_pinsOn) {
+            m_pinSerial = serial, m_pinsOn = on;
+            m_shownPins = on ? m_pins.Of(m_trayHost.Get()) : std::vector<tray::Icon>{};
+            m_bar.SetPins(m_shownPins);
+        }
     }
     void KeepTray() {
         if (g_testDraw) {
@@ -2436,6 +2611,8 @@ class Shell {
             }
             if (POINT cursor; !m_fullscreen && GetCursorPos(&cursor)) {
                 LookAtMonitors(cursor, now);
+                LookAtSide(now);
+                ShowPins(false);
                 Do(m_corners.Look(cursor, m_screenRect, GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0, now, g_settings.corners));
             }
         }
@@ -2489,6 +2666,7 @@ class Shell {
         bool drawBar = showBar && m_bar.Step();
         bool drawPopup = m_popup.Step(dt), drawSearch = m_search.Step(dt), drawCenter = m_center.Step(dt), drawApps = m_launchpad.Step(dt), drawNotes = m_notes.Step(dt), drawSettings = m_settingsWindow.Step(), drawTabs = m_switcher.Step(dt), drawBanner = m_banner.Step(dt), drawWindows = m_overview.Step(dt), drawGallery = m_gallery.Step(dt), drawFolder = m_folder.Step(dt), drawMessage = m_message.Step(dt), drawTray = m_tray.Step(dt), drawPrompt = m_prompt.Step(dt);
 
+        const bool drawSide = m_side.Step(now, dt, m_sideCovered, m_overview.IsVisible() || m_launchpad.IsVisible());
         m_smooth.Mark(Evenness::kStep);
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
@@ -2528,9 +2706,9 @@ class Shell {
             }
         }
         m_smooth.Mark(Evenness::kLook);
-        const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards;
+        const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards || drawSide;
         // The hand of a clock doesn't need every frame.
-        if (drewShell || m_pulls.IsBusy() || m_overview.IsBusy() || m_clock.IsBusy() || m_music.IsBusy() || m_cards.IsBusy() || m_island.IsBusy()) {
+        if (drewShell || m_pulls.IsBusy() || m_overview.IsBusy() || m_side.IsBusy() || m_clock.IsBusy() || m_music.IsBusy() || m_cards.IsBusy() || m_island.IsBusy()) {
             m_busyAt = now;
         }
         HRESULT hr = S_OK;
@@ -2539,6 +2717,7 @@ class Shell {
             hr = DrawDock();
         }
         if (SUCCEEDED(hr) && drawBar) hr = m_bar.Draw(*m_glass), what = L"Bar";
+        if (SUCCEEDED(hr) && drawSide) hr = m_side.Draw(*m_glass), what = L"Side";
         if (SUCCEEDED(hr) && drawIsland) hr = m_island.Draw(*m_glass), what = L"Island";
         if (SUCCEEDED(hr) && drawPopup) hr = m_popup.Draw(*m_glass), what = L"Popup";
         if (SUCCEEDED(hr) && drawSearch) hr = m_search.Draw(*m_glass), what = L"Search";
@@ -2717,6 +2896,7 @@ class Shell {
         m_message.Lost();
         m_settingsWindow.Lost();
         m_overview.Lost();
+        m_side.Lost();
         m_banner.Lost();
         m_badges.Lost();
         m_clock.Lost();
@@ -3043,6 +3223,10 @@ class Shell {
     WidgetGallery m_gallery;
     MessagePanel m_message;
     tray::Host m_trayHost;
+    tray::Pins m_pins;
+    std::vector<tray::Icon> m_shownPins;
+    unsigned m_pinSerial = 0;
+    bool m_pinsOn = false;
     WeatherWatcher m_weather;
     unsigned m_weatherSerial = 0;
     events::Calendar m_calendar;
@@ -3069,6 +3253,11 @@ class Shell {
     Pulls m_pulls;
     Layer m_badges;
     Overview m_overview;
+    SideList m_sideList;
+    SideStrip m_side;
+    HWND m_sideFront = nullptr;
+    double m_sideAt = 0;
+    bool m_sideOn = false, m_sideCovered = false;
     Switcher m_switcher;
     Clips m_clips;
     Banner m_banner;

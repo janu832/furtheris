@@ -5,6 +5,7 @@
 
 #include "island_face.h"
 #include "popup.h"
+#include "tray.h"
 #include "weather_art.h"
 #include "windows.h"
 
@@ -32,6 +33,12 @@ class MenuBar {
         }
     }
     HWND Target() const { return m_target; }
+    // Icons of apps that stay in the bar, to the left of the others.
+    void SetPins(std::vector<tray::Icon> pins) {
+        m_layout |= pins.size() != m_pins.size();
+        m_pins = std::move(pins);
+        m_paint = true;
+    }
 
     bool Create() {
         WNDCLASSEXW wc{};
@@ -76,6 +83,7 @@ class MenuBar {
         m_surface = nullptr;
         m_canvas.Reset();
         m_colored.Reset();
+        m_pinned.Reset();
         m_paint = m_dirty = true;
     }
     void Invalidate() { m_dirty = true; }
@@ -154,6 +162,16 @@ class MenuBar {
                 });
             } else {
                 m_colored.Reset();
+            }
+            if (!g_settings.pinInk && FirstPin() < (int)m_items.size() && m_items.back().right > m_items.back().left) {
+                m_pinsAt = m_items.back().left;
+                m_pinned.Paint(c.Device(), m_items[FirstPin()].right - m_pinsAt, (float)m_height, [&](Pen& pen) {
+                    for (int i = FirstPin(); i < (int)m_items.size(); i++) {
+                        PaintPin(pen, m_pins[i - FirstPin()], (m_items[i].left + m_items[i].right) / 2 - m_pinsAt, nullptr);
+                    }
+                });
+            } else {
+                m_pinned.Reset();
             }
         }
         return c.Draw(*m_surface, m_origin, [&](ID3D11RenderTargetView* target, const RECT& area, const Backdrops& back) {
@@ -262,7 +280,29 @@ class MenuBar {
     }
 
    private:
+    int FirstPin() const { return (int)m_titles.size() + kParts; }
+    void PaintPin(Pen& pen, const tray::Icon& icon, float x, const Color* ink) {
+        const tray::Picture& p = *icon.picture;
+        std::vector<uint32_t> pixels = p.pixels;
+        if (ink) {
+            const std::vector<BYTE> there = tray::InOneColor(p);
+            for (size_t i = 0; i < pixels.size(); i++) {
+                const float a = there[i] * ink->a;
+                pixels[i] = (uint32_t)std::lround(a) << 24 | (uint32_t)std::lround(a * ink->r) << 16 | (uint32_t)std::lround(a * ink->g) << 8 | (uint32_t)std::lround(a * ink->b);
+            }
+        }
+        ComPtr<ID2D1Bitmap> bitmap;
+        D2D1_BITMAP_PROPERTIES props{{DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96, 96};
+        if (SUCCEEDED(pen.t->CreateBitmap({(UINT)p.width, (UINT)p.height}, pixels.data(), p.width * 4, &props, &bitmap))) {
+            const float size = std::round(16 * m_scale), left = std::round(x - size / 2), top = std::round((m_height - size) / 2);
+            const D2D_RECT_F to{left, top, left + size, top + size};
+            pen.t->DrawBitmap(bitmap.Get(), &to, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
+        }
+    }
     void PutColored(GlassPainter& painter) {
+        if (m_pinned.view) {
+            painter.Picture({m_pinsAt, 0, m_pinsAt + m_pinned.width, (float)m_height}, m_pinned.view.Get(), 1);
+        }
         if (m_colored.view && !m_items.empty()) {
             const float x = std::round(m_items[m_titles.size() + kMic].left);
             painter.Picture({x, 0, x + m_colored.width, (float)m_height}, m_colored.view.Get(), 1);
@@ -295,7 +335,7 @@ class MenuBar {
         }
 
         // From the right, as what's there must always fit.
-        m_items.assign(m_titles.size() + kParts, {});
+        m_items.assign(m_titles.size() + kParts + m_pins.size(), {});
         float x = m_size.cx - 8 * s;
         auto put = [&](Part part, float width) {
             Item& item = m_items[m_titles.size() + part];
@@ -320,6 +360,12 @@ class MenuBar {
             put(kMic, 42 * s);
         }
         put(kTray, 28 * s);
+        // The menus on the left need some room too, or the island.
+        const float most = m_free > 0 ? m_size.cx / 2.0f + (m_free / 2 + 60) * s : m_size.cx * 0.55f;
+        for (int i = FirstPin(); i < (int)m_items.size() && x - 28 * s > most; i++) {
+            m_items[i].right = x;
+            m_items[i].left = x -= 28 * s;
+        }
 
         const float limit = x - 20 * s;
         x = 8 * s;
@@ -351,7 +397,11 @@ class MenuBar {
             }
             const float x = (item.left + item.right) / 2;
             const int part = i - (int)m_titles.size();
-            if (i == 0) {
+            if (part >= kParts) {
+                if (g_settings.pinInk) {
+                    PaintPin(pen, m_pins[part - kParts], x, &ink);
+                }
+            } else if (i == 0) {
                 glyphs::Logo(pen, x, y, 15 * s, ink);
             } else if (part < 0) {
                 pen.Text(m_titles[i].text, {item.left + 6 * s, 0, item.right - 6 * s, h - 1}, 13 * s, ink, i == 1, Ui::Center);
@@ -429,9 +479,22 @@ class MenuBar {
         return false;
     }
 
+    void ClickPin(int i, bool right) {
+        const tray::Icon icon = m_pins[i - FirstPin()];
+        POINT at;
+        GetCursorPos(&at);
+        if (icon.window) {
+            tray::Host::Click(icon, right, at);
+        }
+    }
     void Click(int i) {
         if (i < 0) {
             closeMenu();
+            return;
+        }
+        if (i >= FirstPin()) {
+            closeMenu();
+            ClickPin(i, false);
             return;
         }
         if (i == m_openItem && menuOpen()) {
@@ -590,6 +653,9 @@ class MenuBar {
             case WM_RBUTTONUP:
                 if (At(x) - (int)m_titles.size() == kSound) {
                     status->ToggleMute();
+                } else if (At(x) >= FirstPin()) {
+                    closeMenu();
+                    ClickPin(At(x), true);
                 }
                 return 0;
             case WM_MOUSEWHEEL: {
@@ -606,7 +672,9 @@ class MenuBar {
 
     HWND m_window = nullptr, m_target = nullptr;
     std::unique_ptr<Surface> m_surface;
-    Canvas m_canvas, m_colored;
+    Canvas m_canvas, m_colored, m_pinned;
+    std::vector<tray::Icon> m_pins;
+    float m_pinsAt = 0;
     std::vector<MenuTitle> m_titles;
     std::vector<Item> m_items;
     std::wstring m_name, m_clock, m_language;

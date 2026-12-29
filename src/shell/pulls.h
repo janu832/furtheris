@@ -102,6 +102,8 @@ class Pulls {
     enum Effect { kNone, kPull, kShrink };
     // Where a window goes on the screen: its small picture in the dock.
     std::function<bool(HWND, Box&)> goalOf;
+    // Whether it goes to somewhere else, and is only made smaller on its way.
+    std::function<bool(HWND)> elsewhere;
     DockSide side = DockSide::kBottom;
 
     void Destroy() {
@@ -167,7 +169,7 @@ class Pulls {
         const double now = Seconds();
         std::erase_if(m_moves, [&](auto& move) { return move->window == window; });
         // Not all at once, when everything gets minimized.
-        if (!Animated() || m_moves.size() > 2 || !m_all.Create()) {
+        if (!Animated() || m_moves.size() > 4 || !m_all.Create()) {
             return false;
         }
         auto move = std::make_unique<Move>();
@@ -178,7 +180,7 @@ class Pulls {
             return false;
         }
         const float length = side == DockSide::kBottom ? move->place.H() : move->place.W();
-        const int count = g_settings.minimize == kPull ? std::clamp((int)(length / 6), 8, 120) : 1;
+        const int count = g_settings.minimize == kPull && !elsewhere(window) ? std::clamp((int)(length / 6), 8, 120) : 1;
         for (int i = 0; i < count; i++) {
             HTHUMBNAIL picture = m_all.Add(window, &move->size);
             if (!picture) {

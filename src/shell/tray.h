@@ -24,6 +24,107 @@ struct Icon {
     std::shared_ptr<Picture> picture;
 };
 
+// What to draw of an icon in the one color of the menu bar. Of a picture that fills its
+// tile it's the tile with what's on it cut out, of others all of it.
+inline std::vector<BYTE> InOneColor(const Picture& p) {
+    const int n = p.width * p.height;
+    std::vector<BYTE> all(n);
+    auto part = [&](int i, int shift) { return (int)(p.pixels[i] >> shift & 255); };
+    int left = p.width, top = p.height, right = -1, bottom = -1, solid = 0;
+    std::map<int, int> colors;
+    for (int i = 0; i < n; i++) {
+        const int alpha = part(i, 24);
+        all[i] = (BYTE)alpha;
+        if (alpha > 24) {
+            left = std::min(left, i % p.width), right = std::max(right, i % p.width);
+            top = std::min(top, i / p.width), bottom = std::max(bottom, i / p.width);
+        }
+        if (alpha > 230) {
+            solid++;
+            colors[part(i, 16) >> 5 << 6 | part(i, 8) >> 5 << 3 | part(i, 0) >> 5]++;
+        }
+    }
+    if (right < left || solid * 10 < (right - left + 1) * (bottom - top + 1) * 6) {
+        return all;
+    }
+    const auto most = std::max_element(colors.begin(), colors.end(), [](auto& a, auto& b) { return a.second < b.second; });
+    const int r = (most->first >> 6) * 32 + 16, g = (most->first >> 3 & 7) * 32 + 16, b = (most->first & 7) * 32 + 16;
+    std::vector<int> apart(n);
+    int farthest = 0, differ = 0;
+    for (int i = 0; i < n; i++) {
+        // The soft edge of the tile isn't a part of what's on it.
+        if (all[i] > 230) {
+            apart[i] = std::max({std::abs(part(i, 16) - r), std::abs(part(i, 8) - g), std::abs(part(i, 0) - b)});
+            farthest = std::max(farthest, apart[i]);
+            differ += apart[i] > 70;
+        }
+    }
+    if (farthest < 90 || differ * 100 < solid * 4 || differ * 100 > solid * 75) {
+        return all;
+    }
+    for (int i = 0; i < n; i++) {
+        all[i] = (BYTE)(all[i] * (255 - std::clamp((apart[i] - 34) * 255 / std::max(1, farthest * 8 / 10 - 34), 0, 255)) / 255);
+    }
+    return all;
+}
+
+// Those that are also shown in the menu bar. Remembered by the program, as windows and
+// numbers are others after the next start, and its folder after the next update.
+class Pins {
+   public:
+    void Load() {
+        m_keys.clear();
+        std::wstring line;
+        for (WCHAR c : Wide(ReadFileText(Path())) + L"\n") {
+            if (c != L'\n') {
+                line += c == L'\r' ? L"" : std::wstring(1, c);
+            } else if (!line.empty()) {
+                m_keys.push_back(std::exchange(line, L""));
+            }
+        }
+    }
+    bool Has(const std::wstring& key) const { return std::find(m_keys.begin(), m_keys.end(), key) != m_keys.end(); }
+    void Toggle(const std::wstring& key) {
+        if (!std::erase(m_keys, key)) {
+            m_keys.push_back(key);
+        }
+        std::string text;
+        for (const std::wstring& one : m_keys) {
+            text += Utf8(one + L"\n");
+        }
+        WriteFileText(Path(), text, false);
+    }
+    // For each of `icons`.
+    static std::vector<std::wstring> Keys(const std::vector<Icon>& icons) {
+        std::vector<std::wstring> keys;
+        std::map<std::wstring, int> seen;
+        for (const Icon& icon : icons) {
+            const std::wstring name = Lower(icon.path.empty() ? icon.tip : FileName(icon.path));
+            WCHAR guid[64] = L"";
+            if (!IsEqualGUID(icon.guid, GUID{})) {
+                StringFromGUID2(icon.guid, guid, ARRAYSIZE(guid));
+            }
+            keys.push_back(name + L"|" + (guid[0] ? guid : std::to_wstring(++seen[name])));
+        }
+        return keys;
+    }
+    // Those that are there now, in the order in which they were pinned.
+    std::vector<Icon> Of(const std::vector<Icon>& icons) const {
+        const std::vector<std::wstring> keys = Keys(icons);
+        std::vector<Icon> all;
+        for (const std::wstring& key : m_keys) {
+            if (const auto at = std::find(keys.begin(), keys.end(), key); at != keys.end()) {
+                all.push_back(icons[at - keys.begin()]);
+            }
+        }
+        return all;
+    }
+
+   private:
+    static std::wstring Path() { return DataFolder() + L"\\bar.txt"; }
+    std::vector<std::wstring> m_keys;
+};
+
 // How Windows packs it for the way, the same for all kinds of apps.
 #pragma pack(push, 1)
 struct Packed {
@@ -114,7 +215,16 @@ class Host {
         for (PCWSTR name : {L"Chat", L"Cloud", L"Sound"}) {
             Icon icon;
             icon.tip = name, icon.id = (UINT)m_icons.size() + 1;
-            icon.picture = PictureOf(LoadIconW(nullptr, icon.id == 1 ? IDI_INFORMATION : icon.id == 2 ? IDI_APPLICATION : IDI_WARNING));
+            // A white shape on a round tile, a shape alone, and one with holes.
+            auto p = std::make_shared<Picture>();
+            p->width = p->height = 32;
+            for (int i = 0; i < 32 * 32; i++) {
+                const float x = i % 32 - 15.5f, y = i / 32 - 15.5f, away = std::hypot(x, y);
+                const bool eyes = std::hypot(std::fabs(x) - 5, y) < 3.4f || (std::fabs(y - 8) < 1.4f && std::fabs(x) < 6);
+                const bool cloud = std::hypot(x + 6, y - 3) < 7 || std::hypot(x - 4, y) < 9 || (std::fabs(x) < 9 && y > 3 && y < 10);
+                p->pixels.push_back(icon.id == 1 ? (away > 15 ? 0 : eyes ? 0xFFFFFFFF : 0xFF5865F2) : icon.id == 2 ? (cloud ? 0xFF2F8FE8 : 0) : away < 14 && (away > 10 || away < 4) ? 0xFFE8A02F : 0);
+            }
+            icon.picture = std::move(p);
             m_icons.push_back(icon);
         }
         m_serial++;
@@ -337,10 +447,12 @@ class Host {
 class TrayPanel : public Panel {
    public:
     tray::Host* host = nullptr;
-    std::function<void()> showTaskbar;
+    tray::Pins* pins = nullptr;
+    std::function<void()> showTaskbar, onPins;
 
     void Open(float x, float y, const RECT& screen, float scale, HWND back) {
         m_icons = host->Get();
+        m_keys = tray::Pins::Keys(m_icons);
         m_serial = host->Serial();
         m_hot = m_down = kNone;
         const float w = kWidth * scale;
@@ -353,11 +465,15 @@ class TrayPanel : public Panel {
         if (IsOpen() && host->Serial() != m_serial) {
             m_serial = host->Serial();
             m_icons = host->Get();
+            m_keys = tray::Pins::Keys(m_icons);
             Grow(High());
             Repaint();
         }
     }
-    void Hidden() override { m_icons.clear(); }
+    void Hidden() override {
+        m_icons.clear();
+        m_keys.clear();
+    }
     void Paint(Pen& pen, Color ink, bool) override {
         const D2D_RECT_F in = Inside();
         const float s = m_scale;
@@ -376,7 +492,16 @@ class TrayPanel : public Panel {
                 const D2D_RECT_F to{std::round(r.left + 10 * s), std::round(y - half), std::round(r.left + 10 * s) + 2 * half, std::round(y - half) + 2 * half};
                 pen.t->DrawBitmap(bitmap.Get(), &to, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
             }
-            pen.Text(NameOf(m_icons[i]), {r.left + 38 * s, r.top, r.right - 8 * s, r.bottom - s}, 13 * s, tone(0.93f));
+            const bool pinned = pins->Has(m_keys[i]);
+            if (pinned || i == m_hot) {
+                const D2D_RECT_F to = PinOf(i);
+                const bool hot = i == m_hot && m_onPin;
+                if (hot) {
+                    pen.Fill(to, 7 * s, tone(0.14f));
+                }
+                glyphs::Pin(pen, (to.left + to.right) / 2, (to.top + to.bottom) / 2, 15 * s, tone(pinned || hot ? 0.95f : 0.45f), pinned);
+            }
+            pen.Text(NameOf(m_icons[i]), {r.left + 38 * s, r.top, r.right - 38 * s, r.bottom - s}, 13 * s, tone(0.93f));
         }
         if (!Count()) {
             pen.Text(T(L"Żaden program nic tu nie ma"), {in.left + 18 * s, in.top + 8 * s, in.right - 12 * s, in.top + 42 * s}, 13 * s, tone(0.55f));
@@ -390,18 +515,26 @@ class TrayPanel : public Panel {
     }
     void Down(float x, float y) override {
         m_down = At(x, y);
+        m_downPin = OnPin(m_down, x, y);
         Repaint();
     }
     void Move(float x, float y, bool) override {
-        if (const int hot = At(x, y); hot != m_hot) {
+        const int hot = At(x, y);
+        if (const bool onPin = OnPin(hot, x, y); hot != m_hot || onPin != m_onPin) {
             m_hot = hot;
+            m_onPin = onPin;
             Repaint();
         }
     }
     void Up(float x, float y) override {
         const int at = At(x, y), down = std::exchange(m_down, (int)kNone);
         Repaint();
-        if (at == down && at != kNone) {
+        if (at == down && OnPin(at, x, y)) {
+            if (m_downPin) {
+                pins->Toggle(m_keys[at]);
+                onPins();
+            }
+        } else if (at == down && at != kNone && !m_downPin) {
             Use(at, false);
         }
     }
@@ -422,6 +555,12 @@ class TrayPanel : public Panel {
         const float s = m_scale, y = in.top + 8 * s + (i == kTaskbar ? std::max(1, Count()) * kRow + 9 : i * kRow) * s;
         return {in.left + 8 * s, y, in.right - 8 * s, y + kRow * s};
     }
+    D2D_RECT_F PinOf(int i) const {
+        const D2D_RECT_F r = Row(i);
+        const float s = m_scale;
+        return {r.right - 32 * s, r.top + 4 * s, r.right - 5 * s, r.bottom - 4 * s};
+    }
+    bool OnPin(int i, float x, float y) const { return i >= 0 && i < Count() && x >= PinOf(i).left && y >= Row(i).top && y < Row(i).bottom; }
     int At(float x, float y) const {
         for (int i = 0; i < Count(); i++) {
             if (In(Row(i), x, y)) {
@@ -454,6 +593,8 @@ class TrayPanel : public Panel {
     }
 
     std::vector<tray::Icon> m_icons;
+    std::vector<std::wstring> m_keys;
+    bool m_onPin = false, m_downPin = false;
     unsigned m_serial = 0;
     int m_hot = kNone, m_down = kNone;
 };

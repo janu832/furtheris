@@ -4,8 +4,8 @@
 
 namespace hot_corners {
 
-enum Action { kNothing, kOverview, kDesktop, kApps, kNotes, kSearch, kControls, kLock, kScreenOff, kActions };
-inline constexpr PCWSTR kNames[kActions] = {L"Nic", L"Wszystkie okna", L"Pokaż pulpit", L"Wszystkie aplikacje", L"Centrum powiadomień", L"Szukaj", L"Centrum sterowania", L"Zablokuj ekran", L"Wyłącz ekran"};
+enum Action { kNothing, kOverview, kDesktop, kApps, kNotes, kSearch, kControls, kLock, kScreenOff, kSide, kActions };
+inline constexpr PCWSTR kNames[kActions] = {L"Nic", L"Wszystkie okna", L"Pokaż pulpit", L"Wszystkie aplikacje", L"Centrum powiadomień", L"Szukaj", L"Centrum sterowania", L"Zablokuj ekran", L"Wyłącz ekran", L"Okna z boku"};
 
 class Corners {
    public:

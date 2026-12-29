@@ -78,6 +78,7 @@ class SettingsWindow {
         static const PCWSTR effects[] = {L"Jak Windows", L"Wciąganie", L"Zmniejszanie"}, tabs[] = {L"Systemowe", L"Aplikacje", L"Okna"};
         choice(kWindows, 0, L"Minimalizowanie do doku", &Settings::minimize, effects, 3);
         toggle(kWindows, 0, L"Miniatury zminimalizowanych okien w doku", &Settings::minis);
+        toggle(kWindows, 0, L"Okna z boku: reszta czeka przy krawędzi ekranu", &Settings::side);
         choice(kWindows, 1, L"Alt+Tab", &Settings::tabs, tabs, 3);
         toggle(kWindows, 1, L"Wszystkie okna pod Win+Tab", &Settings::overview);
         toggle(kWindows, 1, L"Historia schowka pod Win+V", &Settings::clips);
@@ -117,6 +118,7 @@ class SettingsWindow {
         toggle(kGeneral, 1, L"Minutnik na wyspie", &Settings::islandTimers).needs = &Settings::island;
         toggle(kGeneral, 1, L"Znaczek, gdy ktoś używa mikrofonu", &Settings::micSign).needs = &Settings::menuBar;
         toggle(kGeneral, 1, L"Ikony programów z zasobnika", &Settings::tray).needs = &Settings::menuBar;
+        toggle(kGeneral, 1, L"Przypięte ikony w kolorze paska", &Settings::pinInk).needs = &Settings::tray;
         toggle(kGeneral, 2, L"Aplikacje pod klawiszem Win", &Settings::launchpad);
         toggle(kGeneral, 2, L"Powiadomienia i kalendarz pod zegarem", &Settings::notifications);
         toggle(kGeneral, 2, L"Szukanie pod Alt+Spacja", &Settings::search);

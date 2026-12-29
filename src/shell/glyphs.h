@@ -277,4 +277,19 @@ inline void Media(Pen& p, int what, float x, float y, float s, Color c) {
     }
 }
 
+// A pin, filled when it holds something.
+inline void Pin(Pen& pen, float x, float y, float size, Color ink, bool on) {
+    const float u = size / 16;
+    const V2 at[] = {{-3, -6}, {3, -6}, {2.2f, -1.2f}, {4.6f, 1.6f}, {-4.6f, 1.6f}, {-2.2f, -1.2f}};
+    for (int i = 0; i < 6; i++) {
+        const V2 a = at[i], b = at[(i + 1) % 6];
+        pen.Line(x + a.x * u, y + a.y * u, x + b.x * u, y + b.y * u, ink, 1.4f * u);
+    }
+    if (on) {
+        pen.Fill({x - 2.7f * u, y - 5.7f * u, x + 2.7f * u, y + 1.3f * u}, 0.5f * u, ink);
+        pen.Fill({x - 3.8f * u, y - 0.1f * u, x + 3.8f * u, y + 1.4f * u}, 0.5f * u, ink);
+    }
+    pen.Line(x, y + 1.8f * u, x, y + 6.6f * u, ink, 1.4f * u);
+}
+
 }  // namespace glyphs

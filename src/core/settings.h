@@ -14,7 +14,8 @@ struct Settings {
     bool weatherSign = true;  // In the menu bar.
     bool updates = true;    // Looks once a day whether there's a newer version.
     bool bigPlayer = false; // In the control center.
-    bool barVeil = true;    // Without it: what's behind gets softer towards the top.
+    bool pinInk = true;     // Icons of apps in the bar are in its color.
+    bool barVeil = false;   // Without it: what's behind gets softer towards the top.
     bool keySign = true;    // The language of the keyboard, if there's more than one.
     bool followScreen = true;  // The dock goes to another monitor when the mouse is pushed against its edge.
     bool gameMode = true;   // Gives memory and the graphics card back while a game has the screen.
@@ -63,6 +64,7 @@ struct Settings {
     bool musicHides = false;  // When nothing plays.
     int minimize = 1;         // How windows go into the dock: like in Windows, pulled in, made smaller.
     bool minis = true;        // And stay next to the bin as small pictures.
+    bool side = false;        // Only the app that's used is there, the others wait on the side.
     bool overview = true;     // Win+Tab shows all windows.
     int tabs = 1;             // Alt+Tab: 0 = the one of Windows, 1 = apps, 2 = windows.
     bool clips = true;        // Keeps what was copied, for Win+V and the search.
@@ -85,7 +87,8 @@ struct Settings {
         f(L"iconstyle", s.iconStyle, 0, 3);
         f(L"icontint", s.iconTint, 0, 7);
         f(L"barglass", s.barGlass, 0, 1);
-        f(L"barveil", s.barVeil, 0, 1);
+        f(L"pinink", s.pinInk, 0, 1);
+        f(L"softbar", s.barVeil, 0, 1);
         f(L"bigplayer", s.bigPlayer, 0, 1);
         f(L"weather", s.weatherSign, 0, 1);
         f(L"updates", s.updates, 0, 1);
@@ -140,13 +143,14 @@ struct Settings {
         f(L"system", s.system, 0, 1);
         f(L"minimize", s.minimize, 0, 2);
         f(L"minis", s.minis, 0, 1);
+        f(L"side", s.side, 0, 1);
         f(L"overview", s.overview, 0, 1);
         f(L"tabs", s.tabs, 0, 2);
         f(L"clips", s.clips, 0, 1);
-        f(L"corner1", s.corners[0], 0, 8);
-        f(L"corner2", s.corners[1], 0, 8);
-        f(L"corner3", s.corners[2], 0, 8);
-        f(L"corner4", s.corners[3], 0, 8);
+        f(L"corner1", s.corners[0], 0, 9);
+        f(L"corner2", s.corners[1], 0, 9);
+        f(L"corner3", s.corners[2], 0, 9);
+        f(L"corner4", s.corners[3], 0, 9);
     }
     template <class V>
     static int Whole(V value, int parts) {
