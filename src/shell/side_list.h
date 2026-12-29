@@ -81,8 +81,12 @@ class SideList {
 
         const Group* used = Of(front);
         if (used && !m_known[front].iconic && !m_known[front].sent && used->id != m_center) {
+            const bool ours = std::any_of(used->windows.begin(), used->windows.end(), [&](HWND w) { return m_known[w].sent; });
             todo = Choose(used->id);
             std::erase(todo.bring, front);
+            if (!ours) {
+                todo.bring.clear();  // Those that were minimized by hand stay where they are.
+            }
             todo.front = front;
         } else if (!m_center) {
             // At the start, the top one.
@@ -176,7 +180,7 @@ class SideList {
         return todo;
     }
 
-    // Everything comes back, for when it's turned off.
+    // What we've sent comes back, for when it's turned off.
     std::vector<HWND> Clear() {
         std::vector<HWND> all;
         for (auto& [window, k] : m_known) {
@@ -192,16 +196,20 @@ class SideList {
     const std::vector<unsigned>& Side() const { return m_side; }
     unsigned Center() const { return m_center; }
     const Group* Get(unsigned id) const { return const_cast<SideList*>(this)->Find(id); }
+    // What we've sent. Without any, those that were minimized before, by whoever.
     std::vector<HWND> Waiting(unsigned id) const {
-        std::vector<HWND> all;
+        std::vector<HWND> sent, all;
         if (const Group* g = Get(id)) {
             for (HWND w : g->windows) {
-                if (IsSent(w)) {
+                const Known& k = m_known.at(w);
+                if (k.sent) {
+                    sent.push_back(w);
+                } else if (k.iconic) {
                     all.push_back(w);
                 }
             }
         }
-        return all;
+        return sent.empty() ? all : sent;
     }
     bool IsSent(HWND window) const {
         const auto at = m_known.find(window);
@@ -245,18 +253,19 @@ class SideList {
         todo.send.push_back(w);
     }
     void Bring(const Group& g, Todo& todo) {
-        for (auto w = g.windows.rbegin(); w != g.windows.rend(); ++w) {
-            if (Known& k = m_known[*w]; k.sent) {
-                k.sent = k.went = false, k.since = m_looks;
-                todo.bring.push_back(*w);
-            }
+        const std::vector<HWND> all = Waiting(g.id);
+        for (auto w = all.rbegin(); w != all.rend(); ++w) {
+            Known& k = m_known[*w];
+            // It takes a moment until it's seen to be there.
+            k.sent = k.went = k.iconic = false, k.since = m_looks;
+            todo.bring.push_back(*w);
         }
     }
     void Order() {
         std::erase_if(m_side, [&](unsigned id) { return id == m_center || Waiting(id).empty(); });
         for (const Group& g : m_groups) {
             if (g.id != m_center && !Waiting(g.id).empty() && std::find(m_side.begin(), m_side.end(), g.id) == m_side.end()) {
-                m_side.insert(m_side.begin(), g.id);
+                (m_started && m_looks > 1 ? m_side.insert(m_side.begin(), g.id) : m_side.insert(m_side.end(), g.id));
             }
         }
     }

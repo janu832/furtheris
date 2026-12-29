@@ -22,7 +22,53 @@ struct Icon {
     bool hidden = false;
     std::wstring tip, path;
     std::shared_ptr<Picture> picture;
+    // Or an app that was put in the menu bar: how its windows are known, how it's opened,
+    // and its picture for the one color of the bar.
+    std::wstring key, launch;
+    std::shared_ptr<Picture> ink;
+    bool IsApp() const { return !launch.empty(); }
 };
+
+// What there is of a picture, as big as it gets in the bar.
+inline std::shared_ptr<Picture> Fit(const std::vector<uint32_t>& from, int size) {
+    constexpr int kSize = 32;
+    int left = size, top = size, right = 0, bottom = 0;
+    if ((int)from.size() < size * size || size <= 0) {
+        return nullptr;
+    }
+    for (int i = 0; i < size * size; i++) {
+        if (from[i] >> 24 > 20) {
+            left = std::min(left, i % size), right = std::max(right, i % size + 1);
+            top = std::min(top, i / size), bottom = std::max(bottom, i / size + 1);
+        }
+    }
+    if (right <= left) {
+        return nullptr;
+    }
+    auto to = std::make_shared<Picture>();
+    to->width = to->height = kSize;
+    to->pixels.assign(kSize * kSize, 0);
+    const float step = std::max(right - left, bottom - top) / (float)kSize, x0 = (left + right - step * kSize) / 2, y0 = (top + bottom - step * kSize) / 2;
+    for (int i = 0; i < kSize * kSize; i++) {
+        const float x = x0 + (i % kSize) * step, y = y0 + (i / kSize) * step;
+        float sum[4]{}, all = 0;
+        for (int v = (int)std::floor(y); v < y + step; v++) {
+            for (int u = (int)std::floor(x); u < x + step; u++) {
+                const float part = (std::min(u + 1.0f, x + step) - std::max((float)u, x)) * (std::min(v + 1.0f, y + step) - std::max((float)v, y));
+                all += part;
+                if (part > 0 && u >= 0 && v >= 0 && u < size && v < size) {
+                    for (int c = 0; c < 4; c++) {
+                        sum[c] += part * (from[v * size + u] >> (c * 8) & 255);
+                    }
+                }
+            }
+        }
+        for (int c = 0; c < 4; c++) {
+            to->pixels[i] |= (uint32_t)std::clamp(std::lround(sum[c] / std::max(all, 0.001f)), 0L, 255L) << (c * 8);
+        }
+    }
+    return to;
+}
 
 // What to draw of an icon in the one color of the menu bar. Of a picture that fills its
 // tile it's the tile with what's on it cut out, of others all of it.
@@ -74,11 +120,15 @@ class Pins {
    public:
     void Load() {
         m_keys.clear();
+        m_apps.clear();
         std::wstring line;
         for (WCHAR c : Wide(ReadFileText(Path())) + L"\n") {
             if (c != L'\n') {
                 line += c == L'\r' ? L"" : std::wstring(1, c);
             } else if (!line.empty()) {
+                if (line[0] == L'*') {
+                    AddApp(line);
+                }
                 m_keys.push_back(std::exchange(line, L""));
             }
         }
@@ -88,6 +138,39 @@ class Pins {
         if (!std::erase(m_keys, key)) {
             m_keys.push_back(key);
         }
+        Save();
+    }
+    // Apps are the same by how they're opened, or by their name.
+    const Icon* AppLike(const Icon& app) const {
+        for (auto& [line, one] : m_apps) {
+            if (one.launch == app.launch || (!app.key.empty() && one.key == app.key) || Lower(one.tip) == Lower(app.tip)) {
+                return &one;
+            }
+        }
+        return nullptr;
+    }
+    void ToggleApp(const Icon& app) {
+        if (const Icon* there = AppLike(app)) {
+            for (auto at = m_apps.begin(); at != m_apps.end(); ++at) {
+                if (&at->second == there) {
+                    DeleteFileW(PictureFile(at->first).c_str());
+                    std::erase(m_keys, at->first);
+                    m_apps.erase(at);
+                    break;
+                }
+            }
+        } else if (app.picture && app.ink) {
+            const std::wstring line = L"*" + app.key + L"\t" + app.launch + L"\t" + app.tip;
+            CreateDirectoryW((DataFolder() + L"\\bar").c_str(), nullptr);
+            std::string both((const char*)app.picture->pixels.data(), app.picture->pixels.size() * 4);
+            both.append((const char*)app.ink->pixels.data(), app.ink->pixels.size() * 4);
+            WriteFileText(PictureFile(line), both, false);
+            m_apps[line] = app;
+            m_keys.push_back(line);
+        }
+        Save();
+    }
+    void Save() {
         std::string text;
         for (const std::wstring& one : m_keys) {
             text += Utf8(one + L"\n");
@@ -113,7 +196,9 @@ class Pins {
         const std::vector<std::wstring> keys = Keys(icons);
         std::vector<Icon> all;
         for (const std::wstring& key : m_keys) {
-            if (const auto at = std::find(keys.begin(), keys.end(), key); at != keys.end()) {
+            if (const auto app = m_apps.find(key); app != m_apps.end()) {
+                all.push_back(app->second);
+            } else if (const auto at = std::find(keys.begin(), keys.end(), key); at != keys.end()) {
                 all.push_back(icons[at - keys.begin()]);
             }
         }
@@ -122,6 +207,31 @@ class Pins {
 
    private:
     static std::wstring Path() { return DataFolder() + L"\\bar.txt"; }
+    static std::wstring PictureFile(const std::wstring& line) {
+        uint64_t hash = 14695981039346656037ull;
+        for (WCHAR c : line) {
+            hash = (hash ^ c) * 1099511628211ull;
+        }
+        return DataFolder() + Format(L"\\bar\\%016llx.raw", (unsigned long long)hash);
+    }
+    void AddApp(const std::wstring& line) {
+        const size_t a = line.find(L'\t'), b = line.find(L'\t', a + 1);
+        const std::string both = ReadFileText(PictureFile(line));
+        constexpr size_t kOne = 32 * 32 * 4;
+        if (a == std::wstring::npos || b == std::wstring::npos || both.size() != 2 * kOne) {
+            return;
+        }
+        Icon app;
+        app.key = line.substr(1, a - 1), app.launch = line.substr(a + 1, b - a - 1), app.tip = line.substr(b + 1);
+        for (auto [to, from] : {std::pair{&app.picture, (size_t)0}, {&app.ink, kOne}}) {
+            *to = std::make_shared<Picture>();
+            (*to)->width = (*to)->height = 32;
+            (*to)->pixels.resize(32 * 32);
+            memcpy((*to)->pixels.data(), both.data() + from, kOne);
+        }
+        m_apps[line] = std::move(app);
+    }
+    std::map<std::wstring, Icon> m_apps;
     std::vector<std::wstring> m_keys;
 };
 
@@ -442,159 +552,3 @@ class Host {
 };
 
 }  // namespace tray
-
-// The icons in a list, with their names. Under the arrows in the menu bar.
-class TrayPanel : public Panel {
-   public:
-    tray::Host* host = nullptr;
-    tray::Pins* pins = nullptr;
-    std::function<void()> showTaskbar, onPins;
-
-    void Open(float x, float y, const RECT& screen, float scale, HWND back) {
-        m_icons = host->Get();
-        m_keys = tray::Pins::Keys(m_icons);
-        m_serial = host->Serial();
-        m_hot = m_down = kNone;
-        const float w = kWidth * scale;
-        m_scale = scale;
-        Show(std::clamp(x - w / 2, screen.left + 10 * scale, screen.right - w - 10 * scale), y, w, High(), (kRow * kMost + 70) * scale, scale, back);
-    }
-
-   protected:
-    void Tick() override {
-        if (IsOpen() && host->Serial() != m_serial) {
-            m_serial = host->Serial();
-            m_icons = host->Get();
-            m_keys = tray::Pins::Keys(m_icons);
-            Grow(High());
-            Repaint();
-        }
-    }
-    void Hidden() override {
-        m_icons.clear();
-        m_keys.clear();
-    }
-    void Paint(Pen& pen, Color ink, bool) override {
-        const D2D_RECT_F in = Inside();
-        const float s = m_scale;
-        auto tone = [&](float a) { return Color{ink.r, ink.g, ink.b, a}; };
-        for (int i = 0; i < Count(); i++) {
-            const D2D_RECT_F r = Row(i);
-            const float y = (r.top + r.bottom) / 2;
-            if (i == m_hot) {
-                pen.Fill(r, 9 * s, tone(i == m_down ? 0.17f : 0.10f));
-            }
-            const tray::Picture& p = *m_icons[i].picture;
-            const float half = 9 * s;
-            ComPtr<ID2D1Bitmap> bitmap;
-            D2D1_BITMAP_PROPERTIES props{{DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96, 96};
-            if (SUCCEEDED(pen.t->CreateBitmap({(UINT)p.width, (UINT)p.height}, p.pixels.data(), p.width * 4, &props, &bitmap))) {
-                const D2D_RECT_F to{std::round(r.left + 10 * s), std::round(y - half), std::round(r.left + 10 * s) + 2 * half, std::round(y - half) + 2 * half};
-                pen.t->DrawBitmap(bitmap.Get(), &to, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
-            }
-            const bool pinned = pins->Has(m_keys[i]);
-            if (pinned || i == m_hot) {
-                const D2D_RECT_F to = PinOf(i);
-                const bool hot = i == m_hot && m_onPin;
-                if (hot) {
-                    pen.Fill(to, 7 * s, tone(0.14f));
-                }
-                glyphs::Pin(pen, (to.left + to.right) / 2, (to.top + to.bottom) / 2, 15 * s, tone(pinned || hot ? 0.95f : 0.45f), pinned);
-            }
-            pen.Text(NameOf(m_icons[i]), {r.left + 38 * s, r.top, r.right - 38 * s, r.bottom - s}, 13 * s, tone(0.93f));
-        }
-        if (!Count()) {
-            pen.Text(T(L"Żaden program nic tu nie ma"), {in.left + 18 * s, in.top + 8 * s, in.right - 12 * s, in.top + 42 * s}, 13 * s, tone(0.55f));
-        }
-        const D2D_RECT_F last = Row(kTaskbar);
-        pen.Line(in.left + 16 * s, last.top - 5 * s, in.right - 16 * s, last.top - 5 * s, tone(0.12f), 1);
-        if (m_hot == kTaskbar) {
-            pen.Fill(last, 9 * s, tone(0.10f));
-        }
-        pen.Text(T(L"Pokaż pasek zadań Windows"), {last.left + 10 * s, last.top, last.right, last.bottom - s}, 13 * s, tone(0.72f));
-    }
-    void Down(float x, float y) override {
-        m_down = At(x, y);
-        m_downPin = OnPin(m_down, x, y);
-        Repaint();
-    }
-    void Move(float x, float y, bool) override {
-        const int hot = At(x, y);
-        if (const bool onPin = OnPin(hot, x, y); hot != m_hot || onPin != m_onPin) {
-            m_hot = hot;
-            m_onPin = onPin;
-            Repaint();
-        }
-    }
-    void Up(float x, float y) override {
-        const int at = At(x, y), down = std::exchange(m_down, (int)kNone);
-        Repaint();
-        if (at == down && OnPin(at, x, y)) {
-            if (m_downPin) {
-                pins->Toggle(m_keys[at]);
-                onPins();
-            }
-        } else if (at == down && at != kNone && !m_downPin) {
-            Use(at, false);
-        }
-    }
-    void Menu(float x, float y) override {
-        if (const int at = At(x, y); at >= 0 && at != kTaskbar) {
-            Use(at, true);
-        }
-    }
-
-   private:
-    static constexpr float kWidth = 264, kRow = 34;
-    static constexpr int kMost = 14, kTaskbar = 1000, kNone = -1;
-
-    int Count() const { return std::min((int)m_icons.size(), kMost); }
-    float High() const { return (std::max(1, Count()) * kRow + 16 + 9 + kRow) * m_scale; }
-    D2D_RECT_F Row(int i) const {
-        const D2D_RECT_F in = Inside();
-        const float s = m_scale, y = in.top + 8 * s + (i == kTaskbar ? std::max(1, Count()) * kRow + 9 : i * kRow) * s;
-        return {in.left + 8 * s, y, in.right - 8 * s, y + kRow * s};
-    }
-    D2D_RECT_F PinOf(int i) const {
-        const D2D_RECT_F r = Row(i);
-        const float s = m_scale;
-        return {r.right - 32 * s, r.top + 4 * s, r.right - 5 * s, r.bottom - 4 * s};
-    }
-    bool OnPin(int i, float x, float y) const { return i >= 0 && i < Count() && x >= PinOf(i).left && y >= Row(i).top && y < Row(i).bottom; }
-    int At(float x, float y) const {
-        for (int i = 0; i < Count(); i++) {
-            if (In(Row(i), x, y)) {
-                return i;
-            }
-        }
-        return In(Row(kTaskbar), x, y) ? kTaskbar : kNone;
-    }
-    static std::wstring NameOf(const tray::Icon& icon) {
-        std::wstring name = icon.tip.substr(0, icon.tip.find_first_of(L"\r\n"));
-        if (name.empty()) {
-            name = FileName(icon.path);
-            name = name.substr(0, name.rfind(L'.'));
-        }
-        return name;
-    }
-    void Use(int i, bool right) {
-        if (i == kTaskbar) {
-            Close(false);
-            showTaskbar();
-            return;
-        }
-        const tray::Icon icon = m_icons[i];
-        POINT at;
-        GetCursorPos(&at);
-        Close(false);
-        if (icon.window) {
-            tray::Host::Click(icon, right, at);
-        }
-    }
-
-    std::vector<tray::Icon> m_icons;
-    std::vector<std::wstring> m_keys;
-    bool m_onPin = false, m_downPin = false;
-    unsigned m_serial = 0;
-    int m_hot = kNone, m_down = kNone;
-};

@@ -45,6 +45,13 @@ class Launchpad : public Panel {
         Refresh();
     }
 
+    // For who only wants to know what there is.
+    const app_list::Loader& Apps() {
+        if (!m_loadedAt) {
+            Load();
+        }
+        return m_apps;
+    }
     std::shared_ptr<IconImage> IconOf(const std::wstring& id) const { return m_apps.IconOf(id); }
 
    private:

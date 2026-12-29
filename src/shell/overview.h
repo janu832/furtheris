@@ -50,6 +50,11 @@ class Overview {
             if (!tile.picture && !g_testDraw) {
                 continue;
             }
+            if (RECT& r = tile.place; r.bottom - r.top < 80 && tile.size.cx > 0 && tile.size.cy > 0) {
+                // One that has never been shown yet doesn't know its size.
+                const LONG x = (screen.left + screen.right - tile.size.cx) / 2, y = (screen.top + screen.bottom - tile.size.cy) / 2;
+                r = {x, y, x + tile.size.cx, y + tile.size.cy};
+            }
             tile.left.x = (float)(tile.place.left - screen.left), tile.top.x = (float)(tile.place.top - screen.top);
             tile.right.x = (float)(tile.place.right - screen.left), tile.bottom.x = (float)(tile.place.bottom - screen.top);
             m_all.push_back(std::move(tile));

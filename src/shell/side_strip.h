@@ -14,6 +14,7 @@ class SideStrip {
     std::function<void(unsigned)> choose, join;
     std::function<void(unsigned, POINT)> menu;
 
+    static constexpr float kColumn = 176;  // The room that it needs.
     HWND Window() const { return m_host.Window(); }
     HWND Front() const { return m_front.Window(); }
     bool Ours(HWND window) const { return window && (window == m_host.Window() || window == m_front.Window()); }
@@ -33,6 +34,7 @@ class SideStrip {
         }
     }
     // What's shown now. Returns whether windows were made for it.
+    bool changed = false;  // Set by it when there are others than before.
     bool Sync(const SideList& list) {
         std::vector<Tile> next;
         for (unsigned id : list.Side()) {
@@ -64,6 +66,7 @@ class SideStrip {
         if (same) {
             return false;
         }
+        changed = true;
         bool made = false;
         if (!m_tiles.empty() && !m_host.Window()) {
             if (!m_host.Create(true) || !m_front.Create(L"FurtherisSide")) {
@@ -216,7 +219,7 @@ class SideStrip {
     }
 
    private:
-    static constexpr float kColumn = 190, kWidth = 140, kHeight = 92;
+    static constexpr float kWidth = 138, kHeight = 90, kEdge = 15;
     static constexpr int kSlices = 5;  // Their heights differ by a pixel or two, which makes it look turned.
     struct Tile {
         unsigned id = 0;
@@ -228,7 +231,7 @@ class SideStrip {
         float goal = 0;
     };
 
-    int Most() const { return std::clamp((int)((m_free.bottom - m_free.top) / (100 * m_scale)), 1, 6); }
+    int Most() const { return std::clamp((int)((m_free.bottom - m_free.top) / (100 * m_scale)), 1, 8); }
     float Pitch() const {
         const float n = (float)std::max<size_t>(1, m_tiles.size());
         return std::min(126 * m_scale, (m_free.bottom - m_free.top - 20 * m_scale) / n);
@@ -268,7 +271,7 @@ class SideStrip {
     Box PictureAt(const Tile& tile, size_t i, float hot) const {
         const float s = m_scale, k = 1 + 0.07f * hot, w = kWidth * s * k, h = std::min(kHeight * s, Pitch() - 26 * s) * k;
         const float side = m_right ? -1.0f : 1.0f, edge = m_right ? (float)m_screen.right : (float)m_screen.left;
-        const float x = edge + side * (18 + kWidth / 2) * s - side * m_out.x * kColumn * s;
+        const float x = edge + side * (kEdge + kWidth / 2) * s - side * m_out.x * kColumn * s;
         Box box = FitInto(Box{x - w / 2, tile.y.x - h / 2, x + w / 2, tile.y.x + h / 2}, (float)tile.size[i].cx, (float)tile.size[i].cy);
         // Next to the edge, however wide it is.
         const float to = (m_right ? x + kWidth * s / 2 - box.right : x - kWidth * s / 2 - box.left) + side * i * 9 * s;

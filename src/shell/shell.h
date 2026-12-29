@@ -28,7 +28,7 @@
 #include "dock_folders.h"
 #include "prompt.h"
 #include "messages.h"
-#include "tray.h"
+#include "tray_panel.h"
 #include "location.h"
 #include "../core/smooth.h"
 #include "../core/fullscreen.h"
@@ -325,6 +325,19 @@ class Shell {
         m_tray.host = &m_trayHost;
         m_tray.pins = &m_pins;
         m_tray.onPins = [this] { ShowPins(true); };
+        m_tray.apps = [this]() -> const app_list::Loader& { return m_launchpad.Apps(); };
+        m_tray.identify = [this](tray::Icon& icon) {
+            // One that's in the dock is opened like from there.
+            for (const AppItem& app : m_lastApps) {
+                if (Lower(app.name) == Lower(icon.tip) && !app.trash && !app.launch.empty()) {
+                    icon.key = app.key, icon.launch = app.launch;
+                    return;
+                }
+            }
+            icon.key = icon.launch.starts_with(L"shell:AppsFolder\\") ? KeyOfApp(icon.launch, icon.launch.substr(16)) : icon.launch;
+        };
+        m_tray.openApp = [this](const tray::Icon& icon, bool right, POINT at) { OpenPin(icon, right, at); };
+        m_bar.openPin = m_tray.openApp;
         m_pins.Load();
         if (g_testDraw) {
             m_trayHost.Pretend();
@@ -610,10 +623,7 @@ class Shell {
         for (HWND window : AllWindows(true)) {
             Overview::One one;
             one.window = window;
-            const bool waits = m_sideList.IsSent(window);
-            if (IsIconic(window) && !waits) {
-                continue;
-            }
+            const bool waits = IsIconic(window);  // From where it would be.
             if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != m_monitor ||
                 ((waits ? (one.place = m_pulls.PlaceOf(window), true) : false) && IsRectEmpty(&one.place)) ||
                 (!waits && FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &one.place, sizeof(one.place))) && !GetWindowRect(window, &one.place))) {
@@ -778,6 +788,7 @@ class Shell {
                 apps[window] = &app.key;
             }
         }
+        MakeRoom(now);
         const RECT column = m_side.Column();
         m_sideCovered = false;
         std::vector<SideList::Seen> seen;
@@ -789,7 +800,9 @@ class Shell {
             const bool iconic = IsIconic(window);
             RECT r, both;
             if (!iconic && !m_sideList.IsSent(window) && (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || GetWindowRect(window, &r))) {
-                m_sideCovered |= IntersectRect(&both, &r, &column) != 0;
+                if (IntersectRect(&both, &r, &column)) {
+                    m_sideCovered |= fullscreen::Covers(window, m_screenRect) || !MoveAside(window, r, now);
+                }
             }
             seen.push_back({window, *app->second, iconic, !iconic && fullscreen::Covers(window, m_screenRect)});
         }
@@ -816,6 +829,9 @@ class Shell {
         for (HWND window : todo.send) {
             ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
         }
+        if (std::exchange(m_side.changed, false) && !m_lastApps.empty() && !m_dragging) {
+            Sync(m_lastApps);  // What's there isn't in the dock too.
+        }
         if (!todo.send.empty() || !todo.bring.empty()) {
             Log(Format(L"To the side: %d, back: %d, there now: %d", (int)todo.send.size(), (int)todo.bring.size(), (int)m_sideList.Side().size()));
             m_apps.Hurry();
@@ -838,7 +854,74 @@ class Shell {
             ApplyAffinity();
         }
     }
+    // What's maximized gets smaller by the strip, so that both can be seen.
+    void MakeRoom(double now) {
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        const bool right = m_frame.side == DockSide::kLeft;
+        const LONG room = m_sideOn ? (LONG)std::ceil(SideStrip::kColumn * m_frame.scale) : 0;
+        if (g_testDraw || g_film || now < m_roomAt || !GetMonitorInfoW(m_monitor, &mi)) {
+            return;
+        }
+        RECT r = mi.rcWork;
+        (right ? r.right : r.left) = right ? m_screenRect.right - room : m_screenRect.left + room;
+        if (EqualRect(&r, &mi.rcWork)) {
+            m_roomTries = 0;
+            return;
+        }
+        // Something else may want it otherwise. It isn't fought over all the time.
+        m_roomAt = now + (++m_roomTries > 6 ? 20 : 1);
+        const bool done = SystemParametersInfoW(SPI_SETWORKAREA, 0, &r, SPIF_SENDCHANGE);
+        Log(Format(L"Room for the windows on the side: %d, %d", room, done));
+    }
+    // Returns whether it goes away from the strip. Each is only moved once, as it can be
+    // put there on purpose too.
+    bool MoveAside(HWND window, const RECT& seen, double now) {
+        const bool right = m_frame.side == DockSide::kLeft, zoomed = IsZoomed(window);
+        const LONG room = (LONG)std::ceil(SideStrip::kColumn * m_frame.scale), width = seen.right - seen.left;
+        const LONG from = m_screenRect.left + (right ? 0 : room), to = m_screenRect.right - (right ? room : 0);
+        RECT real;
+        std::erase_if(m_movedAside, [](auto& one) { return !IsWindow(one.first); });
+        auto [at, first] = m_movedAside.try_emplace(window, std::pair{now, 0});
+        if (g_testDraw || GetAsyncKeyState(VK_LBUTTON) < 0 || !GetWindowRect(window, &real) || (!zoomed && at->second.second > 0) || at->second.second > 3) {
+            return !first && now - at->second.first < 1;
+        }
+        if (!first && now - at->second.first < 0.6) {
+            return true;
+        }
+        at->second = {now, at->second.second + 1};
+        RECT want = real;
+        if (zoomed || (width > to - from && (GetWindowLongW(window, GWL_STYLE) & WS_THICKFRAME))) {
+            // Its borders outside of the screen stay there.
+            right ? want.right += to - seen.right : want.left += from - seen.left;
+            if (!zoomed) {
+                right ? want.left += std::max(0L, m_screenRect.left - seen.left) : want.right += std::min(0L, m_screenRect.right - seen.right);
+            }
+        } else if (width <= to - from) {
+            OffsetRect(&want, right ? to - seen.right : from - seen.left, 0);
+        } else {
+            return false;
+        }
+        SetWindowPos(window, nullptr, want.left, want.top, want.right - want.left, want.bottom - want.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        return true;
+    }
     void BringAll() {
+        if (m_sideOn) {
+            m_sideOn = false;
+            m_roomAt = 0;
+            MakeRoom(Seconds());
+            // Windows doesn't give the room back to all that are maximized by itself.
+            const LONG room = (LONG)std::ceil(SideStrip::kColumn * m_frame.scale);
+            for (auto& [window, moved] : m_movedAside) {
+                RECT real, seen;
+                if (IsWindow(window) && IsZoomed(window) && !IsIconic(window) && GetWindowRect(window, &real) && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof(seen))) &&
+                    seen.left <= m_screenRect.left + room + 2 && seen.right >= m_screenRect.right - room - 2) {
+                    real.left -= std::max(0L, seen.left - m_screenRect.left), real.right += std::max(0L, m_screenRect.right - seen.right);
+                    SetWindowPos(window, nullptr, real.left, real.top, real.right - real.left, real.bottom - real.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+            }
+        }
+        m_movedAside.clear();
         for (HWND window : m_sideList.Clear()) {
             ShowWindowAsync(window, SW_SHOWNOACTIVATE);
         }
@@ -846,6 +929,9 @@ class Shell {
         m_sideOn = m_sideCovered = false;
         m_sideFront = nullptr;
         m_sideAt = 0;
+        if (!m_lastApps.empty() && !m_quit) {
+            Sync(m_lastApps);
+        }
         m_apps.Hurry();
     }
     void OpenSideMenu(unsigned id, POINT at) {
@@ -1166,18 +1252,51 @@ class Shell {
             windows::Open((L"shell:AppsFolder\\" + id).c_str());
         }
     }
+    static std::wstring KeyOfApp(const std::wstring& launch, const std::wstring& id) {
+        ComPtr<IShellItem2> shell;
+        PWSTR path = nullptr;
+        std::wstring key = Lower(id);
+        if (SUCCEEDED(SHCreateItemFromParsingName(launch.c_str(), nullptr, IID_PPV_ARGS(&shell))) && SUCCEEDED(shell->GetString(PKEY_Link_TargetParsingPath, &path)) && path && path[0] && path[1] == L':') {
+            key = Lower(path);
+        }
+        CoTaskMemFree(path);
+        return key;
+    }
+    // An app in the menu bar: its window, or a new one.
+    void OpenPin(const tray::Icon& icon, bool right, POINT at) {
+        DockItem* item = nullptr;
+        for (auto& one : m_items) {
+            if (!one.mini && !one.separator && !one.leaving && (one.app.key == icon.key || Lower(one.app.name) == Lower(icon.tip))) {
+                item = &one;
+                break;
+            }
+        }
+        DockItem alone;
+        alone.app.key = icon.key, alone.app.launch = icon.launch, alone.app.name = icon.tip;
+        if (!right) {
+            item ? Click(*item, false) : Launch(alone);
+            return;
+        }
+        MenuEntries entries;
+        const std::vector<HWND> windows = item ? item->app.windows : std::vector<HWND>{};
+        for (size_t i = 0; i < windows.size() && i < 8; i++) {
+            entries.push_back(MenuBar::Entry(windows::Title(windows[i]), [this, window = windows[i]] { ComeBack(window); }));
+        }
+        if (!windows.empty()) {
+            entries.push_back(MenuEntry::Line());
+        }
+        entries.push_back(MenuBar::Entry(windows.empty() ? T(L"Otwórz") : T(L"Nowe okno"), [this, alone]() mutable { Launch(alone); }));
+        entries.push_back(MenuBar::Entry(T(L"Usuń z górnego paska"), [this, icon] {
+            m_pins.ToggleApp(icon);
+            ShowPins(true);
+        }));
+        OpenPopup(std::move(entries), at, Popup::Below, Ui::Left);
+    }
     void Pin(const app_list::App& app) {
         AppItem item;
         // By its path if it has one, like its windows are recognized.
-        ComPtr<IShellItem2> shell;
-        PWSTR path = nullptr;
-        item.key = Lower(app.id);
         item.launch = app.ours ? app.id : L"shell:AppsFolder\\" + app.id;
-        if (!app.ours && SUCCEEDED(SHCreateItemFromParsingName(item.launch.c_str(), nullptr, IID_PPV_ARGS(&shell))) &&
-            SUCCEEDED(shell->GetString(PKEY_Link_TargetParsingPath, &path)) && path && path[0] && path[1] == L':') {
-            item.key = Lower(path);
-        }
-        CoTaskMemFree(path);
+        item.key = app.ours ? Lower(app.id) : KeyOfApp(item.launch, app.id);
         item.name = app.name, item.icon = app.icon, item.pinned = true;
         std::vector<AppItem> pinned;
         for (auto& one : m_items) {
@@ -1856,7 +1975,7 @@ class Shell {
         std::vector<DockItem> next, minis;
         for (auto& app : apps) {
             for (HWND window : app.windows) {
-                if (g_settings.minis && !m_sideList.IsSent(window) && IsIconic(window) && IsWindow(window)) {
+                if (g_settings.minis && !m_side.Holds(window) && IsIconic(window) && IsWindow(window)) {
                     DockItem mini;
                     mini.mini = window;
                     mini.app.key = Format(L"*mini %p", window);
@@ -2180,6 +2299,13 @@ class Shell {
             const bool pinned = app.pinned;
             entries.push_back(MenuBar::Entry(pinned ? T(L"Usuń z doku") : T(L"Zostaw w doku"),
                                              [this, key, pinned] { SetPinned(key, !pinned); }));
+            if (g_settings.menuBar) {
+                const tray::Icon there = tray::FromApp(app.key, app.launch, app.name, nullptr);
+                entries.push_back(MenuBar::Entry(m_pins.AppLike(there) ? T(L"Usuń z górnego paska") : T(L"Pokaż w górnym pasku"), with([this](DockItem& item) {
+                    m_pins.ToggleApp(tray::FromApp(item.app.key, item.app.launch, item.app.name, item.app.icon));
+                    ShowPins(true);
+                })));
+            }
             if (!app.windows.empty()) {
                 entries.push_back(MenuEntry::Line());
                 entries.push_back(MenuBar::Entry(app.windows.size() > 1 ? T(L"Zamknij wszystkie okna") : T(L"Zamknij okno"),
@@ -2489,10 +2615,6 @@ class Shell {
 
     // The taskbar comes back for a moment, with what's hidden in its corner.
     void OpenTray() {
-        if (!g_settings.tray || (!g_testDraw && !m_trayHost.IsOn())) {
-            ShowTray();
-            return;
-        }
         if (m_tray.IsOpen()) {
             m_tray.Close();
             return;
@@ -2511,7 +2633,7 @@ class Shell {
         }
         if (changed || serial != m_pinSerial || on != m_pinsOn) {
             m_pinSerial = serial, m_pinsOn = on;
-            m_shownPins = on ? m_pins.Of(m_trayHost.Get()) : std::vector<tray::Icon>{};
+            m_shownPins = m_pins.Of(on ? m_trayHost.Get() : std::vector<tray::Icon>{});
             m_bar.SetPins(m_shownPins);
         }
     }
@@ -3258,6 +3380,9 @@ class Shell {
     HWND m_sideFront = nullptr;
     double m_sideAt = 0;
     bool m_sideOn = false, m_sideCovered = false;
+    std::map<HWND, std::pair<double, int>> m_movedAside;
+    double m_roomAt = 0;
+    int m_roomTries = 0;
     Switcher m_switcher;
     Clips m_clips;
     Banner m_banner;

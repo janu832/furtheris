@@ -18,6 +18,7 @@ class MenuBar {
     std::function<void()> closeMenu;
     std::function<bool()> menuOpen;
     std::function<MenuEntries()> ownMenu;
+    std::function<void(const tray::Icon&, bool right, POINT at)> openPin;  // An app of the user.
     std::function<void()> showTray;
     std::function<std::wstring(HWND)> nameOf;
     StatusWatcher* status = nullptr;
@@ -282,10 +283,17 @@ class MenuBar {
    private:
     int FirstPin() const { return (int)m_titles.size() + kParts; }
     void PaintPin(Pen& pen, const tray::Icon& icon, float x, const Color* ink) {
-        const tray::Picture& p = *icon.picture;
+        const tray::Picture& p = ink && icon.ink ? *icon.ink : *icon.picture;
         std::vector<uint32_t> pixels = p.pixels;
         if (ink) {
-            const std::vector<BYTE> there = tray::InOneColor(p);
+            std::vector<BYTE> there;
+            if (icon.ink) {
+                for (uint32_t pixel : pixels) {
+                    there.push_back((BYTE)(pixel >> 24));
+                }
+            } else {
+                there = tray::InOneColor(p);
+            }
             for (size_t i = 0; i < pixels.size(); i++) {
                 const float a = there[i] * ink->a;
                 pixels[i] = (uint32_t)std::lround(a) << 24 | (uint32_t)std::lround(a * ink->r) << 16 | (uint32_t)std::lround(a * ink->g) << 8 | (uint32_t)std::lround(a * ink->b);
@@ -483,7 +491,9 @@ class MenuBar {
         const tray::Icon icon = m_pins[i - FirstPin()];
         POINT at;
         GetCursorPos(&at);
-        if (icon.window) {
+        if (icon.IsApp()) {
+            openPin(icon, right, {m_origin.x + (LONG)m_items[i].left, m_origin.y + m_height + (LONG)(5 * m_scale)});
+        } else if (icon.window) {
             tray::Host::Click(icon, right, at);
         }
     }

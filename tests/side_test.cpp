@@ -88,10 +88,10 @@ int wmain() {
     d.Get(d.front).iconic = true;
     d.front = nullptr;
     d.Run();
-    CHECK(d.Shown().empty() && d.list.Center() == 0 && d.list.Side().size() == 3);
+    CHECK(d.Shown().empty() && d.list.Center() == 0 && d.list.Side().size() == 4);
     d.Do(d.list.Choose(d.list.Side()[0]));
     d.Run();
-    CHECK(!d.Shown().empty() && d.list.Side().size() == 2);
+    CHECK(!d.Shown().empty() && d.list.Side().size() == 3);
     // Closed ones leave.
     const int before = (int)d.list.Side().size();
     d.Close((int)((ULONG_PTR)d.list.Waiting(d.list.Side()[0]).front() / 16));
@@ -105,6 +105,20 @@ int wmain() {
     int asked = 0;
     for (int i = 0; i < 60; i++) { auto todo = e.list.Look(e.all, e.front); asked += (int)todo.send.size(); e.Do(todo); }
     CHECK(asked == 1 && e.Shown() == "12" && e.list.Side().empty());
+    // Minimized ones wait there too, and one that's minimized later goes there. They aren't
+    // brought back by turning it off, as it wasn't us.
+    Desktop m;
+    m.Open(1, L"a"), m.Open(2, L"b"), m.Open(3, L"c"), m.Open(4, L"d");
+    for (int i = 1; i < 4; i++) m.Get(Desktop::W(i)).iconic = true;
+    m.Run();
+    CHECK(m.Shown() == "4" && m.Side() == "321");
+    m.Do(m.list.Choose(m.list.Side()[1]));
+    m.Run();
+    CHECK(m.Shown() == "2" && m.Side() == "341");
+    m.Get(Desktop::W(2)).iconic = true, m.front = nullptr;
+    m.Run();
+    CHECK(m.Shown().empty() && m.Side() == "2341");
+    CHECK(m.list.Clear() == std::vector<HWND>{Desktop::W(4)});
     // Off: everything that was sent comes back, and nothing else.
     Desktop f;
     f.Open(1, L"a"), f.Open(2, L"b"), f.Open(3, L"c");
