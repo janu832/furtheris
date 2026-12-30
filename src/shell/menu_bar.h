@@ -370,6 +370,8 @@ class MenuBar {
         put(kTray, 28 * s);
         if (g_film) {
             SetPropW(m_window, L"Tray", (HANDLE)(INT_PTR)(x + 14 * s));  // For the mouse of the film.
+            const Item& quick = m_items[m_titles.size() + kControls];
+            SetPropW(m_window, L"Quick", (HANDLE)(INT_PTR)((quick.left + quick.right) / 2));
         }
         // The menus on the left need some room too, or the island.
         const float most = m_free > 0 ? m_size.cx / 2.0f + (m_free / 2 + 60) * s : m_size.cx * 0.55f;
