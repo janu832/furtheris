@@ -170,6 +170,7 @@ class Plotter {
             return Make(device);
         }
         if (one.m_device != device || !one.m_context) {
+            one.m_kept.clear();
             one.m_context = Make(device);
             one.m_device = device;
             one.m_serial++;
@@ -181,10 +182,14 @@ class Plotter {
     static void Drop(ID3D11Device* device) {
         Plotter& one = Mine();
         if (one.m_device == device) {
+            one.m_kept.clear();
             one.m_context = nullptr;
             one.m_device = nullptr;
         }
     }
+    // Small bitmaps of the shared one, by what they're made of. Gone along with it.
+    using Bitmaps = std::map<std::vector<float>, ComPtr<ID2D1Bitmap>>;
+    static Bitmaps* Kept() { return &Mine().m_kept; }
     struct Use {
         Use() : before(std::exchange(Mine().m_busy, true)) {}
         ~Use() { Mine().m_busy = before; }
@@ -212,6 +217,7 @@ class Plotter {
     ComPtr<ID2D1DeviceContext> m_context;
     bool m_busy = false;
     unsigned m_serial = 0;
+    Bitmaps m_kept;
 };
 
 // A transparent picture that shaders can put on glass.

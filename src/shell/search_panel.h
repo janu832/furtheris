@@ -68,11 +68,19 @@ class SearchPanel : public Panel {
     };
     struct App {
         std::wstring name, plain, id;
+        bool settings = false, replaced = false, extra = false;
+
+        // Asked once for each app, as comparing all these names takes long.
+        void Know() {
+            settings = settings_links::PageOf(id) == settings_links::kAny;
+            replaced = own::InsteadOf(id) != nullptr;
+            extra = app_list::IsExtra(plain, id) || app_list::IsTool(id);
+        }
     };
     struct Files {
         std::mutex mutex;
         std::vector<Found> found;
-        std::atomic<bool> stop = false;
+        std::atomic<bool> stop = false, fresh = false;  // `fresh` if some aren't in the list yet.
     };
 
     // ---- Where it looks ----
@@ -80,6 +88,7 @@ class SearchPanel : public Panel {
     void LoadApps() {
         m_appsAt = GetTickCount64();
         std::thread([window = m_window] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
             auto list = std::make_unique<std::vector<App>>();
             {
@@ -94,6 +103,7 @@ class SearchPanel : public Panel {
                             App app{NameOf(item.Get()), L"", id};
                             app.plain = search::Plain(app.name);
                             if (!app.name.empty()) {
+                                app.Know();
                                 list->push_back(std::move(app));
                             }
                             CoTaskMemFree(id);
@@ -205,7 +215,9 @@ class SearchPanel : public Panel {
                             std::lock_guard lock(state->mutex);
                             state->found.push_back({isFolder ? Found::Folder : Found::File, data.cFileName, g_studio ? L"C:\\Users\\Alex" + folder.substr(std::min(folder.rfind(L'\\'), folder.size())) : folder, path, score - 12 - 3 * depth});
                             count++;
-                            PostMessageW(window, kFilesCame, 0, 0);
+                            if (!state->fresh.exchange(true)) {
+                                PostMessageW(window, kFilesCame, 0, 0);  // Only to wake it up.
+                            }
                         }
                         if (isFolder && !(data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && plain != L"node_modules" && plain[0] != L'.' &&
                             !seen.contains(path)) {
@@ -239,6 +251,12 @@ class SearchPanel : public Panel {
     }
 
     void Collect() {
+        const double began = Seconds();
+        MakeList();
+        const double took = Seconds() - began;
+        m_lists++, m_longest = std::max(m_longest, took);
+    }
+    void MakeList() {
         const std::wstring text = Trimmed(), typed = search::Plain(text);
         std::vector<Found> all;
         // With one kind chosen, all of it is there before anything's typed.
@@ -271,13 +289,13 @@ class SearchPanel : public Panel {
         }
         if (m_apps && wanted(kApps)) {
             for (auto& app : *m_apps) {
-                if (g_settings.system && settings_links::PageOf(app.id) == settings_links::kAny) {
+                if (g_settings.system && app.settings) {
                     continue;  // Ours come instead.
                 }
-                if (g_settings.ownApps && own::InsteadOf(app.id)) {
+                if (g_settings.ownApps && app.replaced) {
                     continue;
                 }
-                if (every && (app_list::IsExtra(app.plain, app.id) || app_list::IsTool(app.id))) {
+                if (every && app.extra) {
                     continue;
                 }
                 if (const int score = every ? 40 : search::Score(app.plain, typed)) {
@@ -309,6 +327,7 @@ class SearchPanel : public Panel {
             all.push_back({Found::Action, T(L"Zablokuj komputer"), L"Win+L", L"lock", score - 4});
         }
         if (m_files && wanted(kFiles)) {
+            m_files->fresh = false;
             std::lock_guard lock(m_files->mutex);
             for (auto& found : m_files->found) {
                 all.push_back(found);
@@ -372,7 +391,7 @@ class SearchPanel : public Panel {
         for (auto& [name, count] : m_used) {
             text += std::to_string(count) + " " + Utf8(name) + "\n";
         }
-        WriteFileText(UsedFile(), text, false);
+        away::Do([text] { WriteFileText(UsedFile(), text, false); });
     }
 
     void Choose(Filter filter) {
@@ -461,11 +480,17 @@ class SearchPanel : public Panel {
     D2D_RECT_F Chip(int i) const {
         const D2D_RECT_F in = Inside();
         const float s = m_scale;
+        if (m_chipScale != s || m_chipName != FilterName(0)) {
+            m_chipScale = s, m_chipName = FilterName(0);
+            for (int k = 0; k < kFilters; k++) {
+                m_chips[k] = Ui::Width(FilterName(k), 13 * s);
+            }
+        }
         float x = in.left + 16 * s;
         for (int k = 0; k < i; k++) {
-            x += Ui::Width(FilterName(k), 13 * s) + 34 * s;
+            x += m_chips[k] + 34 * s;
         }
-        return {x, in.top + kField * s, x + Ui::Width(FilterName(i), 13 * s) + 26 * s, in.top + (kField + 28) * s};
+        return {x, in.top + kField * s, x + m_chips[i] + 26 * s, in.top + (kField + 28) * s};
     }
     int ChipAt(float x, float y) const {
         for (int i = 0; i < kFilters; i++) {
@@ -486,13 +511,18 @@ class SearchPanel : public Panel {
     }
 
     void Paint(Pen& pen, Color ink, bool dark) override {
+        const double began = Seconds();
+        PaintAll(pen, ink, dark);
+        m_paints++, m_slowest = std::max(m_slowest, Seconds() - began);
+    }
+    void PaintAll(Pen& pen, Color ink, bool dark) {
         const float s = m_scale;
         const D2D_RECT_F in = Inside();
         auto faint = [&](float a) { return Color{ink.r, ink.g, ink.b, ink.a * a}; };
         glyphs::Loupe(pen, in.left + 32 * s, in.top + kField / 2 * s, 24 * s, faint(0.65f));
         m_field.Paint(pen, FieldRect(), 22 * s, Palette::Now(), true, m_blink);
         m_icons.clear();
-        m_glassIcons.Begin();
+        m_glassIcons.Begin(true);
         m_thumbs.Begin();
         for (int i = 0; i < kFilters; i++) {
             const D2D_RECT_F r = Chip(i);
@@ -607,19 +637,34 @@ class SearchPanel : public Panel {
         m_device = nullptr;
     }
     void Hidden() override {
-        m_glassIcons.Clear();
+        m_glassIcons.Rest();
         m_icons.clear();
         if (m_started) {
             m_thumbs.Clear();
         }
         m_found.clear();
     }
-    void Closed() override { StopFiles(); }
+    void Closed() override {
+        StopFiles();
+        if (m_lists) {
+            Log(Format(L"Search: %d lists, at most %.1f ms, %d pictures, at most %.1f ms", m_lists, m_longest * 1000, m_paints, m_slowest * 1000));
+        }
+        m_lists = m_paints = 0, m_longest = m_slowest = 0;
+    }
 
     void Tick() override {
         const bool blink = std::fmod(Seconds() - m_blinkAt, 1.06) < 0.53;
         if (blink != m_blink) {
             m_blink = blink;
+            Repaint();
+        }
+        // Many files are often found at once. The list is only made again a few times per
+        // second then, and not for each of them.
+        if (IsOpen() && m_files && m_files->fresh && Seconds() > m_filesAt) {
+            Collect();
+            m_filesAt = Seconds() + 0.08;
+        }
+        if (m_glassIcons.Arrived()) {
             Repaint();
         }
     }
@@ -729,10 +774,7 @@ class SearchPanel : public Panel {
                 }
                 return 0;
             case kFilesCame:
-                if (IsOpen()) {
-                    Collect();
-                }
-                return 0;
+                return 0;  // See Tick.
         }
         return Panel::Other(window, message, wParam, lParam);
     }
@@ -746,6 +788,10 @@ class SearchPanel : public Panel {
     std::unique_ptr<std::vector<App>> m_apps;
     ULONGLONG m_appsAt = 0;
     std::shared_ptr<Files> m_files;
+    double m_filesAt = 0, m_longest = 0, m_slowest = 0;
+    int m_lists = 0, m_paints = 0;  // Since it was opened, for the log.
+    mutable float m_chips[kFilters]{}, m_chipScale = 0;
+    mutable PCWSTR m_chipName = nullptr;
     std::map<std::wstring, int> m_used;
     std::vector<Found> m_found;
     std::vector<Icon> m_icons;
