@@ -22,12 +22,14 @@ class Eye {
     static inline std::atomic<bool> s_failed = false;  // For now. It's tried again.
     // In seconds. Our own windows also count as something new, so most looks find nothing.
     static constexpr double kEvery = 0.011, kQuiet = 0.05;
+    static constexpr size_t kWhole = 63;  // The place that's for the whole screen.
     std::atomic<bool> calm = true;  // Nothing of ours moves right now.
 
     // For the log: how many looks there were, and how long they took.
     static std::wstring Told() {
         const int looks = s_looks.exchange(0), time = s_time.exchange(0), worst = s_worst.exchange(0);
-        return looks ? Format(L"; %d looks, %.1f ms each, at most %.1f", looks, time / 1000.0 / looks, worst / 1000.0) : L"";
+        const int whole = s_whole.exchange(0);
+        return looks ? Format(L"; %d looks, %d of them at everything, %.1f ms each, at most %.1f", looks, whole, time / 1000.0 / looks, worst / 1000.0) : L"";
     }
 
     Eye() {
@@ -315,7 +317,7 @@ class Eye {
                 const uint64_t sum = ok ? Sum(pixels, r, r) : 0;
                 const double after = Seconds();
                 const int took = (int)((after - now) * 1e6);
-                s_looks++, s_time += took;
+                s_looks++, s_time += took, s_whole += place == kWhole;
                 if (took > s_worst) {
                     s_worst = took;
                 }
@@ -370,7 +372,7 @@ class Eye {
         }
     };
 
-    static inline std::atomic<int> s_looks = 0, s_time = 0, s_worst = 0;  // In us.
+    static inline std::atomic<int> s_looks = 0, s_time = 0, s_worst = 0, s_whole = 0;  // In us.
     std::vector<HWND> m_hidden;
     unsigned m_list = 0;
     std::vector<Place> m_places;

@@ -962,7 +962,7 @@ class Overlay {
             moved = false;
         }
 
-        if (visible || m_motion.opacity > 0) {
+        if (!g_asleep && (visible || m_motion.opacity > 0)) {
             const RECT around = Renderer::Area(cursor, std::max(scale, m_motion.size.x));
             redraw |= m_renderer->Capture(around, GetTickCount64() - m_movedAt > 150);
             if (g_settings.inScreenshots != 2) {

@@ -275,8 +275,27 @@ struct Screen {
     }
 
    private:
+    // Our widgets and the windows on the side, which change by themselves all the time.
+    // What's behind glass there is looked at when there's glass.
+    void FindOurs(ULONGLONG now) {
+        if (now - m_oursAt < 2000) {
+            return;
+        }
+        m_oursAt = now;
+        m_ours.clear();
+        for (PCWSTR name : {L"FurtherisClock", L"FurtherisMusic", L"FurtherisCard", L"FurtherisSide", L"FurtherisCards"}) {
+            for (HWND window = nullptr; (window = FindWindowExW(nullptr, window, name, nullptr));) {
+                if (RECT r; IsWindowVisible(window) && GetWindowRect(window, &r) && !IsRectEmpty(&r)) {
+                    OffsetRect(&r, -rect.left, -rect.top);
+                    m_ours.push_back(r);
+                }
+            }
+        }
+    }
+
     // The usual capture still tells where something changes. It has our own windows
     // too, so what they cover is looked at again when they change, which is cheap.
+    static constexpr size_t kWhole = Eye::kWhole;
     unsigned UpdatePast(ID3D11Device* device, ID3D11DeviceContext* context, const std::vector<RECT>& areas) {
         const ULONGLONG now = GetTickCount64();
         eye->calm = calm;
@@ -284,7 +303,7 @@ struct Screen {
             complete = false;
             if (now - m_wholeAt > 2000) {
                 m_wholeAt = now;
-                eye->Look(63, rect, true);
+                eye->Look(kWhole, rect, true);
             }
             return 0;
         }
@@ -368,7 +387,12 @@ struct Screen {
                 eye->Look(i, r);
             }
         }
+        FindOurs(now);
         for (const RECT& d : rects) {
+            // A clock with seconds would make it look at the whole screen forever.
+            if (std::any_of(m_ours.begin(), m_ours.end(), [&](const RECT& o) { return d.left >= o.left && d.top >= o.top && d.right <= o.right && d.bottom <= o.bottom; })) {
+                continue;
+            }
             elsewhere = elsewhere || std::none_of(looks.begin(), looks.end(), [&](RECT l) {
                 OffsetRect(&l, -rect.left, -rect.top);
                 return d.left >= l.left && d.top >= l.top && d.right <= l.right && d.bottom <= l.bottom;
@@ -386,7 +410,7 @@ struct Screen {
         if (!complete ? now - m_wholeAt > 300 : m_elsewhere && calm && now - m_wholeAt > every) {
             m_wholeAt = now;
             m_elsewhere = false;
-            eye->Look(63, rect, !complete);
+            eye->Look(kWhole, rect, !complete);
         }
 
         unsigned changed = 0;
@@ -524,7 +548,7 @@ struct Screen {
     unsigned m_late = 0;             // Places whose answer hasn't come yet.
     int m_moving[Compare::kMost]{};  // How often in a row there was something new.
     int m_emptyFrames = 0;
-    std::vector<RECT> m_asked, m_looks;
-    ULONGLONG m_blindAt = 0, m_wholeAt = 0, m_calmAt = 0;
+    std::vector<RECT> m_asked, m_looks, m_ours;
+    ULONGLONG m_blindAt = 0, m_wholeAt = 0, m_calmAt = 0, m_oursAt = 0;
     bool m_elsewhere = false;
 };

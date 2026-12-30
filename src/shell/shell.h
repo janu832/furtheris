@@ -2949,7 +2949,7 @@ class Shell {
         m_smooth.Mark(Evenness::kWidgets);
         KeepPose(now);
         LookPast();  // Some windows are only made when they're needed.
-        if (m_canCapture && !m_posing && now >= m_captureAt) {
+        if (m_canCapture && !m_posing && !g_asleep && now >= m_captureAt) {
             // On battery, what moves behind the glass is followed less closely.
             const bool skip = m_status.Get().onBattery && (++m_ticks % 2);
             if (!skip) {
