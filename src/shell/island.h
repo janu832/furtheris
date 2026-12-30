@@ -101,7 +101,7 @@ class Island {
         }
     }
     // Moves by itself, so every frame counts.
-    bool IsBusy() const { return m_moves; }
+    bool IsBusy() const { return m_shown && m_moves; }
 
     bool Step(float dt) {
         if (!m_shown) {

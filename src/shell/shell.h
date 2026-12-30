@@ -2931,6 +2931,12 @@ class Shell {
         if (drewShell || m_pulls.IsBusy() || m_overview.IsBusy() || m_side.IsBusy() || m_clock.IsBusy() || m_music.IsBusy() || m_cards.IsBusy() || m_island.IsBusy()) {
             m_busyAt = now;
         }
+        // For the log: something that keeps it awake for nothing can't be seen from outside.
+        if (drew || now - m_busyAt > 0.7 || now - m_mouseAt < 0.7) {
+            m_awakeFor = 0;
+        } else if (++m_awakeFor == 6000) {
+            Log(Format(L"Awake for nothing: %d%d%d%d%d%d%d", m_pulls.IsBusy(), m_overview.IsBusy(), m_side.IsBusy(), m_clock.IsBusy(), m_music.IsBusy(), m_cards.IsBusy(), m_island.IsBusy()));
+        }
         HRESULT hr = S_OK;
         PCWSTR what = L"Dock";
         if (m_dirty) {
@@ -3420,6 +3426,7 @@ class Shell {
     Frames m_frames;
     MenuBar m_bar;
     double m_busyAt = 0;
+    int m_awakeFor = 0;  // In turns, without anything to show for it.
     POINT m_lastCursor{};
     Popup m_popup;
     SearchPanel m_search;
