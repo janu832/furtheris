@@ -63,6 +63,13 @@ class Clips {
         if (m_all.size() > kMost) {
             m_all.pop_back();
         }
+        // A few whole books at most.
+        size_t letters = 0;
+        for (size_t i = 0; i < m_all.size(); i++) {
+            if ((letters += m_all[i].text.size()) > 1500000 && i >= 5) {
+                m_all.erase(m_all.begin() + i, m_all.end());
+            }
+        }
     }
     const std::deque<Clip>& All() const { return m_all; }
 
