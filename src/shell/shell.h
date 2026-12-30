@@ -826,6 +826,10 @@ class Shell {
                 apps[window] = &app.key;
             }
         }
+        // Ours for choosing a file belongs to the app that asked, and not to Files.
+        if (HWND dialog = front ? (HWND)GetPropW(front, dialogs::kPicker) : nullptr) {
+            front = dialogs::AskedBy(dialog, [&](HWND w) { return apps.contains(w); });
+        }
         const RECT column = m_side.Column();
         m_sideCovered = false;
         std::vector<SideList::Seen> seen;
@@ -840,6 +844,9 @@ class Shell {
                 if (IntersectRect(&both, &r, &column)) {
                     m_sideCovered |= fullscreen::Covers(window, m_screenRect) || !MoveAside(window, r, now);
                 }
+            }
+            if (GetPropW(window, dialogs::kPicker)) {
+                continue;  // It comes and goes with that app.
             }
             seen.push_back({window, *app->second, iconic, !iconic && fullscreen::Covers(window, m_screenRect)});
         }

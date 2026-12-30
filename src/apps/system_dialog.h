@@ -49,6 +49,22 @@ inline void UnhideAll() {
     }, 0);
 }
 
+// The window of the app that waits for a dialog: the first one of those that own it
+// which `is` takes, or the dialog itself.
+template <class Is>
+HWND AskedBy(HWND dialog, Is is) {
+    for (HWND w = dialog; w; w = GetWindow(w, GW_OWNER)) {
+        if (is(w)) {
+            return w;
+        }
+    }
+    return dialog;
+}
+// Whether the app was minimized, and its dialog with it. It still waits.
+inline bool IsAway(HWND dialog) {
+    return IsIconic(dialog) || (!IsWindowVisible(dialog) && IsIconic(AskedBy(dialog, [](HWND w) { return IsIconic(w) != FALSE; })));
+}
+
 struct Choice {
     HWND box = nullptr;
     std::vector<std::wstring> items;
