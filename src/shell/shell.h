@@ -2807,6 +2807,9 @@ class Shell {
     void Asleep(bool screenOff, bool locked) {
         m_screenOff = screenOff, m_lockedAway = locked;
         const bool was = g_asleep.exchange(screenOff || locked);
+        if (was != g_asleep && m_cursorWindow) {
+            PostMessageW(m_cursorWindow, WM_APP + 3, g_asleep, 0);  // The glass cursor is a program of its own.
+        }
         if (was && !g_asleep) {
             m_busyAt = Seconds();
             m_slowAt = m_targetAt = 0;

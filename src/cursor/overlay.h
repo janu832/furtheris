@@ -698,6 +698,9 @@ class Overlay {
                     self->m_renderer->snapshot.Start();
                 }
                 return 0;
+            case WM_APP + 3:
+                g_asleep = wParam != 0;
+                return 0;
             case WM_INPUT:
                 self->WakeUp();
                 break;
@@ -731,10 +734,11 @@ class Overlay {
         if (!m_listens && !(m_listens = RegisterRawInputDevices(&mouse, 1, sizeof(mouse)))) {
             return false;
         }
-        MsgWaitForMultipleObjects(1, &m_exitEvent, FALSE, 40, QS_ALLINPUT);
+        MsgWaitForMultipleObjects(1, &m_exitEvent, FALSE, g_asleep ? 300 : 40, QS_ALLINPUT);
         return true;
     }
     void WakeUp() {
+        g_asleep = false;
         m_busyAt = GetTickCount64();
         if (m_listens) {
             RAWINPUTDEVICE mouse{1, 2, RIDEV_REMOVE, nullptr};

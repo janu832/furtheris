@@ -122,7 +122,7 @@ inline void Shine(Pen& pen, const D2D_RECT_F& r, const GlassLook& look) {
 class GlassIcons {
    public:
     // Before each drawing, as a bitmap belongs to what it's drawn on.
-    void Begin() { m_bitmaps.clear(); }
+    void Begin() { m_begins = true; }
     void Clear() { m_images.clear(), m_scaled.clear(), m_bitmaps.clear(); }
 
     // The first one of `names` that Furtheris comes with. False if there's none.
@@ -252,6 +252,10 @@ class GlassIcons {
         if (sign.pixels.empty()) {
             return false;
         }
+        if (const bool begins = std::exchange(m_begins, false); pen.serial != m_serial || (begins && (!pen.serial || m_bitmaps.size() > 160))) {
+            m_bitmaps.clear();
+        }
+        m_serial = pen.serial;
         ComPtr<ID2D1Bitmap>& bitmap = m_bitmaps[key];
         const D2D1_BITMAP_PROPERTIES props{{DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96, 96};
         if (!bitmap && FAILED(pen.t->CreateBitmap({(UINT32)sign.size, (UINT32)sign.size}, sign.pixels.data(), sign.size * 4, &props, &bitmap))) {
@@ -276,4 +280,6 @@ class GlassIcons {
     std::vector<std::shared_ptr<IconImage>> m_images;
     std::map<Key, Sign> m_scaled;
     std::map<Key, ComPtr<ID2D1Bitmap>> m_bitmaps;
+    bool m_begins = true;
+    unsigned m_serial = 0;
 };

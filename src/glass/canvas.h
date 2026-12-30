@@ -1,6 +1,6 @@
 // Text and simple shapes, drawn with Direct2D.
 #pragma once
-#include <d2d1.h>
+#include <d2d1_1.h>
 #include <d2d1helper.h>
 #include <dwrite.h>
 
@@ -90,7 +90,8 @@ struct Ui {
 // Wraps a render target with shorter ways to draw.
 class Pen {
    public:
-    explicit Pen(ID2D1RenderTarget* target) : t(target) {
+    // Bitmaps can be used again with the same `serial`, unless it's 0.
+    explicit Pen(ID2D1RenderTarget* target, unsigned serial = 0) : serial(serial), t(target) {
         D2D1_COLOR_F black{0, 0, 0, 1};
         t->CreateSolidColorBrush(&black, nullptr, &m_brush);
         t->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
@@ -151,10 +152,66 @@ class Pen {
         }
     }
 
+    unsigned serial;
     ID2D1RenderTarget* t;
 
    private:
     ComPtr<ID2D1SolidColorBrush> m_brush;
+};
+
+// Draws for all pictures on a graphics card. One for each of them would have its own
+// letters, brushes and buffers on the card.
+class Plotter {
+   public:
+    // For `device`, unless it draws something else right now.
+    static ComPtr<ID2D1DeviceContext> For(ID3D11Device* device) {
+        Plotter& one = Mine();
+        if (one.m_busy) {
+            return Make(device);
+        }
+        if (one.m_device != device || !one.m_context) {
+            one.m_context = Make(device);
+            one.m_device = device;
+            one.m_serial++;
+        }
+        return one.m_context;
+    }
+    static unsigned Serial(ID2D1DeviceContext* context) { return Mine().m_context.Get() == context ? Mine().m_serial : 0; }
+    // Before the graphics card is left alone, as this would keep it.
+    static void Drop(ID3D11Device* device) {
+        Plotter& one = Mine();
+        if (one.m_device == device) {
+            one.m_context = nullptr;
+            one.m_device = nullptr;
+        }
+    }
+    struct Use {
+        Use() : before(std::exchange(Mine().m_busy, true)) {}
+        ~Use() { Mine().m_busy = before; }
+        const bool before;
+    };
+
+   private:
+    static Plotter& Mine() {
+        static thread_local Plotter one;
+        return one;
+    }
+    static ComPtr<ID2D1DeviceContext> Make(ID3D11Device* device) {
+        ComPtr<IDXGIDevice> dxgi;
+        ComPtr<ID2D1Factory1> factory;
+        ComPtr<ID2D1Device> card;
+        ComPtr<ID2D1DeviceContext> context;
+        if (!Ui::D2d() || FAILED(Ui::D2d()->QueryInterface(IID_PPV_ARGS(&factory))) || FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) ||
+            FAILED(factory->CreateDevice(dxgi.Get(), &card)) || FAILED(card->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &context))) {
+            return nullptr;
+        }
+        context->SetDpi(96, 96);
+        return context;
+    }
+    ID3D11Device* m_device = nullptr;
+    ComPtr<ID2D1DeviceContext> m_context;
+    bool m_busy = false;
+    unsigned m_serial = 0;
 };
 
 // A transparent picture that shaders can put on glass.
@@ -167,52 +224,63 @@ class Canvas {
     template <class F>
     bool Paint(ID3D11Device* device, float w, float h, F&& draw) {
         w = std::max(1.0f, std::ceil(w)), h = std::max(1.0f, std::ceil(h));
-        if (!m_target || w != width || h != height || device != m_device) {
+        const ComPtr<ID2D1DeviceContext> context = Plotter::For(device);
+        if (!context) {
+            return false;
+        }
+        const Plotter::Use use;
+        if (!texture || w != width || h != height || device != m_device) {
             D3D11_TEXTURE2D_DESC td{};
             td.Width = (UINT)w, td.Height = (UINT)h;
             td.MipLevels = td.ArraySize = 1;
             td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
             td.SampleDesc.Count = 1;
             td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-            D2D1_RENDER_TARGET_PROPERTIES props{};
-            props.pixelFormat = {DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED};
-            props.dpiX = props.dpiY = 96;
-            ComPtr<IDXGISurface> surface;
-            texture = nullptr;
-            m_target = nullptr;
-            view = nullptr;
+            Reset();
             HRESULT hr = device->CreateTexture2D(&td, nullptr, &texture);
             if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(texture.Get(), nullptr, &view);
-            if (SUCCEEDED(hr)) hr = texture.As(&surface);
-            if (SUCCEEDED(hr)) hr = Ui::D2d()->CreateDxgiSurfaceRenderTarget(surface.Get(), &props, &m_target);
             if (FAILED(hr)) {
-                m_target = nullptr;
-                view = nullptr;
+                Reset();
                 return false;
             }
             width = w, height = h;
             m_device = device;
         }
-        m_target->BeginDraw();
-        D2D1_COLOR_F clear{0, 0, 0, 0};
-        m_target->Clear(&clear);
+        ComPtr<IDXGISurface> surface;
+        ComPtr<ID2D1Bitmap1> target;
+        D2D1_BITMAP_PROPERTIES1 props{};
+        props.pixelFormat = {DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED};
+        props.dpiX = props.dpiY = 96;
+        props.bitmapOptions = D2D1_BITMAP_OPTIONS_TARGET;
+        if (FAILED(texture.As(&surface)) || FAILED(context->CreateBitmapFromDxgiSurface(surface.Get(), &props, &target))) {
+            Plotter::Drop(device);
+            Reset();
+            return false;
+        }
+        context->SetTarget(target.Get());
+        context->BeginDraw();
+        const D2D1_MATRIX_3X2_F straight{{{1, 0, 0, 1, 0, 0}}};
+        context->SetTransform(&straight);
+        const D2D1_COLOR_F clear{0, 0, 0, 0};
+        context->Clear(&clear);
         {
-            Pen pen(m_target.Get());
+            Pen pen(context.Get(), Plotter::Serial(context.Get()));
             draw(pen);
         }
-        if (FAILED(m_target->EndDraw())) {
+        const HRESULT hr = context->EndDraw();
+        context->SetTarget(nullptr);
+        if (FAILED(hr)) {
+            Plotter::Drop(device);  // The next one gets a new one.
             Reset();
             return false;
         }
         return true;
     }
     void Reset() {
-        m_target = nullptr;
         view = nullptr;
         texture = nullptr;
     }
 
    private:
     ID3D11Device* m_device = nullptr;
-    ComPtr<ID2D1RenderTarget> m_target;
 };

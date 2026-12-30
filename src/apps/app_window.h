@@ -56,6 +56,8 @@ struct Graphics {
     ComPtr<ID3D11DeviceContext1> context;
     GlassPainter painter;
 
+    ~Graphics() { Plotter::Drop(device.Get()); }
+
     static std::shared_ptr<Graphics> Shared(HRESULT& hr) {
         static std::weak_ptr<Graphics> shared;
         auto now = shared.lock();
