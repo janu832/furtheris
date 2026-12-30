@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Furtheris</title>
-<meta name="claude:search" content="Product website of Furtheris, a free rebuild of the Windows 11 desktop: a dock, a menu bar, ten apps of its own, widgets and one glass style across all of it, set up by an installer that asks about each part. Dark navy page with looping videos of version 0.16.4, a clickable installer, pickers for the dock styles, the windows and the apps, a light and dark slider and a live glass pointer. Also: landing page, download page.">
+<meta name="claude:search" content="Product website of Furtheris, a free rebuild of the Windows 11 desktop: a dock, a menu bar, ten apps of its own, widgets and one glass style across all of it, set up by an installer that asks about each part. Dark rose page with looping videos of version 0.17.7, a clickable installer, pickers for the dock styles, the windows and the apps, a light and dark slider and a live glass pointer. Also: landing page, download page.">
 <meta name="description" content="Furtheris rebuilds the Windows 11 desktop: a dock, a menu bar, widgets, ten apps of its own and one glass style across all of it. Free.">
 <meta property="og:title" content="Furtheris: all of Windows, in glass">
 <meta property="og:description" content="A free rebuild of the Windows 11 desktop. It asks before every change.">
@@ -13,10 +13,10 @@
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
 <style>
-:root{color-scheme:dark;--navy:#05101d;--deep:#0b588f;--ice:#a3e6fb;--accent:#448af2;--text-2:rgb(255 255 255/.72);--line:rgb(255 255 255/.12);--spring:cubic-bezier(.2,1.15,.35,1);--pad:max(5vw,16px)}
+:root{color-scheme:dark;--bg:#220c14;--ice:#ffbdb9;--accent:#e87f8e;--on:#26060d;--text:#fdf1f0;--text-2:rgb(255 228 227/.74);--line:rgb(255 214 214/.14);--spring:cubic-bezier(.2,1.15,.35,1);--pad:max(5vw,16px)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--navy);color:#fff;font:17px/1.5 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
 h2{font-size:clamp(36px,5.2vw,68px)}
 .two h2{font-size:clamp(34px,3.9vw,52px)}
@@ -29,15 +29,15 @@ img,video{display:block;max-width:100%;height:auto}
 section{position:relative;overflow-x:clip;scroll-margin-top:90px}
 .s{padding:clamp(38px,5.6vw,84px) var(--pad)}
 .in{max-width:1240px;margin:auto}
-.fold{isolation:isolate}.fold h2{text-shadow:0 2px 22px rgb(3 10 20/.6)}.fold p{color:#fff;text-shadow:0 1px 12px rgb(3 10 20/.75)}
-.fold::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(var(--navy),transparent 22%,transparent 78%,var(--navy)),url(media/wallpaper-dark.webp) center/cover}
+.fold{isolation:isolate}.fold h2{text-shadow:0 2px 22px rgb(16 4 8/.6)}.fold p{color:#fff;text-shadow:0 1px 12px rgb(16 4 8/.75)}
+.fold::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(var(--bg),transparent 22%,transparent 78%,var(--bg)),radial-gradient(46% 52% at 50% 46%,rgb(26 8 14/.72),transparent),url(media/wallpaper-dark.webp) center/cover}
 /* Glass like in the program: bright top and bottom edge, a light tint, the view behind it bent at the rim. */
 .glass{background:rgb(19 20 24/.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);backdrop-filter:blur(10px) saturate(1.3);border-radius:26px;box-shadow:inset 0 1px 0 rgb(255 255 255/.55),inset 0 -1px 0 rgb(255 255 255/.3),inset 0 0 0 1px rgb(255 255 255/.14),0 18px 50px rgb(0 0 0/.35)}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border:0;border-radius:999px;background:var(--accent);color:#04101f;font-weight:600;text-decoration:none;text-shadow:none;box-shadow:inset 0 1px 0 rgb(255 255 255/.5),0 10px 30px rgb(68 138 242/.35);transition:transform .42s var(--spring)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border:0;border-radius:999px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none;text-shadow:none;box-shadow:inset 0 1px 0 rgb(255 255 255/.5),0 10px 30px rgb(214 70 96/.28);transition:transform .42s var(--spring)}
 .btn:hover{transform:scale(1.04)}.btn[aria-disabled]{background:rgb(255 255 255/.12);color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25);cursor:default;transform:none}
 kbd{display:inline-grid;place-items:center;min-width:56px;height:52px;padding:0 15px;font:600 17px Inter,sans-serif;border-radius:15px}
 .keys{display:flex;flex-wrap:wrap;gap:8px}
-kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255 255 255/.4),inset 0 0 0 1px rgb(255 255 255/.12)}
+kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255 255 255/.4),inset 0 0 0 1px rgb(255 255 255/.12)}
 @media (prefers-reduced-transparency:reduce){.pane{background:#15181f!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.glass{background:#15181f!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -45,7 +45,7 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
 <body>
 
 <style>
-.nav{position:fixed;z-index:50;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;height:56px;padding:0 6px 0 18px;border-radius:999px;white-space:nowrap;font-size:15px;font-weight:500;background:rgb(5 14 26/.86);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4)}
+.nav{position:fixed;z-index:50;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;height:56px;padding:0 6px 0 18px;border-radius:999px;white-space:nowrap;font-size:15px;font-weight:500;background:rgb(38 14 22/.86);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4)}
 .nav a{text-decoration:none;padding:11px 13px;border-radius:999px}
 .nav a:not(.btn):hover{background:rgb(255 255 255/.12)}
 .nav .logo{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;padding-left:0}
@@ -62,6 +62,7 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
 <main>
 <style>
 .hero{padding:clamp(112px,11vw,164px) var(--pad) clamp(40px,5vw,72px)}
+.hero{isolation:isolate}.hero::before{content:"";position:absolute;inset:0 0 auto;height:min(100%,1100px);z-index:-1;opacity:.55;background:linear-gradient(rgb(34 12 20/.45),rgb(34 12 20/.35) 40%,var(--bg)),url(media/wallpaper-dark.webp) 50% 0/cover}
 .ht{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px clamp(32px,5vw,80px);align-items:end;margin-bottom:clamp(36px,4.4vw,64px)}
 .ht h1{font-size:clamp(46px,6.9vw,100px);letter-spacing:-.05em;line-height:.98}
 .ht .big{margin:0 0 24px;color:#fff}
@@ -77,12 +78,12 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
     <small>One file. It asks before every change, and everything can be undone.</small></div>
   </div>
   <div class="media shot"><video data-still="4.6" poster="media/hero.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="A Windows desktop with Furtheris: windows fly out of the dock, all windows side by side, all apps, widgets, and the switch from dark to light"><source src="media/hero-s.mp4" type="video/mp4" media="(max-width:700px)"><source src="media/hero.mp4" type="video/mp4"></video></div>
-  <p class="cap">Recorded on a real PC with version 0.16.4. The apps in the dock are examples, apart from Furtheris' own.</p>
+  <p class="cap">Recorded on a real PC with version 0.17.7. The apps in the dock are examples, apart from Furtheris' own.</p>
 </div></section>
 
 <style>
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,96px);align-items:center}
-.media{position:relative;border-radius:26px;overflow:hidden;background:#071a2c}
+.media{position:relative;border-radius:26px;overflow:hidden;background:#33121d}
 .media video{width:100%}
 .two>.media{justify-self:end;width:min(100%,560px)}
 .pp{position:absolute;right:16px;bottom:16px;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;padding:0}
@@ -90,7 +91,7 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
 .steps{display:grid;gap:8px;margin-top:30px;max-width:400px}
 .steps button{min-height:56px;padding:0 20px;border:0;border-radius:18px;background:rgb(255 255 255/.06);text-align:left;font-weight:500;transition:background .25s}
 .steps button[aria-pressed=false]:hover{background:rgb(255 255 255/.12)}
-.steps [aria-pressed=true]{background:var(--accent);color:#04101f;font-weight:600}
+.steps [aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:600}
 .box{display:grid;filter:drop-shadow(0 30px 60px rgb(0 0 0/.55))}
 .box img{grid-area:1/1;width:100%;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}.box img.on{opacity:1;visibility:visible}
 @media(max-width:760px){.two,#choose .two{grid-template-columns:minmax(0,1fr)}.two>.media{justify-self:stretch;width:100%}.steps{max-width:none}}
@@ -114,16 +115,16 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
 .dock+.cap+.pair{margin-top:clamp(36px,4.4vw,64px)}
 .pick{display:grid;gap:8px}
 .pick button{min-height:56px;padding:0 14px;border:0;border-radius:18px;background:rgb(255 255 255/.06);font-weight:500;transition:background .25s}
-.pick button[aria-pressed=false]:hover{background:rgb(255 255 255/.12)}.pick [aria-pressed=true]{background:var(--accent);color:#04101f;font-weight:600}
+.pick button[aria-pressed=false]:hover{background:rgb(255 255 255/.12)}.pick [aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:600}
 .told{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px;align-items:center;margin-top:20px;min-height:60px}.told p{font-size:19px;color:#fff;max-width:60ch}
 .seg{position:absolute;left:50%;top:20px;transform:translateX(-50%);display:flex;padding:5px;border-radius:999px;font-size:15px;font-weight:500}
 .seg button{border:0;background:none;min-height:44px;padding:0 20px;border-radius:999px;transition:background .3s}
-.seg [aria-pressed=true]{background:#fff;color:#05101d}
+.seg [aria-pressed=true]{background:#fff;color:#26060d}
 .dock .pp{bottom:auto;top:20px}
 @media(max-width:760px){.top,.pair{grid-template-columns:minmax(0,1fr)}.told{grid-template-columns:minmax(0,1fr);align-content:start;min-height:150px}
  .media.dock{overflow:visible;background:none;border-radius:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
  .dock .clip{flex:0 0 100%;border-radius:18px;overflow:hidden}.dock video{width:114%;max-width:none;margin-left:-7%}
- .seg,.dock .pp{position:static;transform:none}.seg{background:#0c2036}.seg button{padding:0 clamp(9px,3vw,14px)}}
+ .seg,.dock .pp{position:static;transform:none}.seg{background:#371420}.seg button{padding:0 clamp(9px,3vw,14px)}}
 </style>
 <section class="s" id="dock"><div class="in">
   <div class="top"><h2>A dock with four looks</h2><p class="big">Every icon sits on its own piece of glass: in color, dark, clear or tinted. Any app you have, not just a chosen few.</p></div>
@@ -137,13 +138,14 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
 </div></section>
 
 <style>
-#windows .pick{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px}
+#windows .pick{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:20px}
+@media(max-width:760px){#windows .pick{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #windows .media{border-radius:clamp(14px,2vw,26px)}
 </style>
 <section class="s" id="windows"><div class="in">
-  <div class="top"><h2>Find any window</h2><p class="big">See them all at once, switch between them, or let them fly into the dock.</p></div>
-  <div class="media"><video data-still="3" src="media/windows.mp4" poster="media/windows.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Nine open windows shown side by side, then Alt+Tab, then windows flying out of the dock and back"></video></div>
-  <div class="pick" id="wins" role="group" aria-label="What to see"><button aria-pressed="true">All windows</button><button aria-pressed="false">Alt+Tab</button><button aria-pressed="false">Into the dock</button></div>
+  <div class="top"><h2>Find any window</h2><p class="big">See them all at once, switch between them, let them fly into the dock, or keep the others waiting on the side.</p></div>
+  <div class="media"><video data-still="3" src="media/windows.mp4" poster="media/windows.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Nine open windows shown side by side, then Alt+Tab, then windows flying out of the dock and back, then one window in the middle with the others as small tilted previews on the left"></video></div>
+  <div class="pick" id="wins" role="group" aria-label="What to see"><button aria-pressed="true">All windows</button><button aria-pressed="false">Alt+Tab</button><button aria-pressed="false">Into the dock</button><button aria-pressed="false">On the side</button></div>
   <div class="told"><div class="keys" id="told-keys"><kbd>Win</kbd><kbd>Tab</kbd></div><p id="told"></p></div>
 </div></section>
 
@@ -157,12 +159,17 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
   <div class="media"><video data-still="1.8" src="media/island.mp4" poster="media/island.jpg" width="960" height="540" muted loop playsinline preload="metadata" aria-label="The island at the top of the screen opening into a music player and into the volume of each app, then with a timer next to it"></video></div>
 </div></section>
 
+<style>
+.tray{margin-top:clamp(36px,4.4vw,64px)}.tray h3{font-size:26px;letter-spacing:-.025em;margin-bottom:6px}.tray>.media{width:100%}
+</style>
 <section class="s" id="bar"><div class="in">
   <div class="top"><h2>One bar at the top</h2><p class="big">The menus of the app in front, the weather, sound, network and the clock. The small icons from the corner of the taskbar are there too.</p></div>
   <div class="pair">
     <div><div class="media"><video data-still="2.6" src="media/controls.mp4" poster="media/controls.jpg" width="630" height="700" muted loop playsinline preload="metadata" aria-label="The control center opening, the sound going down, and everything changing from dark to light"></video></div><h3>Control center</h3><p>Wi-Fi, sound, brightness, music, screenshots, and light or dark. Each on its own piece of glass.</p></div>
     <div><div class="media"><video data-still="2.6" src="media/notes.mp4" poster="media/notes.jpg" width="630" height="700" muted loop playsinline preload="metadata" aria-label="A click on the clock opening a calendar with notifications under it"></video></div><h3>Notifications next to the calendar</h3><p>Click the clock to see what you missed.</p></div>
   </div>
+  <div class="two tray"><div><h3>Your apps up there, too</h3><p>Search for any app and pin it to the bar. Its icon turns into one color, so the bar stays calm.</p></div>
+    <div class="media"><video data-still="3" src="media/tray.mp4" poster="media/tray.jpg" width="960" height="600" muted loop playsinline preload="metadata" aria-label="A search for music and for mail in the list of the menu bar, and both icons appearing next to the clock"></video></div></div>
 </div></section>
 
 <section class="s" id="apps"><div class="in">
@@ -282,12 +289,15 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
 </div></section>
 
 <style>
+.ways{margin-top:clamp(28px,3.4vw,44px)}
 .ways>div{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr) 210px;gap:12px 40px;align-items:center;padding:24px 0;border-top:1px solid var(--line)}
 #code h3{font-size:26px;letter-spacing:-.025em}
 @media(max-width:860px){.ways>div{grid-template-columns:minmax(0,1fr)}.ways .btn{justify-self:start}}
 </style>
 <section class="s" id="code"><div class="in">
   <div class="top"><h2>Free today.<br>Free forever.</h2><div><h3>Made by one person and AI</h3><p style="margin-top:12px">Yes, it's vibecoded. AI writes the code, a person decides what gets built and tries it out. We'd rather tell you than have you guess.</p></div></div>
+  <p class="big" style="margin-top:clamp(22px,3vw,40px);max-width:62ch">Furtheris is meant to stand next to the paid ones, not below them. That's the bar for every detail: the glass, the motion, the ten apps. We think it's the free one worth your time. Try it and judge for yourself.</p>
+  <p class="big" style="margin-top:14px;max-width:62ch">All of it is free. No trial, no “pro” version, no subscription, no ads and no account. Everyone gets the whole program, and every update too.</p>
   <div class="ways">
     <div><h3>Found a bug?</h3><p>This is an early version, so reports help a lot. Say what happened and add a screenshot.</p><a class="btn" href="https://github.com/janu832/furtheris/issues">Report a bug</a></div>
     <div><h3>Want to change something?</h3><p>The code is on GitHub under the GPL-3.0 license. Vibecoded fixes are welcome too.</p><a class="btn" href="https://github.com/janu832/furtheris">Open the repo</a></div>
@@ -313,7 +323,7 @@ kbd{background:linear-gradient(#17324d,#0c2036);box-shadow:inset 0 1px 0 rgb(255
     <details><summary>Can I record or stream it?</summary><p>Yes. Set “Visible in screenshots and videos” to “Always”, and recordings and streams show all of it, the glass pointer too.</p></details>
     <details><summary>Does it send anything?</summary><p>There is no account, and nothing is collected about you. It goes online for three things. The weather comes from Open-Meteo, which gets your place rounded to about a kilometer. Prices come from Yahoo, but only if you put the stocks widget on the desktop. And once a day it asks GitHub for a newer version, which you can switch off.</p></details>
     <details><summary>Who sees my notifications and what I copy?</summary><p>Only you. Notifications are read on your PC and stay there. The clipboard history is kept in memory and is gone when you quit.</p></details>
-    <details><summary>Will it always be free?</summary><p>Yes. There is no paid version, and donations won't unlock anything.</p></details>
+    <details><summary>Will it always be free?</summary><p>Yes. There is no paid version, no subscription and nothing held back for money. Donations are welcome and won't unlock anything, because there is nothing left to unlock.</p></details>
   </div>
 </div></section>
 
@@ -334,7 +344,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:12px 36px;justify-content:space-betwe
   <h2>Get Furtheris</h2>
   <p class="big">One file. It asks before every change.</p>
   <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Download for Windows 11</a>
-  <p class="note">Version <!--version-->0.16.6<!---->. Early version. The file isn't digitally signed, so Windows may show a warning when you open it.</p>
+  <p class="note">Version <!--version-->0.50<!---->. Early version. The file isn't digitally signed, so Windows may show a warning when you open it.</p>
   <dl class="facts glass">
     <div><dt>Windows 11</dt><dd>22H2 or newer, 64-bit (x64)</dd></div>
     <div><dt>Under 5 MB</dt><dd>A single .exe in English and Polish</dd></div>
@@ -382,8 +392,8 @@ function chapters(v,buttons,starts,tell){let pick=-1,now=-1;const n=starts.lengt
  v.addEventListener('timeupdate',()=>{if(pick>=0&&!v.paused&&(v.currentTime>=starts[pick+1]-.07||v.currentTime<starts[pick]))v.currentTime=at(pick);show()});
  buttons.forEach((b,i)=>b.onclick=()=>{pick=pick==i?-1:i;v.currentTime=at(i);show()});show()}
 chapters($('#dock .dock video'),$$('#looks button'),[0,1,2,3,4]);
-{const T=[[['Win','Tab'],'All open windows, side by side. A corner of the screen can do it too, if you want.'],[['Alt','Tab'],'One icon for each app. Hold Alt, tap Tab and let go on the one you want.'],[[],'A window you minimize flies into the dock and waits there as a small picture.']];
- chapters($('#windows video'),$$('#wins button'),[0,5,8.5,13.5],i=>{$('#told').textContent=T[i][1];$('#told-keys').innerHTML=T[i][0].map(k=>`<kbd>${k}</kbd>`).join('');$('#told-keys').hidden=!T[i][0].length})}
+{const T=[[['Win','Tab'],'All open windows, side by side. A corner of the screen can do it too, if you want.'],[['Alt','Tab'],'One icon for each app. Hold Alt, tap Tab and let go on the one you want.'],[[],'A window you minimize flies into the dock and waits there as a small picture.'],[[],'One window in the middle, the others live on the left. Click one to swap them. It’s off until you turn it on in the settings.']];
+ chapters($('#windows video'),$$('#wins button'),[0,5,8.5,13.5,20.667],i=>{$('#told').textContent=T[i][1];$('#told-keys').innerHTML=T[i][0].map(k=>`<kbd>${k}</kbd>`).join('');$('#told-keys').hidden=!T[i][0].length})}
 {const T=['Opens instead of File Explorer, also when you save a file. Press Space to look into one without opening it.','Tabs, find and replace, and your text is still there after you close it.','Pictures and PDFs. The arrow keys go to the next one in the folder.','The month or the week, with a reminder before an event starts.','The next hours and ten days, for any city.','Write “tomorrow 15:00 call mum” and it sets the time.','Cities, alarms, a stopwatch and timers. A timer also shows on the island.','For quick sums. You can use the keyboard too.','What uses the processor, the memory and the disk, and a way to end it.','Real Windows settings, arranged so you can find them.'];
  chapters($('#files video'),$$('#apps10 button'),[0,5,7.333,9.667,12,14.333,16.667,19,21.333,23.667,26],i=>$('#told-app').textContent=T[i])}
 
