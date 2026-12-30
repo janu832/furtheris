@@ -1,6 +1,7 @@
 // Puts glass into any number of windows, with one capture of the screen for
 // all of them.
 #pragma once
+#include "canvas.h"
 #include "capture.h"
 #include "painter.h"
 #include "pictures.h"
@@ -28,6 +29,8 @@ struct Backdrops {
 class Compositor {
    public:
     GlassPainter painter;
+
+    ~Compositor() { Plotter::Drop(m_device.Get()); }
 
     HRESULT Init(HMONITOR monitor) {
         ComPtr<IDXGIFactory1> factory;

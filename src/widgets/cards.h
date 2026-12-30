@@ -27,7 +27,7 @@ inline constexpr int kPresets[4] = {1, 5, 10, 25};
 inline constexpr float kSide = 160, kGap = 18;
 inline D2D1_SIZE_F SizeOf(int size) { return {size == kSmall ? kSide : 2 * kSide + kGap, size == kLarge ? 2 * kSide + kGap : kSide}; }
 
-inline constexpr Color kRed{1.0f, 0.27f, 0.23f}, kOrange{1.0f, 0.58f, 0.04f}, kYellow{1.0f, 0.78f, 0.10f}, kGreen{0.20f, 0.80f, 0.36f}, kBlue{0.10f, 0.50f, 1.0f}, kViolet{0.60f, 0.42f, 0.98f}, kTeal{0.16f, 0.70f, 0.80f};
+inline constexpr Color kRed{1.0f, 0.27f, 0.23f}, kOrange{1.0f, 0.58f, 0.04f}, kYellow{1.0f, 0.78f, 0.10f}, kGreen{0.20f, 0.80f, 0.36f}, kRose{0.98f, 0.36f, 0.52f}, kViolet{0.60f, 0.42f, 0.98f}, kTeal{0.16f, 0.70f, 0.80f};
 inline constexpr Color kLists[8] = {{0.20f, 0.52f, 0.98f}, {0.98f, 0.58f, 0.15f}, {0.96f, 0.30f, 0.30f}, {0.22f, 0.76f, 0.42f}, {0.62f, 0.40f, 0.95f}, {0.98f, 0.78f, 0.18f}, {0.95f, 0.38f, 0.62f}, {0.20f, 0.70f, 0.80f}};
 inline Color With(Color c, float a) { return {c.r, c.g, c.b, c.a * a}; }
 
@@ -342,6 +342,8 @@ class Painter {
     }
 
    private:
+    // As text it has to be darker on white.
+    Color Rose() const { return m_dark ? kRose : theme::kAccentOnWhite; }
     Color Ink(float a) const { return m_dark ? Color{1, 1, 1, a} : Color{0.05f, 0.055f, 0.07f, a}; }
     void Text(const std::wstring& text, float x0, float y0, float x1, float y1, float size, Color c, bool bold = false, Ui::Align align = Ui::Left, bool wrap = false) { pen.Text(text, {x0, y0, x1, y1}, size, c, bold, align, wrap); }
     void Ring(float x, float y, float r, float width, float part, Color c) {
@@ -478,9 +480,9 @@ class Painter {
         bool today = true;
         const std::vector<Todo> all = Todos(d, today);
         const std::wstring title = today || all.empty() ? T(L"Dzisiaj") : T(L"Wszystkie");
-        const Color color = today || all.empty() ? kBlue : Ink(0.75f);
+        const Color color = today || all.empty() ? Rose() : Ink(0.75f);
         if (m_size == kMedium) {
-            pen.Dot(33, 35, 17, kBlue);
+            pen.Dot(33, 35, 17, kRose);
             Lines(33, 35);
             Text(Format(L"%d", (int)all.size()), 16, 78, 110, 118, 33, Ink(0.95f), true);
             Text(title, 17, 115, 116, 135, 14, color, true);
@@ -586,16 +588,16 @@ class Painter {
         const float cpu = d.load.cpu, memory = d.load.memory;
         const std::wstring p = Format(L"%d%%", (int)std::lround(cpu * 100)), m = Format(L"%d%%", (int)std::lround(memory * 100));
         if (m_size == kSmall) {
-            Ring(80, 66, 46, 9, cpu, kBlue);
+            Ring(80, 66, 46, 9, cpu, kRose);
             Ring(80, 66, 33, 9, memory, kViolet);
-            pen.Dot(19, 134, 4, kBlue), Text(L"CPU " + p, 27, 124, 84, 143, 11.2f, Ink(0.85f), true);
+            pen.Dot(19, 134, 4, kRose), Text(L"CPU " + p, 27, 124, 84, 143, 11.2f, Ink(0.85f), true);
             pen.Dot(88, 134, 4, kViolet), Text(L"RAM " + m, 96, 124, 156, 143, 11.2f, Ink(0.85f), true);
             return;
         }
         const float bottom = m_size == kLarge ? 146 : h - 16;
         for (int i = 0; i < 2; i++) {
             const float x0 = 17 + i * 158.0f, x1 = x0 + 146;
-            const Color c = i ? kViolet : kBlue;
+            const Color c = i ? kViolet : Rose();
             Text(i ? T(L"Pamięć") : T(L"Procesor"), x0, 13, x1, 31, 12.5f, c, true);
             Text(i ? m : p, x0, 29, x1, 61, 25, Ink(0.95f), true);
             if (i) {
@@ -623,7 +625,7 @@ class Painter {
     void Timer() {
         const schedule::Timer* t = FirstTimer(d);
         if (!t) {
-            Text(T(L"Minutnik"), 17, m_size == kLarge ? 18 : 13, w - 14, m_size == kLarge ? 46 : 33, m_size == kLarge ? 20 : 13.5f, kOrange, true);
+            Text(T(L"Minutnik"), 17, m_size == kLarge ? 18 : 13, w - 14, m_size == kLarge ? 46 : 33, m_size == kLarge ? 20 : 13.5f, m_dark ? kOrange : Color{0.80f, 0.42f, 0}, true);
             for (int i = 0; i < 4; i++) {
                 Box b;
                 Buttons(kTimer, m_size, d, kPreset + i, b);
@@ -725,6 +727,9 @@ class Painter {
     void Dial(float x, float y, float r, const SYSTEMTIME& t) {
         const bool day = t.wHour >= 6 && t.wHour < 18;
         pen.Dot(x, y, r, day ? Color{0.98f, 0.98f, 0.99f} : Color{0.13f, 0.14f, 0.17f});
+        if (day != m_dark) {
+            pen.Stroke({x - r, y - r, x + r, y + r}, r, Ink(0.16f), std::max(1.0f, r * 0.035f));  // It would be lost on a card of the same color.
+        }
         const Color ink = day ? Color{0.08f, 0.09f, 0.11f} : Color{1, 1, 1};
         for (int i = 0; i < 12; i++) {
             const float a = i * glyphs::kPi / 6, from = i % 3 ? 0.86f : 0.80f;

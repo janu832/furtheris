@@ -59,6 +59,11 @@ int wmain() {
     CHECK(clips.All().size() == 2 && clips.All()[0].text == L"one" && clips.All()[1].text == L"two");
     for (int i = 0; i < 100; i++) clips.Add(Format(L"text %d", i));
     CHECK(clips.All().size() == Clips::kMost && clips.All()[0].text == L"text 99");
+    {
+        Clips large;
+        for (wchar_t c = L'a'; c < L'a' + 20; c++) large.Add(std::wstring(200000, c));
+        CHECK(large.All().size() == 7 && large.All()[0].text[0] == L'a' + 19);
+    }
     CHECK(Clips::Line(L"  a\r\n\tb  c ") == L"a b c ");
     std::puts("shapes: ok");
 }

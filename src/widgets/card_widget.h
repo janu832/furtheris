@@ -332,7 +332,7 @@ class Cards {
             if (m_guides[i].IsShown() && m_paintGuide[i]) {
                 m_paintGuide[i] = false;
                 const RECT r = m_guideAt[i];
-                Color c1 = cards::kBlue;
+                Color c1 = theme::kAccent;
                 hr = m_guides[i].Draw(c, [&](GlassPainter& p, const Backdrops&) { p.Solid({0, 0, (float)(r.right - r.left), (float)(r.bottom - r.top)}, 1, c1.r, c1.g, c1.b, 0.95f); });
             }
         }

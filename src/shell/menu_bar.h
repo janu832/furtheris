@@ -37,8 +37,9 @@ class MenuBar {
     // Icons of apps that stay in the bar, to the left of the others.
     void SetPins(std::vector<tray::Icon> pins) {
         m_layout |= pins.size() != m_pins.size();
+        // Some apps tell about their icon all the time, without another picture.
+        m_paint |= !std::equal(pins.begin(), pins.end(), m_pins.begin(), m_pins.end(), [](const tray::Icon& a, const tray::Icon& b) { return a.picture == b.picture && a.ink == b.ink; });
         m_pins = std::move(pins);
-        m_paint = true;
     }
 
     bool Create() {

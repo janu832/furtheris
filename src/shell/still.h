@@ -6,9 +6,25 @@
 
 #include "../glass/eye.h"
 
+// When an app that was minimized has drawn itself again, from how much of it looks other
+// than its last picture.
+struct Settled {
+    float last = -1;
+    int likes = 0, looks = 0;  // Likes: how often in a row it was the same.
+    void Add(float apart) {
+        last = apart, looks++;
+        likes = apart < 0.02f ? likes + 1 : 0;
+    }
+    // `since` it's there. What it shows may really be new, like a film, so not forever.
+    bool Over(double since, bool canLook) const {
+        return since >= 0.16 && (!canLook || likes >= 2 || since >= (last > 0.33f ? 0.5 : 0.3));
+    }
+};
+
 class Still {
    public:
     static inline bool s_eye = true;  // The test runs where there's no magnifier.
+    HWND Window() const { return m_window; }
     ~Still() {
         if (m_window) {
             DestroyWindow(m_window);
@@ -76,12 +92,57 @@ class Still {
                     }
                 }
             }
+            m_kept = Some([&](LONG x, LONG y) { return pixels[(size_t)y * w + x]; });
             return true;
+        }
+        // Afterwards, what's there without the windows in `past`, which has this picture too.
+        bool LookUnder(std::vector<HWND> past) {
+            if (!m_eye || m_kept.empty()) {
+                return false;
+            }
+            m_eye->Hide(std::move(past));
+            m_eye->Take();
+            m_eye->Look(0, m_screen, true);
+            return true;
+        }
+        // How much of it is other than in the picture, or -1 if that isn't known yet.
+        float Under() {
+            if (!m_eye || m_kept.empty()) {
+                return -1;
+            }
+            const std::vector<Eye::Seen> all = m_eye->Take();
+            const LONG wide = m_screen.right - m_screen.left;
+            if (all.empty() || all.back().pixels.size() < (size_t)wide * (m_screen.bottom - m_screen.top)) {
+                return -1;
+            }
+            const auto& seen = all.back().pixels;
+            return Apart(m_kept, Some([&](LONG x, LONG y) { return seen[(size_t)(y + m_rect.top - m_screen.top) * wide + x + m_rect.left - m_screen.left]; }));
+        }
+        static float Apart(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
+            size_t other = 0;
+            for (size_t i = 0; i < a.size() && i < b.size(); i++) {
+                int apart = 0;
+                for (int k = 0; k < 24; k += 8) {
+                    apart = std::max(apart, std::abs((int)(a[i] >> k & 255) - (int)(b[i] >> k & 255)));
+                }
+                other += apart > 12;
+            }
+            return a.empty() || a.size() != b.size() ? 1.0f : (float)other / a.size();
         }
         const RECT& Rect() const { return m_rect; }
         PCWSTR how = L"";
 
        private:
+        // Points all over it.
+        template <class F>
+        std::vector<uint32_t> Some(F&& at) const {
+            std::vector<uint32_t> some;
+            const LONG w = m_rect.right - m_rect.left, h = m_rect.bottom - m_rect.top;
+            for (LONG i = 0; i < 48 * 48; i++) {
+                some.push_back(at((2 * (i % 48) + 1) * w / 96, (2 * (i / 48) + 1) * h / 96));
+            }
+            return some;
+        }
         struct Pixels {
             std::mutex mutex;
             std::vector<uint32_t> pixels;
@@ -111,7 +172,7 @@ class Still {
         RECT m_rect, m_screen;
         std::shared_ptr<Pixels> m_from;
         std::unique_ptr<Eye> m_eye;
-        std::vector<uint32_t> m_seen;
+        std::vector<uint32_t> m_seen, m_kept;
     };
 
     // Right under `above`. Clicks go through it.

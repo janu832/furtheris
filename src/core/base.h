@@ -37,7 +37,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-inline constexpr wchar_t kVersion[] = L"0.50";  // Also in res/furtheris.rc.
+inline constexpr wchar_t kVersion[] = L"0.50.5";  // Also in res/furtheris.rc.
 
 // For pictures of it (--studio): the shadows are drawn over the wallpaper, and
 // there are pretend apps and music.
@@ -192,6 +192,9 @@ template <class T>
 void Free(std::vector<T>& list) {
     std::vector<T>().swap(list);
 }
+
+// While nobody can see anything: the screen is off, or the computer is locked.
+inline std::atomic<bool> g_asleep = false;
 
 inline double Seconds() {
     static const double frequency = [] {

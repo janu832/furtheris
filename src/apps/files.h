@@ -1796,9 +1796,29 @@ class Files : public FileBrowser, private IDropTarget {
     // Goes away together with the dialog it's there for.
     void FollowDialog() {
         HWND dialog = m_pick->dialog.window;
-        if (!IsWindow(dialog) || (!IsWindowVisible(dialog) && !IsIconic(dialog))) {
-            m_left = true;
-            PostMessageW(m_window, WM_CLOSE, 0, 0);
+        const bool there = IsWindow(dialog), away = there && dialogs::IsAway(dialog);
+        if (!there || (!away && !IsWindowVisible(dialog))) {
+            // While its app gets minimized, it can be hidden a moment before that's told.
+            if (!there || ++m_pick->unseen > 3) {
+                m_left = true;
+                PostMessageW(m_window, WM_CLOSE, 0, 0);
+            }
+            return;
+        }
+        m_pick->unseen = 0;
+        if (away != m_pick->away) {
+            // Goes to the side or into the dock with its app, and comes back with it.
+            m_pick->away = away;
+            if (away) {
+                ShowWindow(m_window, SW_HIDE);
+            } else if (!m_pick->acceptedAt) {
+                if (IsIconic(m_window)) {
+                    ShowWindow(m_window, SW_SHOWNOACTIVATE);
+                }
+                SetWindowPos(m_window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+        }
+        if (away) {
             return;
         }
         if (m_pick->acceptedAt) {
@@ -1810,7 +1830,9 @@ class Files : public FileBrowser, private IDropTarget {
             }
             return;
         }
-        if (GetForegroundWindow() == dialog) {
+        // Or the window that can't be used until something is chosen.
+        const HWND front = GetForegroundWindow();
+        if (front && (front == dialog || (!IsWindowEnabled(front) && dialogs::AskedBy(dialog, [&](HWND w) { return w == front; }) == front))) {
             ToFront();
         }
     }

@@ -213,7 +213,7 @@ class ActivityApp : public UiApp {
         for (auto& one : m_watch.all) {
             threads += one.threads, read += (double)one.read, written += (double)one.written;
         }
-        const Color color = m_tab == kCpu ? Color{0.25f, 0.62f, 1.0f} : m_tab == kMemory ? Color{0.24f, 0.78f, 0.46f} : Color{0.98f, 0.60f, 0.20f};
+        const Color color = m_tab == kCpu ? Color{0.98f, 0.36f, 0.52f} : m_tab == kMemory ? Color{0.24f, 0.78f, 0.46f} : Color{0.98f, 0.60f, 0.20f};
         if (m_tab == kCpu) {
             facts = {{T(L"Zajęty procesor"), Percent(load.cpu * 100) + L" %"}, {T(L"Procesy"), Format(L"%d", (int)m_watch.all.size())}, {T(L"Wątki"), Format(L"%u", threads)}};
         } else if (m_tab == kMemory) {

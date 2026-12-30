@@ -56,6 +56,8 @@ struct Graphics {
     ComPtr<ID3D11DeviceContext1> context;
     GlassPainter painter;
 
+    ~Graphics() { Plotter::Drop(device.Get()); }
+
     static std::shared_ptr<Graphics> Shared(HRESULT& hr) {
         static std::weak_ptr<Graphics> shared;
         auto now = shared.lock();
@@ -166,6 +168,15 @@ class AppSurface {
             Log(Format(L"ResizeBuffers: 0x%08X", hr));
         }
         return SUCCEEDED(hr);
+    }
+
+    // While the window is minimized. All of it is drawn again when it comes back anyway.
+    void Sleep() {
+        for (Canvas* canvas : {&m_content, &m_chrome, &m_overlay, &m_sheet}) {
+            canvas->Reset();
+        }
+        m_soft = {};
+        m_context->Flush();
     }
 
     struct Layers {
@@ -1124,7 +1135,9 @@ class AppWindow {
                 ((MINMAXINFO*)lParam)->ptMinTrackSize = {(LONG)(LeastSize().x * m_scale), (LONG)(LeastSize().y * m_scale)};
                 return 0;
             case WM_SIZE:
-                if (wParam != SIZE_MINIMIZED && m_surface) {
+                if (wParam == SIZE_MINIMIZED && m_surface) {
+                    m_surface->Sleep();
+                } else if (m_surface) {
                     if (!m_surface->Resize()) {
                         Restart();
                     }

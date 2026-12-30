@@ -49,8 +49,9 @@ inline std::vector<One> List() {
     if (status < 0) {
         return all;
     }
-    for (size_t at = 0;;) {
-        const Info& info = *(const Info*)(data.data() + at);
+    for (size_t at = 0; at + sizeof(Info) <= data.size();) {
+        Info info;
+        memcpy(&info, data.data() + at, sizeof(info));
         One one;
         one.pid = (DWORD)(ULONG_PTR)info.pid, one.parent = (DWORD)(ULONG_PTR)info.parent;
         one.name = info.name ? std::wstring(info.name, info.nameLength / sizeof(wchar_t)) : L"System";

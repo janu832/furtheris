@@ -465,12 +465,20 @@ class GlassPainter {
             IntersectRect(&part, &area, &clip);
         }
         context->RSSetScissorRects(1, &part);
+        m_part = part, m_top = area.top;
         context->OMSetBlendState(m_blend.Get(), nullptr, 0xFFFFFFFF);
         context->OMSetRenderTargets(1, &target, nullptr);
         context->VSSetConstantBuffers(0, 1, m_buffer.GetAddressOf());
         context->PSSetConstantBuffers(0, 1, m_buffer.GetAddressOf());
         context->VSSetSamplers(0, 1, m_sampler.GetAddressOf());
         context->PSSetSamplers(0, 1, m_sampler.GetAddressOf());
+    }
+
+    // From now until the next `Begin`, nothing is drawn below `y`.
+    void Above(float y) {
+        RECT part = m_part;
+        part.bottom = std::clamp((LONG)std::min(m_top + std::ceil(y), 1e6f), part.top, part.bottom);
+        m_context->RSSetScissorRects(1, &part);
     }
 
     void Glass(const D2D_RECT_F& r, const GlassStyle& style, const Backdrop& back, float expand, float opacity) {
@@ -657,6 +665,8 @@ class GlassPainter {
     }
 
     ID3D11DeviceContext* m_context = nullptr;
+    RECT m_part{};  // What may be drawn on since `Begin`, and where it starts.
+    LONG m_top = 0;
     Constants m_c{};
     ComPtr<ID3D11VertexShader> m_vs[2];
     ComPtr<ID3D11PixelShader> m_ps[9];

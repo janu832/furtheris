@@ -11,12 +11,9 @@ inline constexpr PCWSTR kApp = L"windows.immersivecontrolpanel_cw5n1h2txyewy";
 inline constexpr int kAny = -1, kNone = -2;
 
 inline int PageOf(const std::wstring& target) {
-    if (StrStrIW(target.c_str(), kApp)) {
-        return kAny;
-    }
     constexpr std::wstring_view scheme = L"ms-settings:";
     if (_wcsnicmp(target.c_str(), scheme.data(), scheme.size()) != 0) {
-        return kNone;
+        return StrStrIW(target.c_str(), kApp) ? kAny : kNone;
     }
     const std::wstring page = target.substr(scheme.size());
     static const std::pair<PCWSTR, int> pages[] = {

@@ -164,6 +164,7 @@ class Overview {
     void Lost() {
         m_front.Lost();
         m_canvas.Reset();
+        m_icons.Lost();
         m_paint = m_dirty = true;
     }
 

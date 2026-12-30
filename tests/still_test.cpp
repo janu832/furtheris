@@ -32,6 +32,16 @@ int wmain() {
     InvalidateRect(below, nullptr, TRUE);
     Pump(200);
     CHECK(At(250, 200) == RGB(20, 40, 220));
+    // Its picture goes when the app looks like it again, and later when that takes longer.
+    Settled s;
+    CHECK(!s.Over(0.1, false) && s.Over(0.17, false) && !s.Over(0.17, true) && s.Over(0.31, true));
+    s.Add(0.9f);
+    CHECK(!s.Over(0.4, true) && s.Over(0.51, true));
+    s.Add(0.01f);
+    CHECK(!s.Over(0.2, true));
+    s.Add(0);
+    CHECK(s.Over(0.2, true) && !s.Over(0.1, true));
+    CHECK(Still::Shot::Apart({1, 2, 0xFFFFFF, 4}, {1, 2, 0, 4}) == 0.25f);
     std::puts("still: ok");
     return 0;
 }

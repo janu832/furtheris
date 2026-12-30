@@ -1368,6 +1368,8 @@ class FileBrowser : public AppWindow {
         std::vector<std::wstring> patterns;
         bool pretend = false;  // For tests, without another app.
         ULONGLONG acceptedAt = 0;
+        bool away = false;  // With its app, which was minimized.
+        int unseen = 0;
 
         bool Takes(const std::wstring& name) const {
             return dialog.mode != dialogs::SystemDialog::Folder &&

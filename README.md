@@ -2,6 +2,11 @@
 
 **[Website](https://janu832.github.io/furtheris/)** · **[Download](https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe)** · [All versions](https://github.com/janu832/furtheris/releases) · [Report a bug](https://github.com/janu832/furtheris/issues) · [Donate](https://ko-fi.com/janu832)
 
+> [!IMPORTANT]
+> **Furtheris is still in beta.** It has mostly run on one PC so far, so expect some bugs. Every change to
+> Windows can be undone. If something goes wrong, see [what to do](#if-something-goes-wrong) or
+> [report it](https://github.com/janu832/furtheris/issues).
+
 Made by one person and AI. The file isn't signed, so Windows may show a warning when it's opened.
 
 ![Windows with Furtheris](site/og.jpg)

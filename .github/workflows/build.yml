@@ -39,7 +39,8 @@ jobs:
           path: build/Furtheris.exe
 
   # A version that isn't among the releases yet becomes the newest one. The website
-  # and the program itself always take the newest.
+  # and the program itself always take the newest. It's a beta by name only: GitHub's
+  # "pre-release" would hide it from both.
   release:
     needs: build
     if: github.event_name == 'push'
@@ -56,7 +57,7 @@ jobs:
           name: Furtheris
       - run: |
           v=$(sed -n 's/.*kVersion\[\] = L"\([0-9.]*\)".*/\1/p' src/core/base.h)
-          gh release view "v$v" > /dev/null 2>&1 || gh release create "v$v" Furtheris.exe --target "$GITHUB_SHA" --title "Furtheris $v" --notes-file .github/release.md --latest
+          gh release view "v$v" > /dev/null 2>&1 || gh release create "v$v" Furtheris.exe --target "$GITHUB_SHA" --title "Furtheris $v (beta)" --notes-file .github/release.md --latest
 
   website:
     needs: release

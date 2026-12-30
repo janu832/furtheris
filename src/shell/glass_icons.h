@@ -2,6 +2,9 @@
 // in the settings, in the search and in Files. They follow the style that was
 // chosen for the dock, so every icon gets its colors.
 #pragma once
+#include <set>
+
+#include "../core/away.h"
 #include "../widgets/clock_face.h"
 #include "icon_styles.h"
 
@@ -38,11 +41,21 @@ inline constexpr float kRound = 0.27f;  // Of its width.
 // Counted here for each pixel, with `at(down, edge, facing)` giving its color:
 // `down` is 0 at the top and 1 at the bottom, `edge` is how deep in it is, and
 // `facing` is 1 where the edge looks at the light and -1 where it looks away.
+// Counted once for all that have the same `name`.
 template <class At>
-void Draw(Pen& pen, const D2D_RECT_F& r, At at) {
+void Draw(Pen& pen, const D2D_RECT_F& r, std::vector<float> name, At at) {
     const int size = (int)std::lround(r.right - r.left);
     if (size < 4) {
         return;
+    }
+    name.push_back((float)size);
+    const D2D_RECT_F to{std::round(r.left), std::round(r.top), std::round(r.left) + size, std::round(r.top) + size};
+    auto* kept = pen.serial ? Plotter::Kept() : nullptr;
+    if (kept) {
+        if (const auto had = kept->find(name); had != kept->end()) {
+            pen.t->DrawBitmap(had->second.Get(), &to, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
+            return;
+        }
     }
     const float radius = size * kRound, half = size / 2.0f;
     std::vector<uint32_t> pixels((size_t)size * size);
@@ -70,8 +83,13 @@ void Draw(Pen& pen, const D2D_RECT_F& r, At at) {
     ComPtr<ID2D1Bitmap> bitmap;
     const D2D1_BITMAP_PROPERTIES props{{DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96, 96};
     if (SUCCEEDED(pen.t->CreateBitmap({(UINT32)size, (UINT32)size}, pixels.data(), size * 4, &props, &bitmap))) {
-        const D2D_RECT_F to{std::round(r.left), std::round(r.top), std::round(r.left) + size, std::round(r.top) + size};
         pen.t->DrawBitmap(bitmap.Get(), &to, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
+        if (kept && size <= 96) {
+            if (kept->size() >= 64) {
+                kept->clear();
+            }
+            (*kept)[name] = bitmap;
+        }
     }
 }
 
@@ -96,7 +114,7 @@ inline void Back(Pen& pen, const D2D_RECT_F& r, const GlassLook& look, const Col
     } else {
         top = {1, 1, 1, 0.96f}, bottom = {0.84f, 0.88f, 0.94f, 0.92f};
     }
-    Draw(pen, r, [&](float down, float, float) {
+    Draw(pen, r, {0, top.r, top.g, top.b, top.a, bottom.r, bottom.g, bottom.b, bottom.a}, [&](float down, float, float) {
         auto mix = [&](float a, float b) { return a + (b - a) * down; };
         return Color{mix(top.r, bottom.r), mix(top.g, bottom.g), mix(top.b, bottom.b), mix(top.a, bottom.a)};
     });
@@ -106,7 +124,7 @@ inline void Back(Pen& pen, const D2D_RECT_F& r, const GlassLook& look, const Col
 inline void Shine(Pen& pen, const D2D_RECT_F& r, const GlassLook& look) {
     const float line = std::max(1.0f, (r.right - r.left) / 40);
     const bool pale = !look.dark && look.style == icon_styles::kClear;
-    Draw(pen, r, [&](float down, float edge, float facing) {
+    Draw(pen, r, {1, pale ? 1.0f : 0.0f, r.right - r.left}, [&](float down, float edge, float facing) {
         const float to = std::max(facing, 0.0f), back = std::max(-facing, 0.0f);
         const float rim = std::exp(-std::max(edge - line * 0.5f, 0.0f) / (line * 0.7f));
         const float light = rim * (0.14f + 0.66f * to * std::sqrt(to) + 0.36f * back * back) + 0.17f * std::max(0.0f, 1 - down / 0.52f);
@@ -122,17 +140,40 @@ inline void Shine(Pen& pen, const D2D_RECT_F& r, const GlassLook& look) {
 class GlassIcons {
    public:
     // Before each drawing, as a bitmap belongs to what it's drawn on.
-    void Begin() { m_bitmaps.clear(); }
+    // With `aside`, icons that are new are made on threads of their own. Until then there's
+    // plain glass, and `Arrived` says when to draw again.
+    void Begin(bool aside = false) { m_begins = true, m_aside = aside; }
+    bool Arrived() {
+        std::lock_guard lock(m_made->mutex);
+        for (auto& [key, sign] : m_made->done) {
+            m_asked.erase(key);
+            if (sign.image) {
+                m_images.push_back(sign.image);
+            }
+            m_scaled[key] = std::move(sign);
+        }
+        return !std::exchange(m_made->done, {}).empty();
+    }
+    // The graphics card is left alone, and any bitmap would keep it.
+    void Lost() { m_bitmaps.clear(); }
     void Clear() { m_images.clear(), m_scaled.clear(), m_bitmaps.clear(); }
+    // While it isn't seen. Some small ones stay, so that they're there at once.
+    void Rest() {
+        m_bitmaps.clear();
+        std::erase_if(m_scaled, [](auto& one) { return one.second.pixels.empty(); });  // Maybe the next time.
+        if (m_scaled.size() > 120) {
+            Clear();
+        }
+    }
 
     // The first one of `names` that Furtheris comes with. False if there's none.
     bool Paint(Pen& pen, std::initializer_list<PCWSTR> names, const D2D_RECT_F& r, const GlassLook& look) {
         const int number = First(names), size = Size(r);
-        return number && Glass(pen, {(size_t)number, size, look.style, look.dark}, r, look, [&] { return LoadFromSet(number, size <= 48 ? 128 : 256); }, false);
+        return number && Glass(pen, {(size_t)number, size, look.style, look.dark}, r, look, [number, size] { return LoadFromSet(number, size <= 48 ? 128 : 256); }, false);
     }
     // Any app's.
     bool Paint(Pen& pen, const std::shared_ptr<IconImage>& icon, const D2D_RECT_F& r, const GlassLook& look) {
-        return icon && Glass(pen, {(size_t)icon.get(), Size(r), look.style, look.dark}, r, look, [&] { return icon; }, true);
+        return icon && Glass(pen, {(size_t)icon.get(), Size(r), look.style, look.dark}, r, look, [icon] { return icon; }, true);
     }
     // Without glass, for a folder.
     bool PaintPlain(Pen& pen, std::initializer_list<PCWSTR> names, const D2D_RECT_F& r, float opacity) {
@@ -196,6 +237,7 @@ class GlassIcons {
         int size = 0;
         std::vector<uint32_t> pixels;
         bool whole = false;  // As large as the glass.
+        std::shared_ptr<IconImage> image;
     };
 
     static int Size(const D2D_RECT_F& r) { return (int)std::lround(r.right - r.left); }
@@ -208,33 +250,56 @@ class GlassIcons {
         return 0;
     }
 
+    static Sign MakeSign(int size, const GlassLook& look, const std::shared_ptr<IconImage>& image, bool named) {
+        Sign sign;
+        if (image) {
+            if (named) {
+                sign.image = image;  // Its address is its name here.
+            }
+            const bool colored = look.style == icon_styles::kColor;
+            const auto made = icon_styles::Made(*image, icon_styles::KindOf(look.style));
+            const icon_styles::Glyph& g = *made;
+            if (!g.pixels.empty()) {
+                sign.whole = g.scale >= 1;
+                sign.size = sign.whole ? size : std::max(4, (int)std::lround(size * (colored ? g.scale : std::min(0.86f, g.scale * (size <= 48 ? 1.18f : 1.06f)))));
+                sign.pixels = Scale(g.pixels, g.size, sign.size);
+                if (!colored && look.style != icon_styles::kDark) {
+                    const Color ink = look.Ink();
+                    for (uint32_t& p : sign.pixels) {
+                        p = (p & 0xFF000000) | (uint32_t)std::lround((p >> 16 & 255) * ink.r) << 16 | (uint32_t)std::lround((p >> 8 & 255) * ink.g) << 8 | (uint32_t)std::lround((p & 255) * ink.b);
+                    }
+                }
+            }
+        }
+        return sign;
+    }
+
     template <class Load>
     bool Glass(Pen& pen, const Key& key, const D2D_RECT_F& place, const GlassLook& look, Load load, bool named) {
         const int size = std::get<1>(key);
         if (size < 8) {
             return false;
         }
+        if (m_aside && !m_scaled.contains(key)) {
+            if (m_asked.insert(key).second) {
+                away::Do([key, look, load, named, made = m_made] {
+                    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                    Sign sign = MakeSign(std::get<1>(key), look, load(), named);
+                    std::lock_guard lock(made->mutex);
+                    made->done.emplace_back(key, std::move(sign));
+                });
+            }
+            const D2D_RECT_F r{std::round(place.left), std::round(place.top), std::round(place.left) + size, std::round(place.top) + size};
+            glass_tile::Back(pen, r, look);
+            glass_tile::Shine(pen, r, look);
+            return true;
+        }
         const auto [at, fresh] = m_scaled.try_emplace(key);
         Sign& sign = at->second;
         if (fresh) {
-            if (const std::shared_ptr<IconImage> image = load()) {
-                if (named) {
-                    m_images.push_back(image);  // Its address is its name here.
-                }
-                const bool colored = look.style == icon_styles::kColor;
-                const auto made = icon_styles::Made(*image, icon_styles::KindOf(look.style));
-                const icon_styles::Glyph& g = *made;
-                if (!g.pixels.empty()) {
-                    sign.whole = g.scale >= 1;
-                    sign.size = sign.whole ? size : std::max(4, (int)std::lround(size * (colored ? g.scale : std::min(0.86f, g.scale * (size <= 48 ? 1.18f : 1.06f)))));
-                    sign.pixels = Scale(g.pixels, g.size, sign.size);
-                    if (!colored && look.style != icon_styles::kDark) {
-                        const Color ink = look.Ink();
-                        for (uint32_t& p : sign.pixels) {
-                            p = (p & 0xFF000000) | (uint32_t)std::lround((p >> 16 & 255) * ink.r) << 16 | (uint32_t)std::lround((p >> 8 & 255) * ink.g) << 8 | (uint32_t)std::lround((p & 255) * ink.b);
-                        }
-                    }
-                }
+            sign = MakeSign(size, look, load(), named);
+            if (sign.image) {
+                m_images.push_back(sign.image);
             }
         }
         if (sign.pixels.empty()) {
@@ -252,6 +317,10 @@ class GlassIcons {
         if (sign.pixels.empty()) {
             return false;
         }
+        if (const bool begins = std::exchange(m_begins, false); pen.serial != m_serial || (begins && (!pen.serial || m_bitmaps.size() > 160))) {
+            m_bitmaps.clear();
+        }
+        m_serial = pen.serial;
         ComPtr<ID2D1Bitmap>& bitmap = m_bitmaps[key];
         const D2D1_BITMAP_PROPERTIES props{{DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96, 96};
         if (!bitmap && FAILED(pen.t->CreateBitmap({(UINT32)sign.size, (UINT32)sign.size}, sign.pixels.data(), sign.size * 4, &props, &bitmap))) {
@@ -276,4 +345,12 @@ class GlassIcons {
     std::vector<std::shared_ptr<IconImage>> m_images;
     std::map<Key, Sign> m_scaled;
     std::map<Key, ComPtr<ID2D1Bitmap>> m_bitmaps;
+    struct Made {
+        std::mutex mutex;
+        std::vector<std::pair<Key, Sign>> done;
+    };
+    std::shared_ptr<Made> m_made = std::make_shared<Made>();
+    std::set<Key> m_asked;
+    bool m_begins = true, m_aside = false;
+    unsigned m_serial = 0;
 };

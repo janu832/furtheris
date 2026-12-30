@@ -386,6 +386,7 @@ class Host {
         }
         if (p.message == NIM_SETVERSION) {
             if (at != m_icons.end()) {
+                m_serial += at->version != p.version;
                 at->version = p.version;
             }
             return;
@@ -393,7 +394,8 @@ class Host {
         if (p.message != NIM_ADD && p.message != NIM_MODIFY) {
             return;
         }
-        if (at == m_icons.end()) {
+        const bool added = at == m_icons.end();
+        if (added) {
             if (p.message == NIM_MODIFY && !(p.flags & NIF_ICON)) {
                 return;
             }
@@ -403,6 +405,8 @@ class Host {
             m_icons.push_back(std::move(icon));
             at = m_icons.end() - 1;
         }
+        const auto look = [](const Icon& icon) { return std::tuple{icon.picture, icon.tip, icon.hidden, icon.window, icon.id, icon.message}; };
+        const auto before = look(*at);
         at->window = window, at->id = p.id;
         if (guided) {
             at->guid = p.guid;
@@ -417,13 +421,17 @@ class Host {
             at->hidden = p.state & NIS_HIDDEN;
         }
         if (p.flags & NIF_ICON) {
-            at->picture = PictureOf((HICON)(ULONG_PTR)p.icon);
+            // The same one again stays, so that nobody has to draw it again.
+            auto picture = PictureOf((HICON)(ULONG_PTR)p.icon);
+            if (!picture || !at->picture || picture->width != at->picture->width || picture->pixels != at->picture->pixels) {
+                at->picture = std::move(picture);
+            }
         }
         // Volume, network and battery of Windows itself: they're in our menu bar.
         if (guided && (p.guid.Data1 & 0xFFFFFFF0) == 0x7820AE70) {
             at->hidden = true;
         }
-        m_serial++;
+        m_serial += added || look(*at) != before;
     }
 
    private:

@@ -56,6 +56,7 @@ class IslandFace {
     std::vector<std::shared_ptr<IconImage>> icons;
     bool bubbleHovered = false;
 
+    void Lost() { m_icons.Lost(); }
     Mode Now() const { return m_mode; }
     void Go(Mode mode) {
         if (mode != m_mode) {

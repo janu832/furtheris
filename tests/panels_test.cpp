@@ -75,7 +75,13 @@ int wmain() {
     host.Take(p, sizeof(p));
     auto all = host.Get();
     CHECK(all.size() == 1 && all[0].tip == L"Czat\n2 nowe" && all[0].message == WM_APP + 5 && all[0].picture && all[0].picture->width >= 16);
+    // The same once more is nothing new, and another text is.
+    const unsigned serial = host.Serial();
     host.Take(p, sizeof(p));
+    CHECK(host.Serial() == serial && host.Get()[0].picture == all[0].picture);
+    wcscpy(p.tip, L"Czat");
+    host.Take(p, sizeof(p));
+    CHECK(host.Serial() != serial);
     p.message = NIM_SETVERSION, p.version = 4;
     host.Take(p, sizeof(p));
     CHECK(host.Get().size() == 1 && host.Get()[0].version == 4);

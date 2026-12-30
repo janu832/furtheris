@@ -68,7 +68,6 @@ class Panel {
             if (m_grown.IsAt(m_height, 0.4f)) {
                 m_grown = {m_height, 0};
             } else {
-                m_paint |= m_grown.x < m_height;  // What's written comes out along with the glass.
                 m_grown.Step(m_height, 700, 48, dt);
             }
             m_dirty = true;
@@ -112,7 +111,7 @@ class Panel {
             m_device = c.Device();
             m_canvas.Paint(m_device, (float)m_size.cx, (float)m_size.cy, [&](Pen& pen) {
                 const D2D_RECT_F in = Inside();
-                D2D_RECT_F clip{in.left, in.top, in.right, in.top + std::max(m_grown.x, 1.0f)};
+                D2D_RECT_F clip{in.left, in.top, in.right, in.top + std::max({m_grown.x, m_height, 1.0f})};
                 pen.t->PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_ALIASED);
                 Paint(pen, ink, dark);
                 pen.t->PopAxisAlignedClip();
@@ -127,10 +126,18 @@ class Panel {
             c.painter.Begin(c.Context(), target, area, dark);
             Behind(back);
             Glasses(c.painter, back, panel, dark, slide, shown);
+            // What's written comes out along with the glass, without being written again.
+            const bool growing = m_grown.x != m_height;
+            if (growing) {
+                c.painter.Above(panel.bottom);
+            }
             if (m_canvas.view) {
                 const float aside = Aside();
                 const float bigger = Zoom() - 1, w = m_size.cx * bigger / 2, h = m_size.cy * bigger / 2;
                 c.painter.Picture({aside - w, slide - h, m_size.cx + aside + w, m_size.cy + slide + h}, m_canvas.view.Get(), shown);
+            }
+            if (growing) {
+                c.painter.Above(1e6f);
             }
             Pictures(c.painter, slide, shown);
             c.painter.End();

@@ -114,6 +114,10 @@ class Shell {
         for (int id = 1; id <= kLastHotKey; id++) {
             UnregisterHotKey(m_input, id);
         }
+        WTSUnRegisterSessionNotification(m_input);
+        if (m_displayNews) {
+            UnregisterPowerSettingNotification(m_displayNews);
+        }
         SetWindowLongPtrW(m_input, GWLP_USERDATA, 0);
         SetWindowLongPtrW(m_window, GWLP_USERDATA, 0);
         DestroyWindow(m_input);
@@ -158,6 +162,12 @@ class Shell {
         }
         if (!RegisterHotKey(m_input, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'Q')) {
             Log(L"The emergency shortcut is taken by another app");
+        }
+        if (!g_testDraw) {
+            WTSRegisterSessionNotification(m_input, NOTIFY_FOR_THIS_SESSION);
+            // GUID_CONSOLE_DISPLAY_STATE
+            static constexpr GUID kDisplay{0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+            m_displayNews = RegisterPowerSettingNotification(m_input, &kDisplay, DEVICE_NOTIFY_WINDOW_HANDLE);
         }
 
         m_bar.openSearch = [this] { OpenSearch(); };
@@ -816,6 +826,10 @@ class Shell {
                 apps[window] = &app.key;
             }
         }
+        // Ours for choosing a file belongs to the app that asked, and not to Files.
+        if (HWND dialog = front ? (HWND)GetPropW(front, dialogs::kPicker) : nullptr) {
+            front = dialogs::AskedBy(dialog, [&](HWND w) { return apps.contains(w); });
+        }
         const RECT column = m_side.Column();
         m_sideCovered = false;
         std::vector<SideList::Seen> seen;
@@ -830,6 +844,9 @@ class Shell {
                 if (IntersectRect(&both, &r, &column)) {
                     m_sideCovered |= fullscreen::Covers(window, m_screenRect) || !MoveAside(window, r, now);
                 }
+            }
+            if (GetPropW(window, dialogs::kPicker)) {
+                continue;  // It comes and goes with that app.
             }
             seen.push_back({window, *app->second, iconic, !iconic && fullscreen::Covers(window, m_screenRect)});
         }
@@ -903,13 +920,20 @@ class Shell {
         const bool right = m_frame.side == DockSide::kLeft;
         const LONG room = (LONG)std::ceil(SideStrip::kColumn * m_frame.scale), from = m_screenRect.left + (right ? 0 : room), to = m_screenRect.right - (right ? room : 0);
         RECT was = m_pulls.PlaceOf(window);
-        const LONG by = right ? std::min(0L, to - was.right) : std::max(0L, from - was.left);
-        if (!by || was.right - was.left > to - from || m_movedAside.contains(window) || IsRectEmpty(&was)) {
+        LONG by = right ? std::min(0L, to - was.right) : std::max(0L, from - was.left);
+        by = was.right - was.left > to - from || m_movedAside.contains(window) ? 0 : by;
+        if ((!by && !m_pulls.FromOtherSpace(window)) || IsRectEmpty(&was)) {
             return;
         }
-        m_movedAside[window] = {Seconds(), 1};
-        OffsetRect(&p.rcNormalPosition, by, 0);
+        if (by) {
+            m_movedAside[window] = {Seconds(), 1};
+        }
         OffsetRect(&was, by, 0);
+        if (m_pulls.WasSnapped(window)) {
+            m_pulls.SetPlace(window, was);  // It's moved under its picture, and would come back unsnapped otherwise.
+            return;
+        }
+        OffsetRect(&p.rcNormalPosition, by, 0);
         p.showCmd = SW_SHOWMINNOACTIVE;
         p.flags |= WPF_ASYNCWINDOWPLACEMENT;
         if (SetWindowPlacement(window, &p)) {
@@ -926,6 +950,7 @@ class Shell {
             m_leaving.erase(m_leaving.begin() + i);
             if (IsWindow(window) && !IsIconic(window) && m_sideList.IsSent(window)) {
                 m_silent.push_back(window);
+                m_pulls.Keep(window);
                 ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
             }
         }
@@ -1384,12 +1409,17 @@ class Shell {
         pinned.push_back(std::move(item));
         m_apps.SetPinned(std::move(pinned));
     }
-    void SetShortcuts() {
+    // A game gets Alt+Space itself. Over a film it still opens the search.
+    bool IsGame(HWND filling) const { return filling && !IsOurs(filling) && (fullscreen::IsExclusive() || !fullscreen::IsBrowser(windows::ClassOf(filling))); }
+    void SetSearchKey() {
         UnregisterHotKey(m_input, 2);
-        m_settingsWindow.searchTaken = g_settings.search && !RegisterHotKey(m_input, 2, MOD_ALT | MOD_NOREPEAT, VK_SPACE);
+        m_settingsWindow.searchTaken = g_settings.search && !m_inGame && !RegisterHotKey(m_input, 2, MOD_ALT | MOD_NOREPEAT, VK_SPACE);
         if (m_settingsWindow.searchTaken) {
             Log(L"Alt+Space is taken by another app");
         }
+    }
+    void SetShortcuts() {
+        SetSearchKey();
         for (auto [id, with, key, on] : {std::tuple{3, MOD_WIN, WinKeys::kStart, g_settings.launchpad}, {4, MOD_WIN, WinKeys::kNotes, g_settings.notifications}, {5, MOD_WIN, WinKeys::kClips, g_settings.clips},
                                          {6, MOD_WIN, WinKeys::kWindows, g_settings.overview}, {7, MOD_ALT, WinKeys::kChosen, g_settings.tabs != 0}, {8, MOD_ALT | MOD_SHIFT, WinKeys::kChosen, g_settings.tabs != 0}, {9, 0, WinKeys::kLook, g_settings.ownApps}, {10, MOD_WIN, WinKeys::kWidgets, g_settings.gallery}}) {
             UnregisterHotKey(m_input, id);
@@ -1607,6 +1637,20 @@ class Shell {
                 m_bar.Repaint();
                 InvalidateAll();
                 return 0;
+            case WM_WTSSESSION_CHANGE:
+                if (wParam == WTS_SESSION_LOCK || wParam == WTS_CONSOLE_DISCONNECT) {
+                    Asleep(m_screenOff, true);
+                } else if (wParam == WTS_SESSION_UNLOCK || wParam == WTS_CONSOLE_CONNECT) {
+                    Asleep(m_screenOff, false);
+                }
+                return 0;
+            case WM_POWERBROADCAST:
+                if (const auto* news = (const POWERBROADCAST_SETTING*)lParam; wParam == PBT_POWERSETTINGCHANGE && news && news->DataLength >= sizeof(DWORD)) {
+                    DWORD state = 1;  // 0 for off, 2 for dimmed.
+                    memcpy(&state, news->Data, sizeof(state));
+                    Asleep(state == 0, m_lockedAway);
+                }
+                return TRUE;
             case WinKeys::kPose:
                 Pose();
                 return 0;
@@ -1643,7 +1687,9 @@ class Shell {
                 if (wParam == 1) {
                     m_quit = true;
                 } else if (wParam == 2) {
-                    OpenSearch();
+                    if (!IsGame(Filling())) {  // One may have just started.
+                        OpenSearch();
+                    }
                 } else if (wParam == 3) {
                     OpenApps();
                 } else if (wParam == 4) {
@@ -1847,6 +1893,7 @@ class Shell {
     }
 
     void LoseGlass() {
+        const ComPtr<ID3D11Device> card = m_glass ? m_glass->Device() : nullptr;
         m_dockSurface = nullptr;
         m_bar.Lost();
         m_island.Lost();
@@ -1862,9 +1909,14 @@ class Shell {
         m_badges.Lost();
         m_clock.Lost();
         m_music.Lost();
+        m_cards.Lost();  // One picture that's left would keep the memory of all of them.
         m_scene = nullptr;
         m_glass = nullptr;
         m_dirty = true;
+        if (g_testDraw && card) {
+            card->AddRef();
+            Log(Format(L"The graphics card is still used by %u", card->Release() - 1));
+        }
     }
 
     // Icons get smaller when there are too many of them.
@@ -1934,6 +1986,13 @@ class Shell {
         POINT cursor{};
         GetCursorPos(&cursor);
         const double now = Seconds();
+        if (g_asleep) {
+            if ((cursor.x == m_lastCursor.x && cursor.y == m_lastCursor.y) || !GetForegroundWindow()) {
+                MsgWaitForMultipleObjectsEx(0, nullptr, 250, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                return;
+            }
+            Asleep(false, false);  // Someone is here, whatever was said.
+        }
         if (cursor.x != m_lastCursor.x || cursor.y != m_lastCursor.y || m_down >= 0) {
             m_lastCursor = cursor;
             m_mouseAt = now;
@@ -2041,6 +2100,11 @@ class Shell {
                 Log(window ? Format(L"Fills the screen: %s, %s, style %08X %08X%s", path.substr(path.rfind(L'\\') + 1).c_str(), windows::ClassOf(window).c_str(), (UINT)GetWindowLongW(window, GWL_STYLE), (UINT)GetWindowLongW(window, GWL_EXSTYLE), alone ? L", alone" : L"")
                            : L"Nothing fills the screen anymore, in front: " + windows::ClassOf(GetForegroundWindow()));
             }
+        }
+        if (const bool game = IsGame(window); game != m_inGame) {
+            m_inGame = game;
+            SetSearchKey();
+            Log(game ? L"Alt+Space is left to the game" : L"Alt+Space opens the search again");
         }
         if (fullscreen != m_fullscreen) {
             SetFullscreen(fullscreen);
@@ -2768,6 +2832,21 @@ class Shell {
         windows::Keys({VK_LWIN, 'B'});
     }
 
+    // Nobody sees anything while the screen is off or the computer is locked, so
+    // everything is done a few times per second at most. Alarms still ring.
+    void Asleep(bool screenOff, bool locked) {
+        m_screenOff = screenOff, m_lockedAway = locked;
+        const bool was = g_asleep.exchange(screenOff || locked);
+        if (was != g_asleep && m_cursorWindow) {
+            PostMessageW(m_cursorWindow, WM_APP + 3, g_asleep, 0);  // The glass cursor is a program of its own.
+        }
+        if (was && !g_asleep) {
+            m_busyAt = Seconds();
+            m_slowAt = m_targetAt = 0;
+            m_apps.Hurry();
+        }
+    }
+
     bool TrayShown(double now) {
         if (m_trayUntil == 0) {
             return false;
@@ -2818,7 +2897,7 @@ class Shell {
         if (now >= m_slowAt) {
             m_slowAt = now + (m_moving ? 0.12 : 0.3 / kSlowSteps);
             m_slowStep = (m_slowStep + 1) % kSlowSteps;
-            Slow(m_slowStep, tray);
+            Slow(m_smooth.step = m_slowStep, tray);
         }
         m_smooth.Mark(Evenness::kKeep);
         if (now >= m_targetAt) {
@@ -2894,7 +2973,7 @@ class Shell {
         m_smooth.Mark(Evenness::kWidgets);
         KeepPose(now);
         LookPast();  // Some windows are only made when they're needed.
-        if (m_canCapture && !m_posing && now >= m_captureAt) {
+        if (m_canCapture && !m_posing && !g_asleep && now >= m_captureAt) {
             // On battery, what moves behind the glass is followed less closely.
             const bool skip = m_status.Get().onBattery && (++m_ticks % 2);
             if (!skip) {
@@ -3417,6 +3496,8 @@ class Shell {
     HWND m_cursorWindow = nullptr;
     std::unique_ptr<DockScene> m_scene;
     const double m_startedAt = Seconds();
+    HPOWERNOTIFY m_displayNews = nullptr;
+    bool m_screenOff = false, m_lockedAway = false;
     double m_retryAt = 0, m_lastTick = 0, m_slowAt = 0, m_targetAt = 0, m_spaceAt = 0, m_trayUntil = 0, m_awakeUntil = 0;
     double m_cycleAt = 0;
     unsigned m_ticks = 0;
@@ -3442,6 +3523,7 @@ class Shell {
     double m_insideAt = 0, m_wallpaperAt = 0, m_mouseAt = 0, m_forwardUntil = 0;
     int m_insideStep = 0, m_slowStep = kSlowSteps - 1;
     bool m_alone = false;  // A game has the screen for itself.
+    bool m_inGame = false;  // Or just fills it.
     Evenness m_smooth{L"Desktop"};
     Under m_under;
     std::wstring m_wallpaper;
