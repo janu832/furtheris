@@ -4,6 +4,7 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 - With windows on the side, a window that was put there before Furtheris had made room for them came back in another place than its picture, which was seen as a short flicker
 - The cover over a window that comes back no longer goes away too early
 - The gallery of widgets, some widgets and a chart were still blue
+- With widgets on the desktop, Furtheris kept its memory on the graphics card during games. Now games get it back
 - World clocks have an edge where their face has the color of the card
 
 **Lighter**

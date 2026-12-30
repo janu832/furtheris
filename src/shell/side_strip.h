@@ -234,6 +234,7 @@ class SideStrip {
     void Lost() {
         m_front.Lost();
         m_canvas.Reset();
+        m_icons.Lost();
         m_paint = true;
     }
     void Raise() {

@@ -73,6 +73,7 @@ class Island {
     void Lost() {
         m_surface = nullptr;
         m_canvas.Reset();
+        m_face.Lost();
         m_dirty = true;
     }
     void Invalidate() { m_dirty = true; }

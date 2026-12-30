@@ -123,6 +123,8 @@ class GlassIcons {
    public:
     // Before each drawing, as a bitmap belongs to what it's drawn on.
     void Begin() { m_begins = true; }
+    // The graphics card is left alone, and any bitmap would keep it.
+    void Lost() { m_bitmaps.clear(); }
     void Clear() { m_images.clear(), m_scaled.clear(), m_bitmaps.clear(); }
 
     // The first one of `names` that Furtheris comes with. False if there's none.

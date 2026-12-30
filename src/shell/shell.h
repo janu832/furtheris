@@ -1874,6 +1874,7 @@ class Shell {
     }
 
     void LoseGlass() {
+        const ComPtr<ID3D11Device> card = m_glass ? m_glass->Device() : nullptr;
         m_dockSurface = nullptr;
         m_bar.Lost();
         m_island.Lost();
@@ -1889,9 +1890,14 @@ class Shell {
         m_badges.Lost();
         m_clock.Lost();
         m_music.Lost();
+        m_cards.Lost();  // One picture that's left would keep the memory of all of them.
         m_scene = nullptr;
         m_glass = nullptr;
         m_dirty = true;
+        if (g_testDraw && card) {
+            card->AddRef();
+            Log(Format(L"The graphics card is still used by %u", card->Release() - 1));
+        }
     }
 
     // Icons get smaller when there are too many of them.

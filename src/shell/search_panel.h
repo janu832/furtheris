@@ -602,6 +602,7 @@ class SearchPanel : public Panel {
     }
     void PicturesLost() override {
         m_icons.clear();
+        m_glassIcons.Lost();
         m_thumbs.Clear();
         m_device = nullptr;
     }
