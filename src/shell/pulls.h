@@ -141,6 +141,7 @@ class Pulls {
     void See(HWND window) {
         Place p;
         if (!IsIconic(window) && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &p.seen, sizeof(p.seen))) && GetWindowRect(window, &p.real) && !IsIconic(window)) {
+            p.work = WorkOf(window);
             m_places[window] = p;
         }
     }
@@ -188,11 +189,19 @@ class Pulls {
         }
         return {0, 0, size.cx, size.cy};
     }
+    // Whether it was minimized when the free area was another one. Windows then moves it by
+    // as much when it comes back, which it doesn't tell before.
+    bool FromOtherSpace(HWND window) const {
+        const auto known = m_places.find(window);
+        const RECT now = WorkOf(window);
+        return known == m_places.end() || !EqualRect(&known->second.work, &now);
+    }
     // Where one will be, when that's known better.
     void SetPlace(HWND window, const RECT& place) {
         Place& p = m_places[window];
         const RECT b = p.Borders();
         p.seen = place, p.real = {place.left - b.left, place.top - b.top, place.right + b.right, place.bottom + b.bottom};
+        p.work = WorkOf(window);
         p.sure = true;
     }
     // It's about to be minimized, so its picture is there before it goes.
@@ -456,7 +465,10 @@ class Pulls {
             RECT want;
             IntersectRect(&want, &r, &move.screen);
             if (!EqualRect(&want, &still)) {
-                Log(Format(L"It's at %ld,%ld,%ld,%ld and not at %ld,%ld,%ld,%ld", want.left, want.top, want.right, want.bottom, still.left, still.top, still.right, still.bottom));
+                RECT real{};
+                GetWindowRect(move.window, &real);
+                Log(Format(L"It's at %ld,%ld,%ld,%ld and not at %ld,%ld,%ld,%ld (%s, with borders %ld,%ld,%ld,%ld)", want.left, want.top, want.right, want.bottom, still.left, still.top, still.right, still.bottom,
+                           windows::ClassOf(move.window).c_str(), real.left, real.top, real.right, real.bottom));
                 const LONG apart = std::max({std::abs(want.left - still.left), std::abs(want.top - still.top), std::abs(want.right - still.right), std::abs(want.bottom - still.bottom)});
                 // Two different pictures over each other look worse than a short change.
                 move.soon = apart > 2;
@@ -470,6 +482,12 @@ class Pulls {
         return gone >= 1;
     }
 
+    static RECT WorkOf(HWND window) {
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mi);
+        return mi.rcWork;
+    }
     static RECT Rounded(const Box& b, LONG x, LONG y) {
         return {std::lround(b.left) - x, std::lround(b.top) - y, std::lround(b.right) - x, std::lround(b.bottom) - y};
     }
@@ -508,7 +526,7 @@ class Pulls {
     std::vector<std::unique_ptr<Move>> m_moves;
     std::map<HWND, Shown> m_minis;
     struct Place {
-        RECT seen{}, real{};
+        RECT seen{}, real{}, work{};  // The free area is from then.
         bool sure = false;  // For the next time that it's shown.
         // For who has none, like most windows without a title bar of Windows.
         RECT Borders() const {

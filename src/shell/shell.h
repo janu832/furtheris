@@ -903,11 +903,14 @@ class Shell {
         const bool right = m_frame.side == DockSide::kLeft;
         const LONG room = (LONG)std::ceil(SideStrip::kColumn * m_frame.scale), from = m_screenRect.left + (right ? 0 : room), to = m_screenRect.right - (right ? room : 0);
         RECT was = m_pulls.PlaceOf(window);
-        const LONG by = right ? std::min(0L, to - was.right) : std::max(0L, from - was.left);
-        if (!by || was.right - was.left > to - from || m_movedAside.contains(window) || IsRectEmpty(&was)) {
+        LONG by = right ? std::min(0L, to - was.right) : std::max(0L, from - was.left);
+        by = was.right - was.left > to - from || m_movedAside.contains(window) ? 0 : by;
+        if ((!by && !m_pulls.FromOtherSpace(window)) || IsRectEmpty(&was)) {
             return;
         }
-        m_movedAside[window] = {Seconds(), 1};
+        if (by) {
+            m_movedAside[window] = {Seconds(), 1};
+        }
         OffsetRect(&p.rcNormalPosition, by, 0);
         OffsetRect(&was, by, 0);
         p.showCmd = SW_SHOWMINNOACTIVE;
@@ -2818,7 +2821,7 @@ class Shell {
         if (now >= m_slowAt) {
             m_slowAt = now + (m_moving ? 0.12 : 0.3 / kSlowSteps);
             m_slowStep = (m_slowStep + 1) % kSlowSteps;
-            Slow(m_slowStep, tray);
+            Slow(m_smooth.step = m_slowStep, tray);
         }
         m_smooth.Mark(Evenness::kKeep);
         if (now >= m_targetAt) {

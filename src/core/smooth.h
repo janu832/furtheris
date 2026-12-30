@@ -65,6 +65,7 @@ class Evenness {
    public:
     enum Part { kMessages, kKeep, kTarget, kDock, kPlace, kMinis, kWidgets, kStep, kLook, kDraw, kCommit, kRest, kWait, kParts };
     double period = 1.0 / 60;
+    int step = 0;  // Which part of the upkeep it was.
 
     explicit Evenness(PCWSTR name) : m_name(name) {}
 
@@ -92,6 +93,7 @@ class Evenness {
                 m_late++;
                 m_worst = std::max(m_worst, all);
                 m_by[worst]++;
+                m_step = worst == kKeep && m_took[worst] > m_most[worst] ? step : m_step;
                 m_most[worst] = std::max(m_most[worst], m_took[worst]);
             }
         }
@@ -106,6 +108,7 @@ class Evenness {
                 for (int i = 0; i < kParts; i++) {
                     if (m_by[i]) {
                         line += Format(L", %s %d (%.1f)", kNames[i], m_by[i], m_most[i] * 1000);
+                        line += i == kKeep ? Format(L" [%d]", m_step) : L"";
                     }
                 }
                 Log(line + more());
@@ -121,6 +124,6 @@ class Evenness {
     PCWSTR m_name;
     double m_at = Seconds(), m_wroteAt = Seconds(), m_time = 0, m_worst = 0;
     double m_took[kParts]{}, m_most[kParts]{};
-    int m_by[kParts]{}, m_pictures = 0, m_late = 0, m_lines = 0;
+    int m_by[kParts]{}, m_pictures = 0, m_late = 0, m_lines = 0, m_step = 0;
     bool m_moved = false;
 };
