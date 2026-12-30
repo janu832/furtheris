@@ -189,6 +189,12 @@ class Shell {
         m_center.openOverview = [this] { m_openAt = Seconds() + 0.05; };
         m_pulls.goalOf = [this](HWND window, Box& goal) { return m_side.PlaceOf(window, goal) || PlaceInDock(window, goal); };
         m_pulls.elsewhere = [this](HWND window) { return m_side.Holds(window); };
+        m_pulls.past = [this] {
+            std::vector<HWND> all = Glass();
+            all.push_back(m_cursorWindow);
+            std::erase_if(all, [this](HWND window) { return !window || window == m_pulls.Moving(); });
+            return all;
+        };
         m_side.iconOf = [this](HWND window) {
             const DockItem* item = ItemWith(window);
             return item ? item->app.icon : nullptr;
@@ -424,7 +430,8 @@ class Shell {
         for (HWND window : Glass()) {
             // Without this, the glass would capture and refract itself. If it
             // can't be done, there's the wallpaper behind the glass.
-            if (window && !SetWindowDisplayAffinity(window, seen ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE) && !seen) {
+            // Pictures of windows on their way are like windows, and a still one is taken of them.
+            if (window && !SetWindowDisplayAffinity(window, seen || window == m_pulls.Moving() ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE) && !seen) {
                 if (m_canCapture) {
                     Log(Format(L"SetWindowDisplayAffinity: %u", GetLastError()));
                 }
@@ -732,7 +739,7 @@ class Shell {
         if (m_fullscreen || !IsIconic(window) || !IsAppWindow(window)) {
             return;
         }
-        if (std::erase(m_silent, window) || m_pulls.IsMoving(window)) {
+        if (std::erase(m_silent, window) || m_pulls.IsGoing(window)) {
             m_apps.Hurry();
             m_dirty = true;
             return;
@@ -853,7 +860,7 @@ class Shell {
             const LONG some = (LONG)(16 * m_frame.scale);
             // What will be covered stays until then, so that the desktop doesn't show for a moment.
             if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && (InflateRect(&r, -some, -some), IntersectRect(&both, &r, &cover)) && EqualRect(&both, &r)) {
-                m_leaving.push_back({window, Seconds() + (todo.bring.empty() ? 0.05 : Pulls::Animated() ? 0.62 : 0.25)});
+                m_leaving.push_back({window, Seconds() + (todo.bring.empty() ? 0.05 : Pulls::Animated() ? 0.75 : 0.25)});
             } else {
                 m_pulls.Before(window, m_screenRect);
                 ShowWindowAsync(window, SW_SHOWMINNOACTIVE);

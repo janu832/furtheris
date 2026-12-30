@@ -5,6 +5,7 @@
 #include <map>
 
 #include "../core/settings.h"
+#include "still.h"
 #include "live_pictures.h"
 #include "window_shapes.h"
 #include "windows.h"
@@ -104,6 +105,7 @@ class Pulls {
     std::function<bool(HWND, Box&)> goalOf;
     // Whether it goes to somewhere else, and is only made smaller on its way.
     std::function<bool(HWND)> elsewhere;
+    std::function<std::vector<HWND>()> past;  // What isn't to be on a still picture of a window.
     DockSide side = DockSide::kBottom;
 
     void Destroy() {
@@ -181,6 +183,8 @@ class Pulls {
 
     // A window goes into the dock, or comes back and `done` shows it.
     bool Start(HWND window, bool out, const RECT& screen, std::function<void()> done = nullptr) {
+        static std::once_flag ready;
+        std::call_once(ready, [] { std::thread([] { Eye::Ready(); }).detach(); });
         const double now = Seconds();
         std::erase_if(m_moves, [&](auto& move) { return move->window == window; });
         // Not all at once, when everything gets minimized.
@@ -188,7 +192,7 @@ class Pulls {
             return false;
         }
         auto move = std::make_unique<Move>();
-        move->window = window, move->out = out, move->done = std::move(done), move->screen = screen, move->startedAt = now;
+        move->window = window, move->out = out, move->fixed = out && elsewhere(window), move->done = std::move(done), move->screen = screen, move->startedAt = now;
         const RECT place = PlaceOf(window);
         move->place = {(float)place.left, (float)place.top, (float)place.right, (float)place.bottom};
         if (IsRectEmpty(&place) || (!move->goal.W() && !goalOf(window, move->goal))) {
@@ -218,7 +222,11 @@ class Pulls {
         std::erase_if(m_moves, [&](auto& move) { return move->window == window; });
     }
     bool IsMoving(HWND window) const {
-        return std::any_of(m_moves.begin(), m_moves.end(), [&](auto& move) { return move->window == window; });
+        return std::any_of(m_moves.begin(), m_moves.end(), [&](auto& move) { return move->window == window && !move->landedAt && !move->thereAt; });
+    }
+    // On its way out of sight.
+    bool IsGoing(HWND window) const {
+        return std::any_of(m_moves.begin(), m_moves.end(), [&](auto& move) { return move->window == window && !move->out; });
     }
     bool IsBusy() const { return !m_moves.empty(); }
 
@@ -237,19 +245,26 @@ class Pulls {
             }
             const float t = std::min(1.0f, (float)((now - move.startedAt) / (move.out ? 0.38 : 0.46)));
             bool over = !IsWindow(move.window) || (!move.out && !IsIconic(move.window));
-            goalOf(move.window, move.goal);
-            Put(move, move.out ? 1 - t : t);
+            if (!move.fixed) {
+                goalOf(move.window, move.goal);
+            }
+            if (!move.shownAt) {
+                Put(move, move.out ? 1 - t : t);
+            }
             if (t >= 1) {
                 if (!move.out) {
-                    over = true;
+                    // The picture that stays there needs a moment.
+                    move.landedAt = move.landedAt ? move.landedAt : now;
+                    over |= now - move.landedAt > 0.06;
                 } else if (!move.shownAt) {
-                    move.shownAt = now;
-                    if (move.done) {
-                        move.done();
+                    if (IsCovered(move, now)) {
+                        move.shownAt = now;
+                        if (move.done) {
+                            move.done();
+                        }
                     }
                 } else {
-                    // Until the real one is there.
-                    over |= now - move.shownAt > (IsIconic(move.window) ? 0.6 : 0.09);
+                    over |= Uncovers(move, now);
                 }
             }
             if (over) {
@@ -327,13 +342,18 @@ class Pulls {
    private:
     struct Move {
         HWND window;
-        bool out = false, waits = false;
+        bool out = false, waits = false, fixed = false;
         std::function<void()> done;
         RECT screen{};
         Box place, goal;
         SIZE size{};
         std::vector<HTHUMBNAIL> pictures;
-        double startedAt = 0, shownAt = 0;
+        double startedAt = 0, shownAt = 0, landedAt = 0;
+        // Its last look, over it until it has drawn itself again.
+        std::unique_ptr<Still::Shot> shot;
+        std::unique_ptr<Still> cover;
+        double restAt = 0, coveredAt = 0, thereAt = 0;
+        RECT there{};
         ~Move() {
             for (HTHUMBNAIL picture : pictures) {
                 LivePictures::Drop(picture);
@@ -346,6 +366,70 @@ class Pulls {
         RECT place{};
         int opacity = -1;
     };
+
+    // The picture is where the window will be. Returns whether that may be shown now.
+    bool IsCovered(Move& move, double now) {
+        if (g_film) {
+            return true;
+        }
+        if (move.coveredAt) {
+            if (now - move.coveredAt < 0.012) {
+                return false;  // Until it's on the screen.
+            }
+            for (HTHUMBNAIL picture : move.pictures) {
+                PictureHost::Put(picture, {});
+            }
+            return true;
+        }
+        if (!move.restAt) {
+            move.restAt = now;
+        }
+        if (!move.shot) {
+            const Box& b = move.place;
+            RECT r{std::lround(b.left), std::lround(b.top), std::lround(b.right), std::lround(b.bottom)};
+            if (!IntersectRect(&r, &r, &move.screen)) {
+                return true;
+            }
+            if (now - move.restAt > 0.014) {
+                move.shot = std::make_unique<Still::Shot>(r, move.screen, past ? past() : std::vector<HWND>{});
+            }
+            return false;
+        }
+        const double waited = now - move.restAt;
+        std::vector<uint32_t> pixels;
+        if (move.shot->Take(pixels, waited > 0.06)) {
+            auto cover = std::make_unique<Still>();
+            if (cover->Show(move.shot->Rect(), pixels, m_all.Window())) {
+                move.cover = std::move(cover);
+                move.coveredAt = now;
+                Log(Format(L"Covered after %.0f ms, %s", waited * 1000, move.shot->how));
+                return false;
+            }
+            return true;
+        }
+        return waited > 0.12;
+    }
+    // Returns whether it's over.
+    static bool Uncovers(Move& move, double now) {
+        const bool iconic = IsIconic(move.window);
+        if (!move.cover) {
+            return now - move.shownAt > (iconic ? 0.6 : 0.09);
+        }
+        if (iconic) {
+            return move.thereAt || now - move.shownAt > 0.8;
+        }
+        RECT r{};
+        DwmGetWindowAttribute(move.window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
+        if (!move.thereAt) {
+            move.thereAt = now;
+        } else if (now - move.thereAt > 0.08 && !EqualRect(&r, &move.there)) {
+            return true;  // It's moved already.
+        }
+        move.there = r;
+        const float gone = (float)((now - move.thereAt - 0.16) / 0.12);
+        move.cover->Fade(1 - gone);
+        return gone >= 1;
+    }
 
     static RECT Rounded(const Box& b, LONG x, LONG y) {
         return {std::lround(b.left) - x, std::lround(b.top) - y, std::lround(b.right) - x, std::lround(b.bottom) - y};

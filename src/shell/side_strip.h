@@ -113,6 +113,10 @@ class SideStrip {
             for (size_t i = 0; i < tile.windows.size(); i++) {
                 if (tile.windows[i] == window) {
                     place = PictureAt(tile, i, 0);
+                    // As it looks there, a bit turned.
+                    const float less = place.W() * 0.08f;
+                    (m_right ? place.left : place.right) += m_right ? less : -less;
+                    place.top += place.H() * 0.02f, place.bottom -= place.H() * 0.02f;
                     return true;
                 }
             }
