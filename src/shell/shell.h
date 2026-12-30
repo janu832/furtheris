@@ -1887,6 +1887,20 @@ class Shell {
         }
     }
 
+    // Close enough to the edges where the dock, the menu bar and the windows on the side are to
+    // be there in a moment. What's on the desktop moves by itself once the mouse is on it.
+    bool IsNear(POINT p) const {
+        const LONG reach = (LONG)(180 * m_frame.scale), dock = reach + (LONG)(m_frame.metrics.icon * m_frame.metrics.magnify);
+        const int side = g_settings.dockSide;
+        RECT far_ = m_screenRect;
+        far_.top += reach + m_bar.Height();
+        (side == 0 ? far_.bottom : side == 1 ? far_.left : far_.right) += side == 1 ? dock : -dock;
+        if (g_settings.side) {
+            far_.left = std::max(far_.left, m_screenRect.left + 2 * reach);
+        }
+        return !PtInRect(&far_, p);
+    }
+
     void WaitForNextFrame() {
         if (FilmClock* film = g_film ? FilmClock::Get() : nullptr) {
             if (g_settings.inScreenshots == 1) {
@@ -1922,10 +1936,15 @@ class Shell {
         const double now = Seconds();
         if (cursor.x != m_lastCursor.x || cursor.y != m_lastCursor.y || m_down >= 0) {
             m_lastCursor = cursor;
-            m_busyAt = m_mouseAt = now;
+            m_mouseAt = now;
+            if (m_down >= 0 || IsNear(cursor) || GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0) {
+                m_busyAt = now;
+            }
         }
         if (now - m_busyAt > 0.7) {
-            MsgWaitForMultipleObjectsEx(0, nullptr, 33, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            // The mouse is somewhere else, and gets here in a few pictures at the earliest.
+            const bool moves = now - m_mouseAt < 0.7;
+            MsgWaitForMultipleObjectsEx(0, nullptr, moves ? 12 : 33, moves ? QS_ALLINPUT & ~QS_MOUSEMOVE : QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             return;
         }
         if (m_waitForClock && m_waitForClock(0, nullptr, 100) != WAIT_FAILED) {
