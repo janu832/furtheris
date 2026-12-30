@@ -1,13 +1,14 @@
 Open `Furtheris.exe`. It asks about every change, and all of them can be undone. Over an older version, it only updates.
 
-**Furtheris turns rose**
-The deep blue is gone. The logo, the installer, the Furtheris wallpaper and everything that lights up, from buttons and switches to folders, now share one warm rose. Everything else is where you left it, and your own wallpaper stays as it is.
+**Fixed**
+- With windows on the side, a window that was put there before Furtheris had made room for them came back in another place than its picture, which was seen as a short flicker
+- The cover over a window that comes back no longer goes away too early
+- The gallery of widgets, some widgets and a chart were still blue
+- World clocks have an edge where their face has the color of the card
 
 **Lighter**
-- With the clock or the player turned off, Furtheris kept working at the full speed of the screen even when nothing moved. Now it rests: in our test at idle it took about a quarter of the processor time it took before
-- It also takes it easier while the mouse is far away from the dock and the menu bar
-
-**Fixed**
-- The pointer in the installer had black lines in its trail
+- While the screen is off or the computer is locked, Furtheris does nearly nothing. Alarms still ring
+- While a film plays and nobody moves anything, the glass looks at the whole screen five times less often
+- Apps that keep telling about their icon next to the clock don't make the menu bar draw itself again
 
 For Windows 11 (22H2 or newer, 64-bit). The file isn't signed, so Windows may show a warning.
