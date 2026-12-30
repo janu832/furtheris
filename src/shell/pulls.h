@@ -380,7 +380,7 @@ class Pulls {
    private:
     struct Move {
         HWND window;
-        bool out = false, waits = false, fixed = false, soon = false;
+        bool out = false, waits = false, fixed = false, soon = false, judged = false;
         std::function<void()> done;
         RECT screen{};
         Box place, goal;
@@ -460,7 +460,13 @@ class Pulls {
         RECT r{};
         DwmGetWindowAttribute(move.window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
         if (!move.thereAt) {
+            if (IsRectEmpty(&r) && now - move.shownAt < 0.8) {
+                return false;  // Windows doesn't know yet where it is.
+            }
             move.thereAt = now;
+        } else if (!move.judged && now - move.thereAt > 0.04) {
+            // Not from the first moment, when it may still be on its way there.
+            move.judged = true;
             const RECT& still = move.shot->Rect();
             RECT want;
             IntersectRect(&want, &r, &move.screen);
