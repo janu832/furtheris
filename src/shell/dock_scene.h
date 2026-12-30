@@ -36,7 +36,7 @@ struct DockFrame {
     float refraction = 1;
     float clearness = 0;
     int iconStyle = icon_styles::kColor;
-    icon_styles::Rgb iconTint{0.25f, 0.55f, 0.95f};
+    icon_styles::Rgb iconTint{0.875f, 0.250f, 0.390f};
     float drop = 0;         // How far the dock has slid off the screen, pixels.
     int dragged = -1;       // An icon that follows the cursor.
     V2 dragAt{};            // Its center.

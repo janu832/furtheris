@@ -760,7 +760,7 @@ class SettingsWindow {
 
     struct Colors {
         bool dark;
-        Color accent{0.04f, 0.49f, 0.99f}, ring{0.40f, 0.65f, 0.98f};
+        Color accent = theme::kAccent, ring = theme::kRing;
         Color Ink(float a) const { return dark ? Color{1, 1, 1, a} : Color{0.04f, 0.05f, 0.08f, a}; }
     };
 
@@ -989,7 +989,7 @@ class SettingsWindow {
                 break;
             case Row::Button:
                 {
-                    const Color link = c.dark ? Color{0.42f, 0.70f, 1.0f} : c.accent;
+                    const Color link = c.dark ? theme::kSoft : c.accent;
                     pen.Text(name, {left, row.top, right, row.bottom}, 14, {link.r, link.g, link.b, &row == m_pressed ? 0.6f : 1.0f});
                 }
                 if (focus) {

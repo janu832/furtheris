@@ -229,6 +229,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         g_settings.Load();
         if (!g_settings.wallpaper && !g_film) {
             setup::Wallpaper(false);  // 0.11 put ours there while it was installed.
+        } else if (!g_film && setup::HasOurWallpaper()) {
+            setup::Wallpaper(true);  // Drawn again if it's an old one.
         }
         {
             OleInitialize(nullptr);  // For dragging files out of the dock.

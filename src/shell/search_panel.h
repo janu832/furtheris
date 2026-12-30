@@ -497,7 +497,7 @@ class SearchPanel : public Panel {
         for (int i = 0; i < kFilters; i++) {
             const D2D_RECT_F r = Chip(i);
             const bool on = i == m_filter;
-            pen.Fill(r, (r.bottom - r.top) / 2, on ? Color{0.16f, 0.50f, 0.98f, 0.95f} : faint(i == m_hovered ? 0.16f : dark ? 0.10f : 0.075f));
+            pen.Fill(r, (r.bottom - r.top) / 2, on ? theme::With(theme::kAccent, 0.96f) : faint(i == m_hovered ? 0.16f : dark ? 0.10f : 0.075f));
             pen.Text(FilterName(i), r, 13 * s, on ? Color{1, 1, 1} : faint(0.85f), false, Ui::Center);
         }
         if (m_found.empty() && m_height > (kTop + 20) * s) {
@@ -509,7 +509,7 @@ class SearchPanel : public Panel {
             const D2D_RECT_F r = Row(i);
             const bool hot = i == m_hot;
             if (hot) {
-                pen.Fill({r.left, r.top + 1 * s, r.right, r.bottom - 1 * s}, 13 * s, {0.25f, 0.52f, 0.90f, 0.92f});
+                pen.Fill({r.left, r.top + 1 * s, r.right, r.bottom - 1 * s}, 13 * s, theme::With(theme::kAccent, 0.94f));
             }
             const Color text = hot ? Color{1, 1, 1} : ink;
             Color soft = text;
@@ -579,7 +579,7 @@ class SearchPanel : public Panel {
                 pen.Line(x - 3 * s, y + 3.4f * s, x + 1.4f * s, y + 3.4f * s, white, 1.4f * s);
                 break;
             case Found::Web:
-                tile({0.27f, 0.58f, 0.93f});
+                tile(theme::kAccent);
                 glyphs::Globe(pen, x, y, 18 * s, white);
                 break;
             case Found::Action:

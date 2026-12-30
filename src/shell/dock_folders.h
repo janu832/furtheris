@@ -90,8 +90,8 @@ inline std::shared_ptr<IconImage> Icon(const std::wstring& path) {
     target->BeginDraw();
     {
         Pen pen(target.Get());
-        own::Background(pen, {0.98f, 0.99f, 1.0f}, {0.80f, 0.86f, 0.94f});
-        const Color back{0.22f, 0.56f, 0.92f}, front{0.36f, 0.71f, 0.99f};
+        own::Background(pen, {1.0f, 0.985f, 0.985f}, {0.95f, 0.84f, 0.86f});
+        const Color back{0.74f, 0.20f, 0.33f}, front{0.95f, 0.47f, 0.55f};
         pen.Fill({48, 62, 128, 120}, 16, back);
         pen.Fill({48, 80, 208, 194}, 20, back);
         pen.Fill({48, 100, 208, 198}, 20, front);

@@ -7,8 +7,8 @@
 namespace wallpaper_art {
 
 inline std::vector<uint32_t> Render(int w, int h, bool dark) {
-    static const float colors[2][3][3] = {{{0.560f, 0.730f, 0.860f}, {0.800f, 0.900f, 0.960f}, {0.985f, 0.995f, 1.000f}},
-                                          {{0.016f, 0.050f, 0.095f}, {0.040f, 0.310f, 0.510f}, {0.640f, 0.900f, 0.985f}}};
+    static const float colors[2][3][3] = {{{0.870f, 0.560f, 0.610f}, {0.955f, 0.795f, 0.810f}, {1.000f, 0.985f, 0.980f}},
+                                          {{0.075f, 0.027f, 0.043f}, {0.520f, 0.120f, 0.200f}, {1.000f, 0.790f, 0.770f}}};
     const auto& c = colors[dark];
     std::vector<uint32_t> pixels((size_t)w * h);
     uint32_t random = 2463534242u;

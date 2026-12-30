@@ -71,18 +71,28 @@ inline void SetWallpaper(const std::wstring& path, const std::wstring& style, co
     SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (PVOID)path.c_str(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 }
 
-inline void UseOurWallpaper() {
-    if (HasOurWallpaper()) {
-        return;
-    }
-    const std::wstring file = BeforeFile();
+inline constexpr int kWallpaperLook = 2;  // 1 was blue, until 0.17.
+
+inline void KeepWallpaper(const std::wstring& file) {
     WriteFileText(file, "\xFF\xFE", false);  // For names in any language.
     auto write = [&](PCWSTR name, const std::wstring& value) { WritePrivateProfileStringW(L"before", name, value.c_str(), file.c_str()); };
     write(L"wallpaper", Text(kDesktop, L"Wallpaper"));
     write(L"style", Text(kDesktop, L"WallpaperStyle"));
     write(L"tile", Text(kDesktop, L"TileWallpaper"));
+}
+
+inline void UseOurWallpaper() {
+    const std::wstring file = BeforeFile();
+    const bool there = HasOurWallpaper();
+    if (there && GetPrivateProfileIntW(L"before", L"look", 1, file.c_str()) >= kWallpaperLook) {
+        return;
+    }
+    if (!there) {
+        KeepWallpaper(file);
+    }
     const int w = std::max(GetSystemMetrics(SM_CXSCREEN), 640), h = std::max(GetSystemMetrics(SM_CYSCREEN), 480);
     if (wallpaper_art::Save(OurWallpaper(), w, h, wallpaper_art::Render(w, h, IsDark()))) {
+        WritePrivateProfileStringW(L"before", L"look", std::to_wstring(kWallpaperLook).c_str(), file.c_str());
         SetWallpaper(OurWallpaper(), L"10", L"0");
     }
 }

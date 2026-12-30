@@ -51,7 +51,7 @@ class PromptPanel : public Panel {
         }
         const D2D_RECT_F field = FieldAt();
         pen.Fill(field, 11 * s, dark ? Color{0, 0, 0, 0.26f} : Color{1, 1, 1, 0.62f});
-        pen.Stroke(field, 11 * s, {0.18f, 0.55f, 1.0f, 0.80f}, 1.6f * s);
+        pen.Stroke(field, 11 * s, theme::With(theme::kRing, 0.85f), 1.6f * s);
         Palette c = Palette::Now();
         c.ink = ink;
         m_field.Paint(pen, {field.left + 12 * s, field.top, field.right - 12 * s, field.bottom}, 14 * s, c, true, m_blink);

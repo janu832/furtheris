@@ -285,7 +285,7 @@ class ControlCenter : public Panel {
 
     void Paint(Pen& pen, Color ink, bool dark) override {
         const float s = m_scale;
-        const Color blue{0.04f, 0.48f, 1.0f}, black{0.08f, 0.09f, 0.11f};
+        const Color rose = theme::kAccentOnWhite, black{0.08f, 0.09f, 0.11f};
         auto faint = [&](float a) { return Color{ink.r, ink.g, ink.b, ink.a * a}; };
         auto there = [&](Part part) { return m_parts[part].right > m_parts[part].left; };
 
@@ -293,8 +293,8 @@ class ControlCenter : public Panel {
         auto pill = [&](Part part, const std::wstring& name, const std::wstring& state, bool on, auto&& icon) {
             const D2D_RECT_F& r = m_parts[part];
             const float y = (r.top + r.bottom) / 2, x = r.left + 32 * s, left = r.left + 57 * s, right = r.right - 12 * s;
-            pen.Dot(x, y, 18 * s, !on ? faint(0.16f) : dark ? Color{1, 1, 1} : blue);
-            icon(x, y, !on ? faint(0.95f) : dark ? blue : Color{1, 1, 1});
+            pen.Dot(x, y, 18 * s, !on ? faint(0.16f) : dark ? Color{1, 1, 1} : rose);
+            icon(x, y, !on ? faint(0.95f) : dark ? rose : Color{1, 1, 1});
             const float size = 13 * s * std::clamp((right - left) / std::max(1.0f, Ui::Width(name, 13 * s, true) * 1.02f), 0.8f, 1.0f);
             if (state.empty()) {
                 pen.Text(name, {left, y - 10 * s, right, y + 10 * s}, size, ink, true);
@@ -355,9 +355,9 @@ class ControlCenter : public Panel {
             pen.Dot(x, y, 14 * s, m_hot == kDevices ? Color{1, 1, 1} : Color{1, 1, 1, 0.92f});
             // Sound around a triangle.
             for (int i = 0; i < 2; i++) {
-                pen.Arc(x, y + 1 * s, (4.3f + 3.6f * i) * s, 0.78f * glyphs::kPi, 2.22f * glyphs::kPi, blue, 1.5f * s);
+                pen.Arc(x, y + 1 * s, (4.3f + 3.6f * i) * s, 0.78f * glyphs::kPi, 2.22f * glyphs::kPi, rose, 1.5f * s);
             }
-            pen.Path({{x - 4 * s, y + 7.5f * s}, {x, y + 2 * s}, {x + 4 * s, y + 7.5f * s}}, true, blue, 0);
+            pen.Path({{x - 4 * s, y + 7.5f * s}, {x, y + 2 * s}, {x + 4 * s, y + 7.5f * s}}, true, rose, 0);
         }
         PaintSong(pen, ink);
 
@@ -373,7 +373,7 @@ class ControlCenter : public Panel {
                 if (IsTile(i) && there((Part)i)) {
                     const D2D_RECT_F& r = m_parts[i];
                     const float h = r.bottom - r.top;
-                    pen.Stroke({r.left + 1.5f * s, r.top + 1.5f * s, r.right - 1.5f * s, r.bottom - 1.5f * s}, i == kSong ? 29 * s : i == kLight || i == kVolume ? 25 * s : h / 2, i == m_moving ? blue : faint(0.45f), 1.6f * s);
+                    pen.Stroke({r.left + 1.5f * s, r.top + 1.5f * s, r.right - 1.5f * s, r.bottom - 1.5f * s}, i == kSong ? 29 * s : i == kLight || i == kVolume ? 25 * s : h / 2, i == m_moving ? rose : faint(0.45f), 1.6f * s);
                 }
             }
         }

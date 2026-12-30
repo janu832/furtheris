@@ -1155,7 +1155,7 @@ class System : public AppWindow {
     void PaintRow(Pen& pen, const Palette& c, Row& row, int index, float left, float top, float right, float bottom) {
         const float s = m_scale, y = (top + bottom) / 2, in = left + 13 * s;
         const bool focus = m_showFocus && m_focus == index, hot = m_hotRow == index;
-        const Color ring{0.40f, 0.65f, 0.98f};
+        const Color ring = theme::kRing;
         auto name = [&](float from, float until) {
             if (row.hint.empty()) {
                 pen.Text(row.name, {from, top, until, bottom}, 14 * s, c.Ink(0.94f));
@@ -1264,7 +1264,7 @@ class System : public AppWindow {
                 const D2D_RECT_F bar{in, top + 40 * s, right - 14 * s, top + 52 * s};
                 pen.Fill(bar, 6 * s, c.Ink(0.12f));
                 pen.Fill({bar.left, bar.top, bar.left + std::max(12 * s, (bar.right - bar.left) * row.part), bar.bottom}, 6 * s,
-                         row.part > 0.92f ? Color{0.93f, 0.36f, 0.42f} : c.accent);
+                         row.part > 0.92f ? theme::kFull : c.accent);
                 break;
             }
             case Row::Theme: PaintThemes(pen, c, left, top, right); break;
@@ -1299,7 +1299,7 @@ class System : public AppWindow {
             const D2D_RECT_F r = ThemeTile(i, left, top, right);
             const bool on = (i == 0) == light;
             // A small desktop with a window and a dock on it.
-            pen.Fill(r, 10 * s, i ? Color{0.16f, 0.20f, 0.38f} : Color{0.55f, 0.74f, 0.96f});
+            pen.Fill(r, 10 * s, i ? Color{0.40f, 0.10f, 0.18f} : Color{0.97f, 0.72f, 0.75f});
             const Color back = i ? Color{0.157f, 0.157f, 0.157f} : Color{1, 1, 1}, side = i ? Color{0.11f, 0.13f, 0.16f} : Color{0.89f, 0.91f, 0.94f};
             const D2D_RECT_F window{r.left + 22 * s, r.top + 16 * s, r.right - 22 * s, r.bottom - 22 * s};
             pen.Fill(window, 6 * s, back);
@@ -1422,7 +1422,7 @@ class System : public AppWindow {
                 pen.Fill(e.r, 8 * s, c.Ink(0.06f));
             }
             if (m_showFocus && m_focus < 0 && here) {
-                pen.Stroke({e.r.left + s, e.r.top + s, e.r.right - s, e.r.bottom - s}, 8 * s, {0.40f, 0.65f, 0.98f}, 2 * s);
+                pen.Stroke({e.r.left + s, e.r.top + s, e.r.right - s, e.r.bottom - s}, 8 * s, theme::kRing, 2 * s);
             }
             if (e.user) {
                 pen.Dot(e.r.left + 25 * s, y, 17 * s, {0.52f, 0.40f, 0.95f});

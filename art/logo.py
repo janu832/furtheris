@@ -29,12 +29,12 @@ def squircle(x, y, m=.0):
     qx, qy = np.maximum(np.abs(x - .5) - (h - r), 0) / r, np.maximum(np.abs(y - .5) - (h - r), 0) / r
     return ((qx ** 2.6 + qy ** 2.6) ** (1 / 2.6) - 1) * r
 
-def back(x, y):  # Folds of light, from deep blue to ice.
+def back(x, y):  # Folds of light, from burgundy to rose.
     t = (y * .95 + x * .62 + .085 * np.sin(x * 5.2 + y * 1.6 + .6)) * 1.28 + .30
     f = t - np.floor(t)
     edge = np.clip(f / .012, 0, 1) * np.clip((1 - f) / .012, 0, 1)
     k = np.clip(f, 0, 1) ** 2.1 * edge + (1 - edge) * .35
-    a, b, c = (np.array(v, np.float32) for v in ((.020, .062, .115), (.045, .345, .560), (.640, .900, .985)))
+    a, b, c = (np.array(v, np.float32) for v in ((.090, .026, .046), (.600, .120, .215), (1.00, .780, .765)))
     k = k[..., None]
     col = np.where(k < .5, a + (b - a) * k * 2, b + (c - b) * (k * 2 - 1))
     return col * (1.06 - .20 * y[..., None])
@@ -59,7 +59,7 @@ def glass(col, d, x, y, px, tint, bend=.075):
     grey = in_.mean(-1, keepdims=True)
     in_ = np.clip(grey + (in_ - grey) * 1.15, 0, 1)
     a = np.clip(tint + .16 * (.5 - y), 0, .95)[..., None]
-    ice = np.array([.90, .965, 1.0], np.float32)
+    ice = np.array([1.0, .955, .95], np.float32)
     body = in_ * (1 - a) + (ice + (1 - ice) * np.clip(1.6 - 2.2 * y, 0, 1)[..., None]) * a
     body = body * (1 - (.20 * inv ** 4 * np.clip(gy * .8 + .1, 0, 1))[..., None])
     body = 1 - (1 - body) * (1 - np.clip(shine, 0, 1)[..., None])

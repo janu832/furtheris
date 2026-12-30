@@ -13,6 +13,13 @@ struct Color {
     float r, g, b, a = 1;
 };
 
+// The rose that runs through all of it: what's chosen or on, what's under the mouse, what has the focus.
+namespace theme {
+inline constexpr Color kAccent{0.875f, 0.250f, 0.390f}, kAccentOnWhite{0.800f, 0.150f, 0.310f}, kRing{0.970f, 0.520f, 0.600f}, kSoft{1.000f, 0.640f, 0.690f};
+inline constexpr Color kFull{1.000f, 0.560f, 0.140f};  // Nearly nothing left. Red would look like the rose.
+inline constexpr Color With(Color c, float a) { return {c.r, c.g, c.b, a}; }
+}  // namespace theme
+
 // Direct2D things shared by everything on a thread.
 struct Ui {
     static ID2D1Factory* D2d() {

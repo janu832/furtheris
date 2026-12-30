@@ -235,7 +235,7 @@ class Popup {
             if (!e.enabled) {
                 text.a = 0.36f;
             } else if (i == m_hot) {
-                pen.Fill(r, 8 * s, {0.25f, 0.52f, 0.90f, 0.92f});
+                pen.Fill(r, 8 * s, theme::With(theme::kAccent, 0.94f));
                 text = {1, 1, 1, 1};
             }
             if (i == 0 && !m_stack.empty()) {
@@ -267,7 +267,7 @@ class Popup {
         glyphs::Speaker(pen, r.left + 19 * s, y, 17 * s, ink, v, v <= 0);
         pen.Fill({left, y - 3 * s, right, y + 3 * s}, 3 * s, {ink.r, ink.g, ink.b, 0.18f});
         const float knob = left + (right - left) * v;
-        pen.Fill({left, y - 3 * s, std::max(knob, left + 6 * s), y + 3 * s}, 3 * s, {0.36f, 0.62f, 0.93f});
+        pen.Fill({left, y - 3 * s, std::max(knob, left + 6 * s), y + 3 * s}, 3 * s, theme::kRing);
         pen.Fill({knob - 12 * s, y - 7 * s, knob + 12 * s, y + 10 * s}, 8.5f * s, {0, 0, 0, 0.16f});
         pen.Fill({knob - 12 * s, y - 8.5f * s, knob + 12 * s, y + 8.5f * s}, 8.5f * s, {1, 1, 1});
     }

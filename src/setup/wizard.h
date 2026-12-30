@@ -347,7 +347,7 @@ class Wizard {
             if (m_picture) {
                 m_target->DrawBitmap(m_picture.Get(), &all, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
             }
-            pen.Fill({0, kArt, kWidth, kHeight}, 0, {0.075f, 0.082f, 0.100f});
+            pen.Fill({0, kArt, kWidth, kHeight}, 0, {0.098f, 0.055f, 0.070f});
             const float slide = m_slide.x, seen = 1 - std::min(1.0f, std::fabs(slide));
             D2D1_LAYER_PARAMETERS layer{};
             layer.contentBounds = all;
@@ -398,7 +398,7 @@ class Wizard {
         if (m_state == kWorking) {
             const float x = kWidth / 2, y = 440, turn = (float)std::fmod(Seconds() - m_since, 1.1) / 1.1f * 2 * glyphs::kPi;
             pen.Arc(x, y, 13, 0, 2 * glyphs::kPi, {1, 1, 1, 0.14f}, 3);
-            pen.Arc(x, y, 13, turn, turn + 1.7f, {0.64f, 0.90f, 0.98f}, 3);
+            pen.Arc(x, y, 13, turn, turn + 1.7f, theme::kSoft, 3);
         }
     }
 
@@ -419,7 +419,7 @@ class Wizard {
             }
             const float hot = m_hot == part ? 1.0f : 0.0f, less = m_down == part ? 1.0f : 0.0f;
             r.left += less, r.right -= less, r.top += less, r.bottom -= less;
-            pen.Fill(r, 20, strong ? Color{0.27f + 0.06f * hot, 0.54f + 0.06f * hot, 0.95f} : Color{1, 1, 1, 0.10f + 0.06f * hot});
+            pen.Fill(r, 20, strong ? Color{0.835f + 0.06f * hot, 0.225f + 0.05f * hot, 0.360f + 0.05f * hot} : Color{1, 1, 1, 0.10f + 0.06f * hot});
             pen.Text(text, {r.left + 10, r.top, r.right - 10, r.bottom - 1}, 14.5f, {1, 1, 1, 0.97f}, strong, Ui::Center);
         };
         if (m_state == kReady) {
@@ -434,7 +434,7 @@ class Wizard {
                 button(kYes, m_mode == kRemove ? T(L"Usuń i przywróć Windows") : m_mode == kUpdate ? T(L"Zaktualizuj") : T(L"Zaczynamy"), true);
             }
             if (const D2D_RECT_F all = Rect(kAll); all.right > all.left) {
-                pen.Text(m_page ? T(L"Zgadzam się na wszystko, instaluj") : T(L"Uruchom bez instalacji"), all, 13, {0.64f, 0.90f, 0.98f, m_hot == kAll ? 1.0f : 0.8f}, false, Ui::Center);
+                pen.Text(m_page ? T(L"Zgadzam się na wszystko, instaluj") : T(L"Uruchom bez instalacji"), all, 13, theme::With(theme::kSoft, m_hot == kAll ? 1.0f : 0.85f), false, Ui::Center);
             }
             if (m_page > 0) {
                 const D2D_RECT_F back = Rect(kBack);
@@ -469,7 +469,7 @@ class Wizard {
         for (int i = 4; i > 0; i--) {
             pen.Fill({r.left - i * 2, r.top - i * 2 + 4, r.right + i * 2, r.bottom + i * 2 + 4}, round + i * 2, {0, 0, 0, 0.05f});
         }
-        pen.Fill(r, round, {0.06f, 0.09f, 0.14f, dark});
+        pen.Fill(r, round, {0.12f, 0.05f, 0.07f, dark});
         pen.Fill(r, round, {1, 1, 1, 0.07f});
         pen.Stroke({r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f}, round, {1, 1, 1, 0.42f}, 1);
     }
@@ -533,9 +533,9 @@ class Wizard {
                     }
                 };
                 for (int i = 6; i > 0; i--) {
-                    arrow(x - 50 - i * 17.0f, y - 60 + i * 6.0f, 120, {0.72f, 0.92f, 1.0f, 0.055f}, {});
+                    arrow(x - 50 - i * 17.0f, y - 60 + i * 6.0f, 120, {1.0f, 0.82f, 0.84f, 0.055f}, {0, 0, 0, 0});
                 }
-                arrow(x - 50, y - 60, 120, {0.80f, 0.94f, 1.0f, 0.42f}, {1, 1, 1, 0.85f});
+                arrow(x - 50, y - 60, 120, {1.0f, 0.88f, 0.89f, 0.42f}, {1, 1, 1, 0.85f});
                 break;
             }
             case 5: {

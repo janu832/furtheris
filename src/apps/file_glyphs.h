@@ -9,7 +9,7 @@ enum class Place { Desktop, Documents, Downloads, Pictures, Music, Videos, Compu
 inline void Folder(Pen& p, const D2D_RECT_F& r, float opacity = 1) {
     const float w = r.right - r.left, u = w / 64;
     const float l = r.left + 3 * u, t = r.top + 9 * u, R = r.right - 3 * u, b = r.bottom - 8 * u;
-    const Color back{0.20f, 0.50f, 0.88f, opacity}, front{0.40f, 0.71f, 0.99f, opacity}, shine{1, 1, 1, 0.35f * opacity};
+    const Color back{0.74f, 0.20f, 0.33f, opacity}, front{0.95f, 0.47f, 0.55f, opacity}, shine{1, 1, 1, 0.35f * opacity};
     p.Fill({l, t, l + 27 * u, t + 18 * u}, 5 * u, back);
     p.Fill({l, t + 6 * u, R, b - 4 * u}, 6 * u, back);
     p.Fill({l, t + 13 * u, R, b}, 6.5f * u, front);
@@ -49,7 +49,7 @@ inline void Drive(Pen& p, const D2D_RECT_F& r, float used) {
     p.Fill({l, t, R, b - 13 * u}, 7 * u, {0.80f, 0.84f, 0.90f});
     p.Fill({l + 6 * u, b - 8.4f * u, R - 16 * u, b - 4.8f * u}, 1.8f * u, {0, 0, 0, 0.25f});
     if (used > 0) {
-        const Color c = used > 0.92f ? Color{0.95f, 0.38f, 0.40f} : Color{0.42f, 0.74f, 1.0f};
+        const Color c = used > 0.92f ? theme::kFull : theme::kRing;
         p.Fill({l + 6 * u, b - 8.4f * u, l + 6 * u + std::max(3.6f * u, (R - l - 22 * u) * std::min(1.0f, used)), b - 4.8f * u}, 1.8f * u, c);
     }
     p.Dot(R - 7 * u, b - 6.6f * u, 2 * u, {0.45f, 0.90f, 0.62f});
