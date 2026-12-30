@@ -199,6 +199,7 @@ class Shell {
             const DockItem* item = ItemWith(window);
             return item ? item->app.icon : nullptr;
         };
+        m_side.partOf = [this](HWND window, SIZE size) { return m_pulls.PartOf(window, size); };
         m_side.isMoving = [this](HWND window) { return m_pulls.IsMoving(window); };
         m_side.isLeaving = [this](HWND window) { return std::any_of(m_leaving.begin(), m_leaving.end(), [&](auto& one) { return one.first == window; }) || std::find(m_silent.begin(), m_silent.end(), window) != m_silent.end(); };
         m_side.choose = [this](unsigned id) { Rearrange(m_sideList.Choose(id)); };
@@ -413,8 +414,13 @@ class Shell {
     }
 
     // Windows that show what's behind them.
-    std::vector<HWND> Glass() const { return {m_window, m_input, m_bar.Window(), m_island.Window(), m_island.Touch(), m_popup.Window(), m_search.Window(), m_center.Window(), m_launchpad.Window(), m_notes.Window(), m_settingsWindow.Window(),
-                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_side.Window(), m_side.Front()}; }
+    std::vector<HWND> Glass() const {
+        std::vector<HWND> all{m_window, m_input, m_bar.Window(), m_island.Window(), m_island.Touch(), m_popup.Window(), m_search.Window(), m_center.Window(), m_launchpad.Window(), m_notes.Window(), m_settingsWindow.Window(),
+                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_side.Window(), m_side.Front()};
+        const std::vector<HWND> frames = m_side.Frames();
+        all.insert(all.end(), frames.begin(), frames.end());
+        return all;
+    }
 
     void ShowIsland() {
         const bool on = g_settings.island && !m_fullscreen && !m_appearAt;

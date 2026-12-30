@@ -10,6 +10,7 @@
 class SideStrip {
    public:
     std::function<std::shared_ptr<IconImage>(HWND)> iconOf;
+    std::function<RECT(HWND, SIZE)> partOf;  // Of the picture of a window, what can be seen.
     std::function<bool(HWND)> isMoving;      // On its way here or back.
     std::function<bool(HWND)> isLeaving;     // Still there, but will be covered in a moment.
     std::function<void(unsigned)> choose, join;
@@ -18,13 +19,27 @@ class SideStrip {
     static constexpr float kColumn = 176;  // The room that it needs.
     HWND Window() const { return m_host.Window(); }
     HWND Front() const { return m_front.Window(); }
-    bool Ours(HWND window) const { return window && (window == m_host.Window() || window == m_front.Window()); }
+    bool Ours(HWND window) const {
+        return window && (window == m_host.Window() || window == m_front.Window() || std::any_of(m_frames.begin(), m_frames.end(), [&](auto& frame) { return frame->host.Window() == window; }));
+    }
+    // The pictures. Each has a window of its own, as Windows rounds the corners of windows.
+    std::vector<HWND> Frames() const {
+        std::vector<HWND> all;
+        for (auto& frame : m_frames) {
+            all.push_back(frame->host.Window());
+        }
+        return all;
+    }
     bool IsShown() const { return m_shown; }
 
     void Destroy() {
         Hide();
         m_front.Destroy();
         m_host.Destroy();
+        for (auto& frame : m_frames) {
+            frame->host.Destroy();
+        }
+        m_frames.clear();
     }
     // `free` is what the menu bar and the dock leave of the screen.
     void Place(const RECT& screen, const RECT& free, float scale, bool right) {
@@ -59,7 +74,7 @@ class SideStrip {
             }
             next.push_back(std::move(tile));
         }
-        const bool same = m_tiles.empty() && std::all_of(next.begin(), next.end(), [](const Tile& t) { return !t.pictures.empty(); });
+        const bool same = m_tiles.empty() && std::all_of(next.begin(), next.end(), [](const Tile& t) { return !t.frames.empty(); });
         for (Tile& tile : m_tiles) {
             Drop(tile);
         }
@@ -82,8 +97,8 @@ class SideStrip {
             made = true;
         }
         for (Tile& tile : m_tiles) {
-            if (tile.pictures.empty()) {
-                Add(tile);
+            if (tile.frames.empty()) {
+                made |= Add(tile);
             }
         }
         m_hot = m_down = -1;
@@ -114,10 +129,6 @@ class SideStrip {
             for (size_t i = 0; i < tile.windows.size(); i++) {
                 if (tile.windows[i] == window) {
                     place = PictureAt(tile, i, 0);
-                    // As it looks there, a bit turned.
-                    const float less = place.W() * 0.08f;
-                    (m_right ? place.left : place.right) += m_right ? less : -less;
-                    place.top += place.H() * 0.02f, place.bottom -= place.H() * 0.02f;
                     return true;
                 }
             }
@@ -208,6 +219,11 @@ class SideStrip {
     void Raise() {
         if (m_shown) {
             SetWindowPos(m_host.Window(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            for (auto& frame : m_frames) {
+                if (frame->shown) {
+                    SetWindowPos(frame->host.Window(), m_host.Window(), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                }
+            }
             m_front.Raise();
         }
     }
@@ -225,11 +241,16 @@ class SideStrip {
 
    private:
     static constexpr float kWidth = 138, kHeight = 90, kEdge = 15;
-    static constexpr int kSlices = 5;  // Their heights differ by a pixel or two, which makes it look turned.
+    struct Frame {
+        PictureHost host;
+        HTHUMBNAIL picture = nullptr;
+        RECT at{}, to{}, part{};
+        bool used = false, shown = false;
+    };
     struct Tile {
         unsigned id = 0;
         std::vector<HWND> windows;  // The first one is on top.
-        std::vector<HTHUMBNAIL> pictures;  // `kSlices` for each.
+        std::vector<Frame*> frames;  // One for each.
         SIZE size[3]{};
         bool there[3]{};
         Spring y, hot;
@@ -252,24 +273,55 @@ class SideStrip {
         }
         m_placed = false;
     }
-    void Add(Tile& tile) {
-        // What's added last is on top.
-        tile.pictures.assign(tile.windows.size() * kSlices, nullptr);
+    // Returns whether a window was made for it.
+    bool Add(Tile& tile) {
+        bool made = false;
+        tile.frames.assign(tile.windows.size(), nullptr);
+        // What's put there last is on top.
         for (size_t i = tile.windows.size(); i-- > 0;) {
-            for (int k = 0; k < kSlices; k++) {
-                tile.pictures[i * kSlices + k] = m_host.Add(tile.windows[i], &tile.size[i]);
+            auto free = std::find_if(m_frames.begin(), m_frames.end(), [](auto& frame) { return !frame->used; });
+            if (free == m_frames.end()) {
+                auto frame = std::make_unique<Frame>();
+                if (!frame->host.Create(true)) {
+                    continue;
+                }
+                const HWND window = frame->host.Window();
+                SetWindowLongPtrW(window, GWL_EXSTYLE, GetWindowLongPtrW(window, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
+                const DWORD round = 2 /* DWMWCP_ROUND */, none = 0xFFFFFFFE /* DWMWA_COLOR_NONE */;
+                DwmSetWindowAttribute(window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof(round));
+                DwmSetWindowAttribute(window, 34 /* DWMWA_BORDER_COLOR */, &none, sizeof(none));
+                m_frames.push_back(std::move(frame));
+                free = m_frames.end() - 1;
+                made = true;
             }
+            Frame& frame = **free;
+            frame.used = true;
+            frame.at = {};
+            frame.picture = frame.host.Add(tile.windows[i], &tile.size[i]);
             if (tile.size[i].cx <= 0 || tile.size[i].cy <= 0) {
                 tile.size[i] = {16, 10};
             }
+            frame.part = partOf(tile.windows[i], tile.size[i]);
+            tile.size[i] = {frame.part.right - frame.part.left, frame.part.bottom - frame.part.top};
+            tile.frames[i] = &frame;
             tile.there[i] = false;
+        }
+        return made;
+    }
+    static void Hide(Frame& frame) {
+        if (std::exchange(frame.shown, false)) {
+            frame.host.Hide();
         }
     }
     static void Drop(Tile& tile) {
-        for (HTHUMBNAIL picture : tile.pictures) {
-            LivePictures::Drop(picture);
+        for (Frame* frame : tile.frames) {
+            if (frame) {
+                LivePictures::Drop(std::exchange(frame->picture, nullptr));
+                Hide(*frame);
+                frame->used = false;
+            }
         }
-        tile.pictures.clear();
+        tile.frames.clear();
     }
 
     // On the screen. Those behind look out a bit.
@@ -287,29 +339,40 @@ class SideStrip {
     V2 Dragged(int i) const { return m_dragging && i == m_down ? V2{m_at.x - m_from.x, m_at.y - m_from.y} : V2{}; }
 
     void Put() {
-        const RECT area = HostArea();
         for (int n = 0; n < (int)m_tiles.size(); n++) {
             const Tile& tile = m_tiles[n];
             const float hot = std::clamp(tile.hot.x, 0.0f, 1.0f);
             const V2 moved = Dragged(n);
-            for (size_t i = 0; i < tile.windows.size(); i++) {
-                Box b = PictureAt(tile, i, hot);
-                b.left += moved.x - area.left, b.right += moved.x - area.left, b.top += moved.y - area.top, b.bottom += moved.y - area.top;
-                const float turn = 1 - hot, w = b.W() * (1 - 0.08f * turn);
-                for (int k = 0; k < kSlices; k++) {
-                    const HTHUMBNAIL picture = tile.pictures[i * kSlices + k];
-                    if (!picture) {
-                        continue;
-                    }
-                    // From the edge of the screen on, each a bit lower than the one before.
-                    const float from = (float)k / kSlices, to = (float)(k + 1) / kSlices, less = b.H() * 0.045f * turn * (k + 0.5f) / kSlices;
-                    auto at = [&](float t) { return (LONG)std::lround(m_right ? b.right - w * t : b.left + w * t); };
-                    auto of = [&](float t) { return (LONG)std::lround((m_right ? 1 - t : t) * tile.size[i].cx); };
-                    RECT r{at(from), (LONG)std::lround(b.top + less), at(to), (LONG)std::lround(b.bottom - less)}, part{of(from), 0, of(to), tile.size[i].cy};
-                    if (m_right) {
-                        std::swap(r.left, r.right), std::swap(part.left, part.right);
-                    }
-                    PictureHost::Put(picture, r, tile.there[i] ? 255 : 0, &part);
+            for (size_t i = tile.windows.size(); i-- > 0;) {
+                Frame* frame = i < tile.frames.size() ? tile.frames[i] : nullptr;
+                if (!frame) {
+                    continue;
+                }
+                if (!tile.there[i]) {
+                    Hide(*frame);
+                    continue;
+                }
+                const Box b = PictureAt(tile, i, hot);
+                const LONG w = std::max(8L, std::lround(b.W())), h = std::max(6L, std::lround(b.H()));
+                const LONG x = std::lround(b.left + moved.x), y = std::lround(b.top + moved.y);
+                // What's past the edge isn't on the screen next to it.
+                const RECT whole{x, y, x + w, y + h};
+                RECT r = whole;
+                m_right ? r.right = std::min(r.right, m_screen.right) : r.left = std::max(r.left, m_screen.left);
+                if (r.right - r.left < 2) {
+                    Hide(*frame);
+                    continue;
+                }
+                const RECT to{whole.left - r.left, 0, whole.left - r.left + w, h};
+                if (frame->picture && (!EqualRect(&to, &frame->to) || !frame->shown)) {
+                    PictureHost::Put(frame->picture, to, 255, &frame->part, !frame->shown);
+                    frame->to = to;
+                }
+                if (!EqualRect(&r, &frame->at) || !frame->shown) {
+                    frame->at = r;
+                    // Under the window that takes the clicks, above those behind it.
+                    SetWindowPos(frame->host.Window(), m_host.Window(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | (frame->shown ? SWP_NOZORDER : SWP_SHOWWINDOW));
+                    frame->shown = true;
                 }
             }
         }
@@ -336,6 +399,9 @@ class SideStrip {
     }
     void Vanish() {
         if (std::exchange(m_shown, false)) {
+            for (auto& frame : m_frames) {
+                Hide(*frame);
+            }
             m_host.Hide();
             m_front.Hide();
             m_canvas.Reset();
@@ -358,7 +424,7 @@ class SideStrip {
                 for (size_t i = tile.windows.size(); i-- > 0;) {
                     const Box b = PictureAt(tile, i, hot);
                     const D2D_RECT_F r{b.left + moved.x - area.left, b.top + moved.y - area.top, b.right + moved.x - area.left, b.bottom + moved.y - area.top};
-                    pen.Fill(r, 6 * s, IsDark() ? Color{0.13f, 0.14f, 0.16f} : Color{0.95f, 0.95f, 0.97f});
+                    pen.Fill(r, 8 * s, IsDark() ? Color{0.13f, 0.14f, 0.16f} : Color{0.95f, 0.95f, 0.97f});
                     pen.Fill({r.left, r.top, r.right, r.top + 10 * s}, 5 * s, {0.5f, 0.55f, 0.65f, 0.35f});
                 }
             }
@@ -474,6 +540,7 @@ class SideStrip {
 
     PictureHost m_host;
     Layer m_front;
+    std::vector<std::unique_ptr<Frame>> m_frames;
     std::vector<Tile> m_tiles;
     RECT m_screen{}, m_free{};
     float m_scale = 1;

@@ -231,8 +231,10 @@ class Eye {
             // Windows only leaves out what's on the screen when it gets the list, and not what
             // opens later. So it gets the list every time, which takes no time.
             std::erase_if(hidden, [](HWND window) { return !IsWindow(window); });
-            if (!filter(l->glass, 0, (int)hidden.size(), hidden.data())) {
-                why = Format(L"list of %u, %u", (UINT)hidden.size(), GetLastError());
+            std::vector<HWND> there;
+            std::copy_if(hidden.begin(), hidden.end(), std::back_inserter(there), [](HWND window) { return IsWindowVisible(window); });
+            if (!filter(l->glass, 0, (int)there.size(), there.data())) {
+                why = Format(L"list of %u, %u", (UINT)there.size(), GetLastError());
                 return false;  // We would look at ourselves.
             }
             out.clear();

@@ -177,6 +177,17 @@ class Pulls {
         return r;
     }
 
+    // Of a picture with this size, without the invisible borders.
+    RECT PartOf(HWND window, SIZE size) const {
+        if (const auto known = m_places.find(window); known != m_places.end()) {
+            const RECT b = known->second.Borders(), place = PlaceOf(window);
+            const LONG w = place.right - place.left + b.left + b.right, h = place.bottom - place.top + b.top + b.bottom;
+            if (std::abs(w - size.cx) <= 2 && std::abs(h - size.cy) <= 2) {
+                return {b.left, b.top, size.cx - b.right, size.cy - b.bottom};
+            }
+        }
+        return {0, 0, size.cx, size.cy};
+    }
     // Where one will be, when that's known better.
     void SetPlace(HWND window, const RECT& place) {
         Place& p = m_places[window];
@@ -224,13 +235,8 @@ class Pulls {
             return false;
         }
         // Its picture has the invisible borders, and where it goes has not.
-        move->part = {0, 0, move->size.cx, move->size.cy};
+        move->part = PartOf(window, move->size);
         if (const auto known = m_places.find(window); known != m_places.end()) {
-            const RECT b = known->second.Borders();
-            const LONG w = place.right - place.left + b.left + b.right, h = place.bottom - place.top + b.top + b.bottom;
-            if (std::abs(w - move->size.cx) <= 2 && std::abs(h - move->size.cy) <= 2) {
-                move->part = {b.left, b.top, move->size.cx - b.right, move->size.cy - b.bottom};
-            }
             known->second.sure = false;
         }
         Put(*move, out ? 1.0f : 0.0f, true);  // There before the real one goes.
