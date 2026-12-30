@@ -20,9 +20,9 @@ inline void Clean() {
     DWORD read = 0;
     ReadFile(file, text, sizeof(text) - 1, &read, nullptr);
     CloseHandle(file);
-    unsigned long long a = 0, b = 0;
-    if (sscanf(text, "%llu %llu", &a, &b) >= 1) {
-        for (unsigned long long id : {a, b}) {
+    unsigned long long a = 0, b = 0, c = 0;
+    if (sscanf(text, "%llu %llu %llu", &a, &b, &c) >= 1) {
+        for (unsigned long long id : {a, b, c}) {
             if (id) {
                 APPBARDATA data{};
                 data.cbSize = sizeof(data);
@@ -87,9 +87,9 @@ class Space {
     RECT m_rect{};
 };
 
-inline void Remember(HWND a, HWND b) {
-    char text[64];
-    snprintf(text, sizeof(text), "%llu %llu", (unsigned long long)(ULONG_PTR)a, (unsigned long long)(ULONG_PTR)b);
+inline void Remember(HWND a, HWND b, HWND c) {
+    char text[96];
+    snprintf(text, sizeof(text), "%llu %llu %llu", (unsigned long long)(ULONG_PTR)a, (unsigned long long)(ULONG_PTR)b, (unsigned long long)(ULONG_PTR)c);
     WriteFileText(StateFile(), text, false);
 }
 

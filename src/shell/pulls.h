@@ -164,6 +164,21 @@ class Pulls {
         return r;
     }
 
+    // Where one will be, when that's known better.
+    void SetPlace(HWND window, const RECT& place) { m_places[window] = place; }
+    // It's about to be minimized, so its picture is there before it goes.
+    bool Before(HWND window, const RECT& screen) {
+        RECT r;
+        if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) {
+            m_places[window] = r;
+        }
+        if (!Start(window, false, screen)) {
+            return false;
+        }
+        m_moves.back()->waits = true;
+        return true;
+    }
+
     // A window goes into the dock, or comes back and `done` shows it.
     bool Start(HWND window, bool out, const RECT& screen, std::function<void()> done = nullptr) {
         const double now = Seconds();
@@ -212,6 +227,14 @@ class Pulls {
         const double now = Seconds();
         for (size_t i = 0; i < m_moves.size();) {
             Move& move = *m_moves[i];
+            if (move.waits) {
+                if (!IsIconic(move.window) && now - move.startedAt < 0.5) {
+                    i++;
+                    continue;
+                }
+                move.waits = false;
+                move.startedAt = now;
+            }
             const float t = std::min(1.0f, (float)((now - move.startedAt) / (move.out ? 0.38 : 0.46)));
             bool over = !IsWindow(move.window) || (!move.out && !IsIconic(move.window));
             goalOf(move.window, move.goal);
@@ -304,7 +327,7 @@ class Pulls {
    private:
     struct Move {
         HWND window;
-        bool out = false;
+        bool out = false, waits = false;
         std::function<void()> done;
         RECT screen{};
         Box place, goal;

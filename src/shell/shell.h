@@ -68,6 +68,7 @@ class Shell {
         m_status.Stop();
         m_topSpace.Remove();
         m_bottomSpace.Remove();
+        m_sideSpace.Remove();
         if (m_spaceTaken) {
             // As it was, with room for the taskbar.
             RECT all = m_screenRect, bar{};
@@ -372,7 +373,9 @@ class Shell {
         m_cards.Load();
         ApplyAffinity();
         Place();
-        edges::Remember(m_bar.Window(), m_input);
+        // Only there to keep the room for the windows on the side.
+        m_room = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"Furtheris", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        edges::Remember(m_bar.Window(), m_input, m_room);
         ShowWindow(m_window, SW_SHOWNOACTIVATE);
         ShowWindow(m_input, SW_SHOWNOACTIVATE);
         ShowWindow(m_bar.Window(), g_settings.menuBar ? SW_SHOWNOACTIVATE : SW_HIDE);
@@ -729,6 +732,11 @@ class Shell {
         if (m_fullscreen || !IsIconic(window) || !IsAppWindow(window)) {
             return;
         }
+        if (std::erase(m_silent, window) || m_pulls.IsMoving(window)) {
+            m_apps.Hurry();
+            m_dirty = true;
+            return;
+        }
         if (!m_lastApps.empty() && !m_dragging) {
             Sync(m_lastApps);
             Animate(Seconds(), 0.0005f, false);  // Its place is needed at once.
@@ -744,6 +752,9 @@ class Shell {
     // Shows a window, also one from the dock.
     void ComeBack(HWND window) {
         if (IsIconic(window)) {
+            if (m_sideOn) {
+                Prepare(window);
+            }
             const bool was = m_pulls.Moving() != nullptr;
             const bool pulled = m_pulls.Start(window, true, m_screenRect, [this, window] {
                 windows::Activate(window);
@@ -779,7 +790,10 @@ class Shell {
         if (now < m_sideAt && front == m_sideFront) {
             return;
         }
-        m_sideOn = true;
+        if (!std::exchange(m_sideOn, true)) {
+            m_spaceAt = now;
+            m_spaceTries = 0;
+        }
         m_sideAt = now + 0.35;
         m_sideFront = front;
         std::map<HWND, const std::wstring*> apps;
@@ -788,7 +802,6 @@ class Shell {
                 apps[window] = &app.key;
             }
         }
-        MakeRoom(now);
         const RECT column = m_side.Column();
         m_sideCovered = false;
         std::vector<SideList::Seen> seen;
@@ -810,6 +823,10 @@ class Shell {
     }
     void Rearrange(const SideList::Todo& todo) {
         // Those that come back start from where they are, before others take the place.
+        for (HWND window : todo.bring) {
+            Prepare(window);  // All of them, as where they'll be is needed below.
+        }
+        const HWND above = todo.front ? todo.front : todo.bring.empty() ? nullptr : todo.bring.back();
         for (size_t i = 0; i < todo.bring.size(); i++) {
             const HWND window = todo.bring[i];
             if (!todo.front && i + 1 == todo.bring.size()) {
@@ -826,8 +843,24 @@ class Shell {
         if (m_side.Sync(m_sideList)) {
             ApplyAffinity();
         }
+        const bool was = m_pulls.Moving() != nullptr;
+        RECT cover{};
+        if (HWND front = above ? above : GetForegroundWindow(); front && !IsOurs(front)) {
+            cover = IsIconic(front) || FAILED(DwmGetWindowAttribute(front, DWMWA_EXTENDED_FRAME_BOUNDS, &cover, sizeof(cover))) ? m_pulls.PlaceOf(front) : cover;
+        }
         for (HWND window : todo.send) {
-            ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
+            RECT r, both;
+            const LONG some = (LONG)(16 * m_frame.scale);
+            // What will be covered stays until then, so that the desktop doesn't show for a moment.
+            if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && (InflateRect(&r, -some, -some), IntersectRect(&both, &r, &cover)) && EqualRect(&both, &r)) {
+                m_leaving.push_back({window, Seconds() + (todo.bring.empty() ? 0.05 : Pulls::Animated() ? 0.62 : 0.25)});
+            } else {
+                m_pulls.Before(window, m_screenRect);
+                ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
+            }
+        }
+        if (!was && m_pulls.Moving()) {
+            ApplyAffinity();
         }
         if (std::exchange(m_side.changed, false) && !m_lastApps.empty() && !m_dragging) {
             Sync(m_lastApps);  // What's there isn't in the dock too.
@@ -837,6 +870,49 @@ class Shell {
             m_apps.Hurry();
             if (!m_lastApps.empty() && !m_dragging) {
                 Sync(m_lastApps);
+            }
+        }
+    }
+    // Before one comes back: next to the strip and not under it, as moving it later is seen.
+    void Prepare(HWND window) {
+        WINDOWPLACEMENT p{};
+        p.length = sizeof(p);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (!IsIconic(window) || !GetWindowPlacement(window, &p) || !GetMonitorInfoW(m_monitor, &mi)) {
+            return;
+        }
+        if (p.flags & WPF_RESTORETOMAXIMIZED) {
+            m_pulls.SetPlace(window, mi.rcWork);
+            return;
+        }
+        const bool right = m_frame.side == DockSide::kLeft;
+        const LONG room = (LONG)std::ceil(SideStrip::kColumn * m_frame.scale), from = m_screenRect.left + (right ? 0 : room), to = m_screenRect.right - (right ? room : 0);
+        RECT was = m_pulls.PlaceOf(window);
+        const LONG by = right ? std::min(0L, to - was.right) : std::max(0L, from - was.left);
+        if (!by || was.right - was.left > to - from || m_movedAside.contains(window) || IsRectEmpty(&was)) {
+            return;
+        }
+        m_movedAside[window] = {Seconds(), 1};
+        OffsetRect(&p.rcNormalPosition, by, 0);
+        OffsetRect(&was, by, 0);
+        p.showCmd = SW_SHOWMINNOACTIVE;
+        p.flags |= WPF_ASYNCWINDOWPLACEMENT;
+        if (SetWindowPlacement(window, &p)) {
+            m_pulls.SetPlace(window, was);
+        }
+    }
+    void LetGo(double now) {
+        for (size_t i = 0; i < m_leaving.size();) {
+            const auto [window, at] = m_leaving[i];
+            if (now < at) {
+                i++;
+                continue;
+            }
+            m_leaving.erase(m_leaving.begin() + i);
+            if (IsWindow(window) && !IsIconic(window) && m_sideList.IsSent(window)) {
+                m_silent.push_back(window);
+                ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
             }
         }
     }
@@ -855,27 +931,7 @@ class Shell {
         }
     }
     // What's maximized gets smaller by the strip, so that both can be seen.
-    void MakeRoom(double now) {
-        MONITORINFO mi{};
-        mi.cbSize = sizeof(mi);
-        const bool right = m_frame.side == DockSide::kLeft;
-        const LONG room = m_sideOn ? (LONG)std::ceil(SideStrip::kColumn * m_frame.scale) : 0;
-        if (g_testDraw || g_film || now < m_roomAt || !GetMonitorInfoW(m_monitor, &mi)) {
-            return;
-        }
-        RECT r = mi.rcWork;
-        (right ? r.right : r.left) = right ? m_screenRect.right - room : m_screenRect.left + room;
-        if (EqualRect(&r, &mi.rcWork)) {
-            m_roomTries = 0;
-            return;
-        }
-        // Something else may want it otherwise. It isn't fought over all the time.
-        m_roomAt = now + (++m_roomTries > 4 ? 60 : 1);
-        // Nobody is told: Explorer would count it anew without us. Windows that are already
-        // maximized are moved by MoveAside.
-        const bool done = SystemParametersInfoW(SPI_SETWORKAREA, 0, &r, 0);
-        Log(Format(L"Room for the windows on the side: %d, was %d-%d, %d", room, mi.rcWork.left, mi.rcWork.right, done));
-    }
+    int SideRoom() const { return m_sideOn && !g_film ? (int)std::ceil(SideStrip::kColumn * m_frame.scale) : 0; }
     // Returns whether it goes away from the strip. Each is only moved once, as it can be
     // put there on purpose too.
     bool MoveAside(HWND window, const RECT& seen, double now) {
@@ -910,8 +966,8 @@ class Shell {
     void BringAll() {
         if (m_sideOn) {
             m_sideOn = false;
-            m_roomAt = 0;
-            MakeRoom(Seconds());
+            m_sideSpace.Remove();
+            m_spaceLookAt = Seconds() + 2;
             // Windows doesn't give the room back to all that are maximized by itself.
             const LONG room = (LONG)std::ceil(SideStrip::kColumn * m_frame.scale);
             for (auto& [window, moved] : m_movedAside) {
@@ -928,6 +984,7 @@ class Shell {
             ShowWindowAsync(window, SW_SHOWNOACTIVATE);
         }
         m_side.Hide();
+        m_leaving.clear();
         m_sideOn = m_sideCovered = false;
         m_sideFront = nullptr;
         m_sideAt = 0;
@@ -1439,10 +1496,11 @@ class Shell {
             }
         }
         m_bottomSpace.Set(m_input, m_frame.side == DockSide::kBottom ? ABE_BOTTOM : m_frame.side == DockSide::kLeft ? ABE_LEFT : ABE_RIGHT, m_screenRect, DockSpace());
+        m_sideSpace.Set(m_room, m_frame.side == DockSide::kLeft ? ABE_RIGHT : ABE_LEFT, m_screenRect, SideRoom());
         MONITORINFO mi{};
         mi.cbSize = sizeof(mi);
         if (GetMonitorInfoW(m_monitor, &mi)) {
-            Log(Format(L"Free area: %d-%d of %d-%d", mi.rcWork.top, mi.rcWork.bottom, m_screenRect.top, m_screenRect.bottom));
+            Log(Format(L"Free area: %d-%d of %d-%d, from %d to %d", mi.rcWork.top, mi.rcWork.bottom, m_screenRect.top, m_screenRect.bottom, mi.rcWork.left, mi.rcWork.right));
         }
         m_spaceLookAt = Seconds() + 2;
     }
@@ -1461,6 +1519,7 @@ class Shell {
         const int dock = DockSpace();
         free.top += m_bar.Height();
         m_frame.side == DockSide::kBottom ? free.bottom -= dock : m_frame.side == DockSide::kLeft ? free.left += dock : free.right -= dock;
+        (m_frame.side == DockSide::kLeft ? free.right : free.left) += m_frame.side == DockSide::kLeft ? -SideRoom() : SideRoom();
         if (mi.rcWork.top >= free.top && mi.rcWork.bottom <= free.bottom && mi.rcWork.left >= free.left && mi.rcWork.right <= free.right) {
             m_spaceTries = 0;
             if (m_spaceTaken) {
@@ -1482,6 +1541,7 @@ class Shell {
             Log(Format(L"No space yet: %d-%d, try %d, asked for %d-%d", mi.rcWork.top, mi.rcWork.bottom, m_spaceTries, top.top, top.bottom));
             m_topSpace.Remove();
             m_bottomSpace.Remove();
+            m_sideSpace.Remove();
             UpdateSpace();
         } else {
             m_spaceLookAt = Seconds() + 15;
@@ -1514,6 +1574,7 @@ class Shell {
             m_slowAt = 0;
             m_topSpace.Forget();
             m_bottomSpace.Forget();
+            m_sideSpace.Forget();
             m_spaceAt = Seconds() + 1.5;
             m_trayTryAt = Seconds() + 6;  // After it has given the space.
             return 0;
@@ -1748,6 +1809,7 @@ class Shell {
             // Windows doesn't move the space along with the edges.
             m_topSpace.Remove();
             m_bottomSpace.Remove();
+            m_sideSpace.Remove();
         }
         m_screenRect = mi.rcMonitor;
         const SIZE all = m_frame.Window();
@@ -2782,6 +2844,7 @@ class Shell {
         m_smooth.Mark(Evenness::kTarget);
         Animate(now, dt, tray);
         m_smooth.Mark(Evenness::kDock);
+        LetGo(now);
         m_pulls.Step();
         ShowMinis();
         m_smooth.Mark(Evenness::kMinis);
@@ -2989,6 +3052,9 @@ class Shell {
                     }
                 }
             }
+        }
+        if (m_side.IsShown() && StayOnTop(m_side.Window(), m_side.Column())) {
+            m_side.Raise();
         }
         const bool raised = g_settings.menuBar && StayOnTop(m_bar.Window(), m_bar.Area());
         if (g_settings.island && (raised || StayOnTop(m_island.Touch(), m_island.Area()))) {
@@ -3383,8 +3449,9 @@ class Shell {
     double m_sideAt = 0;
     bool m_sideOn = false, m_sideCovered = false;
     std::map<HWND, std::pair<double, int>> m_movedAside;
-    double m_roomAt = 0;
-    int m_roomTries = 0;
+    HWND m_room = nullptr;
+    std::vector<std::pair<HWND, double>> m_leaving;  // Those that go once they're covered.
+    std::vector<HWND> m_silent;
     Switcher m_switcher;
     Clips m_clips;
     Banner m_banner;
@@ -3393,7 +3460,7 @@ class Shell {
     std::vector<AppItem> m_lastApps;
     double m_openAt = 0, m_pasteAt = 0;
     Settings m_was;
-    edges::Space m_topSpace, m_bottomSpace;
+    edges::Space m_topSpace, m_bottomSpace, m_sideSpace;
     std::vector<DockItem> m_items;
     DockFrame m_frame;
     Spring m_amount, m_labelShown, m_away;
