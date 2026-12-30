@@ -129,10 +129,7 @@ class Pulls {
     void Look(const std::vector<HWND>& windows) {
         const bool own = Animated();
         for (HWND window : windows) {
-            RECT r;
-            if (!IsIconic(window) && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) {
-                m_places[window] = r;
-            }
+            See(window);
             if (own != m_tamed.contains(window)) {
                 Tame(window, own);
                 own ? (void)(m_tamed[window] = true) : (void)m_tamed.erase(window);
@@ -141,15 +138,22 @@ class Pulls {
         std::erase_if(m_places, [](auto& one) { return !IsWindow(one.first); });
         std::erase_if(m_tamed, [](auto& one) { return !IsWindow(one.first); });
     }
+    void See(HWND window) {
+        Place p;
+        if (!IsIconic(window) && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &p.seen, sizeof(p.seen))) && GetWindowRect(window, &p.real) && !IsIconic(window)) {
+            m_places[window] = p;
+        }
+    }
     static bool Animated() {
         BOOL on = TRUE;
         SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
         return on && g_settings.minimize != kNone && !g_testDraw;
     }
-    // Where it was, or will be.
+    // Where it was, or will be: what's seen of it, without its invisible borders.
     RECT PlaceOf(HWND window) const {
-        if (const auto at = m_places.find(window); at != m_places.end()) {
-            return at->second;
+        const auto known = m_places.find(window);
+        if (known != m_places.end() && (known->second.sure || !IsIconic(window))) {
+            return known->second.seen;
         }
         WINDOWPLACEMENT placement{};
         placement.length = sizeof(placement);
@@ -157,23 +161,32 @@ class Pulls {
         mi.cbSize = sizeof(mi);
         RECT r{};
         if (GetWindowPlacement(window, &placement) && GetMonitorInfoW(MonitorFromRect(&placement.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mi)) {
-            r = placement.rcNormalPosition;
-            OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
             if (placement.flags & WPF_RESTORETOMAXIMIZED) {
-                r = mi.rcWork;
+                return mi.rcWork;
+            }
+            // It's told from the corner of the free area, which may have changed since.
+            r = placement.rcNormalPosition;
+            if (!(GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) {
+                OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+            }
+            if (known != m_places.end()) {
+                const RECT b = known->second.Borders();
+                r = {r.left + b.left, r.top + b.top, r.right - b.right, r.bottom - b.bottom};
             }
         }
         return r;
     }
 
     // Where one will be, when that's known better.
-    void SetPlace(HWND window, const RECT& place) { m_places[window] = place; }
+    void SetPlace(HWND window, const RECT& place) {
+        Place& p = m_places[window];
+        const RECT b = p.Borders();
+        p.seen = place, p.real = {place.left - b.left, place.top - b.top, place.right + b.right, place.bottom + b.bottom};
+        p.sure = true;
+    }
     // It's about to be minimized, so its picture is there before it goes.
     bool Before(HWND window, const RECT& screen) {
-        RECT r;
-        if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) {
-            m_places[window] = r;
-        }
+        See(window);
         if (!Start(window, false, screen)) {
             return false;
         }
@@ -209,6 +222,16 @@ class Pulls {
         }
         if (move->size.cx <= 0 || move->size.cy <= 0) {
             return false;
+        }
+        // Its picture has the invisible borders, and where it goes has not.
+        move->part = {0, 0, move->size.cx, move->size.cy};
+        if (const auto known = m_places.find(window); known != m_places.end()) {
+            const RECT b = known->second.Borders();
+            const LONG w = place.right - place.left + b.left + b.right, h = place.bottom - place.top + b.top + b.bottom;
+            if (std::abs(w - move->size.cx) <= 2 && std::abs(h - move->size.cy) <= 2) {
+                move->part = {b.left, b.top, move->size.cx - b.right, move->size.cy - b.bottom};
+            }
+            known->second.sure = false;
         }
         Put(*move, out ? 1.0f : 0.0f, true);  // There before the real one goes.
         if (!m_shown) {
@@ -342,11 +365,12 @@ class Pulls {
    private:
     struct Move {
         HWND window;
-        bool out = false, waits = false, fixed = false;
+        bool out = false, waits = false, fixed = false, soon = false;
         std::function<void()> done;
         RECT screen{};
         Box place, goal;
         SIZE size{};
+        RECT part{};  // Of its picture.
         std::vector<HTHUMBNAIL> pictures;
         double startedAt = 0, shownAt = 0, landedAt = 0;
         // Its last look, over it until it has drawn itself again.
@@ -422,11 +446,20 @@ class Pulls {
         DwmGetWindowAttribute(move.window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
         if (!move.thereAt) {
             move.thereAt = now;
+            const RECT& still = move.shot->Rect();
+            RECT want;
+            IntersectRect(&want, &r, &move.screen);
+            if (!EqualRect(&want, &still)) {
+                Log(Format(L"It's at %ld,%ld,%ld,%ld and not at %ld,%ld,%ld,%ld", want.left, want.top, want.right, want.bottom, still.left, still.top, still.right, still.bottom));
+                const LONG apart = std::max({std::abs(want.left - still.left), std::abs(want.top - still.top), std::abs(want.right - still.right), std::abs(want.bottom - still.bottom)});
+                // Two different pictures over each other look worse than a short change.
+                move.soon = apart > 2;
+            }
         } else if (now - move.thereAt > 0.08 && !EqualRect(&r, &move.there)) {
             return true;  // It's moved already.
         }
         move.there = r;
-        const float gone = (float)((now - move.thereAt - 0.16) / 0.12);
+        const float gone = (float)((now - move.thereAt - (move.soon ? 0.10 : 0.16)) / (move.soon ? 0.03 : 0.12));
         move.cover->Fade(1 - gone);
         return gone >= 1;
     }
@@ -443,13 +476,13 @@ class Pulls {
             const float k = Smooth(t);
             const Box& a = move.place, &b = move.goal;
             const Box here{a.left + (b.left - a.left) * k, a.top + (b.top - a.top) * k, a.right + (b.right - a.right) * k, a.bottom + (b.bottom - a.bottom) * k};
-            PictureHost::Put(move.pictures[0], Rounded(here, move.screen.left, move.screen.top), 255, nullptr, now);
+            PictureHost::Put(move.pictures[0], Rounded(here, move.screen.left, move.screen.top), 255, &move.part, now);
             return;
         }
         const auto strips = PullWindow(move.place, move.goal, t, (int)move.pictures.size(), side);
         for (size_t i = 0; i < strips.size(); i++) {
             const Strip& s = strips[i];
-            const LONG w = move.size.cx, h = move.size.cy;
+            const LONG w = move.part.right - move.part.left, h = move.part.bottom - move.part.top;
             RECT part{0, 0, w, h};
             if (side == DockSide::kBottom) {
                 part.top = std::lround(s.from * h), part.bottom = std::lround(s.to * h);
@@ -458,6 +491,7 @@ class Pulls {
             } else {
                 part.left = std::lround((1 - s.to) * w), part.right = std::lround((1 - s.from) * w);
             }
+            OffsetRect(&part, move.part.left, move.part.top);
             PictureHost::Put(move.pictures[i], Rounded(s.place, move.screen.left, move.screen.top), 255, &part, now);
         }
     }
@@ -467,6 +501,15 @@ class Pulls {
     RECT m_area{};
     std::vector<std::unique_ptr<Move>> m_moves;
     std::map<HWND, Shown> m_minis;
-    std::map<HWND, RECT> m_places;
+    struct Place {
+        RECT seen{}, real{};
+        bool sure = false;  // For the next time that it's shown.
+        // For who has none, like most windows without a title bar of Windows.
+        RECT Borders() const {
+            const RECT b{seen.left - real.left, seen.top - real.top, real.right - seen.right, real.bottom - seen.bottom};
+            return std::min({b.left, b.top, b.right, b.bottom}) >= 0 && std::max({b.left, b.top, b.right, b.bottom}) <= 40 ? b : RECT{};
+        }
+    };
+    std::map<HWND, Place> m_places;
     std::map<HWND, bool> m_tamed;
 };

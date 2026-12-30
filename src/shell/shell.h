@@ -200,6 +200,7 @@ class Shell {
             return item ? item->app.icon : nullptr;
         };
         m_side.isMoving = [this](HWND window) { return m_pulls.IsMoving(window); };
+        m_side.isLeaving = [this](HWND window) { return std::any_of(m_leaving.begin(), m_leaving.end(), [&](auto& one) { return one.first == window; }) || std::find(m_silent.begin(), m_silent.end(), window) != m_silent.end(); };
         m_side.choose = [this](unsigned id) { Rearrange(m_sideList.Choose(id)); };
         m_side.join = [this](unsigned id) { Rearrange(m_sideList.Join(id)); };
         m_side.menu = [this](unsigned id, POINT at) { OpenSideMenu(id, at); };
@@ -834,6 +835,11 @@ class Shell {
             Prepare(window);  // All of them, as where they'll be is needed below.
         }
         const HWND above = todo.front ? todo.front : todo.bring.empty() ? nullptr : todo.bring.back();
+        RECT cover{};
+        if (HWND front = above ? above : GetForegroundWindow(); front && !IsOurs(front)) {
+            cover = IsIconic(front) || FAILED(DwmGetWindowAttribute(front, DWMWA_EXTENDED_FRAME_BOUNDS, &cover, sizeof(cover))) ? m_pulls.PlaceOf(front) : cover;
+        }
+        const bool was = m_pulls.Moving() != nullptr;
         for (size_t i = 0; i < todo.bring.size(); i++) {
             const HWND window = todo.bring[i];
             if (!todo.front && i + 1 == todo.bring.size()) {
@@ -849,11 +855,6 @@ class Shell {
         m_side.Place(m_screenRect, free, m_frame.scale, m_frame.side == DockSide::kLeft);
         if (m_side.Sync(m_sideList)) {
             ApplyAffinity();
-        }
-        const bool was = m_pulls.Moving() != nullptr;
-        RECT cover{};
-        if (HWND front = above ? above : GetForegroundWindow(); front && !IsOurs(front)) {
-            cover = IsIconic(front) || FAILED(DwmGetWindowAttribute(front, DWMWA_EXTENDED_FRAME_BOUNDS, &cover, sizeof(cover))) ? m_pulls.PlaceOf(front) : cover;
         }
         for (HWND window : todo.send) {
             RECT r, both;

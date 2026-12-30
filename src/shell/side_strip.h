@@ -11,6 +11,7 @@ class SideStrip {
    public:
     std::function<std::shared_ptr<IconImage>(HWND)> iconOf;
     std::function<bool(HWND)> isMoving;      // On its way here or back.
+    std::function<bool(HWND)> isLeaving;     // Still there, but will be covered in a moment.
     std::function<void(unsigned)> choose, join;
     std::function<void(unsigned, POINT)> menu;
 
@@ -175,7 +176,7 @@ class SideStrip {
             }
             for (size_t k = 0; k < tile.windows.size(); k++) {
                 // Until the real one is gone, or while it's on its way, it isn't here too.
-                const bool there = g_testDraw || (IsIconic(tile.windows[k]) && !isMoving(tile.windows[k]));
+                const bool there = g_testDraw || (IsIconic(tile.windows[k]) && !isMoving(tile.windows[k])) || isLeaving(tile.windows[k]);
                 if (there != tile.there[k]) {
                     tile.there[k] = there;
                     m_put = m_paint = true;
