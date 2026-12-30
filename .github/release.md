@@ -1,3 +1,5 @@
+**Furtheris is still in beta**, so expect some bugs. [Reports](https://github.com/janu832/furtheris/issues) help a lot.
+
 Open `Furtheris.exe`. It asks about every change, and all of them can be undone. Over an older version, it only updates.
 
 **Fixed**
