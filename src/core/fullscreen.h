@@ -22,6 +22,12 @@ inline bool Covers(HWND window, const RECT& screen) {
            r.right >= screen.right && r.bottom >= screen.bottom && !IsOverlay(window);
 }
 
+// What browsers and apps like them are made of. They fill the screen with a film or a page,
+// and everything else that does is taken for a game.
+inline bool IsBrowser(const std::wstring& windowClass) {
+    return windowClass == L"MozillaWindowClass" || windowClass.starts_with(L"Chrome_WidgetWin_");
+}
+
 // A game that has the graphics card for itself. Explorer knows, and it can be busy, so
 // it's asked by a thread that nobody waits for.
 inline bool IsExclusive() {

@@ -6,6 +6,8 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 - A window that comes back from the side is exactly where it was, also when it was snapped to an edge
 - Its last picture stays until the app has drawn itself again, so that it isn't seen waking up
 - With windows on the side, choosing or saving a file no longer sends away the app that asked for it. If that app is minimized meanwhile, the choice waits and comes back with it
+- The search (Alt+Space) no longer stutters while results come in
+- A game that fills the screen gets Alt+Space itself. Over a film in a browser it still opens the search
 - The gallery of widgets, some widgets and a chart were still blue
 - With widgets on the desktop, Furtheris kept its memory on the graphics card during games. Now games get it back
 - World clocks have an edge where their face has the color of the card

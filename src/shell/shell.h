@@ -1409,12 +1409,17 @@ class Shell {
         pinned.push_back(std::move(item));
         m_apps.SetPinned(std::move(pinned));
     }
-    void SetShortcuts() {
+    // A game gets Alt+Space itself. Over a film it still opens the search.
+    bool IsGame(HWND filling) const { return filling && !IsOurs(filling) && (fullscreen::IsExclusive() || !fullscreen::IsBrowser(windows::ClassOf(filling))); }
+    void SetSearchKey() {
         UnregisterHotKey(m_input, 2);
-        m_settingsWindow.searchTaken = g_settings.search && !RegisterHotKey(m_input, 2, MOD_ALT | MOD_NOREPEAT, VK_SPACE);
+        m_settingsWindow.searchTaken = g_settings.search && !m_inGame && !RegisterHotKey(m_input, 2, MOD_ALT | MOD_NOREPEAT, VK_SPACE);
         if (m_settingsWindow.searchTaken) {
             Log(L"Alt+Space is taken by another app");
         }
+    }
+    void SetShortcuts() {
+        SetSearchKey();
         for (auto [id, with, key, on] : {std::tuple{3, MOD_WIN, WinKeys::kStart, g_settings.launchpad}, {4, MOD_WIN, WinKeys::kNotes, g_settings.notifications}, {5, MOD_WIN, WinKeys::kClips, g_settings.clips},
                                          {6, MOD_WIN, WinKeys::kWindows, g_settings.overview}, {7, MOD_ALT, WinKeys::kChosen, g_settings.tabs != 0}, {8, MOD_ALT | MOD_SHIFT, WinKeys::kChosen, g_settings.tabs != 0}, {9, 0, WinKeys::kLook, g_settings.ownApps}, {10, MOD_WIN, WinKeys::kWidgets, g_settings.gallery}}) {
             UnregisterHotKey(m_input, id);
@@ -1682,7 +1687,9 @@ class Shell {
                 if (wParam == 1) {
                     m_quit = true;
                 } else if (wParam == 2) {
-                    OpenSearch();
+                    if (!IsGame(Filling())) {  // One may have just started.
+                        OpenSearch();
+                    }
                 } else if (wParam == 3) {
                     OpenApps();
                 } else if (wParam == 4) {
@@ -2093,6 +2100,11 @@ class Shell {
                 Log(window ? Format(L"Fills the screen: %s, %s, style %08X %08X%s", path.substr(path.rfind(L'\\') + 1).c_str(), windows::ClassOf(window).c_str(), (UINT)GetWindowLongW(window, GWL_STYLE), (UINT)GetWindowLongW(window, GWL_EXSTYLE), alone ? L", alone" : L"")
                            : L"Nothing fills the screen anymore, in front: " + windows::ClassOf(GetForegroundWindow()));
             }
+        }
+        if (const bool game = IsGame(window); game != m_inGame) {
+            m_inGame = game;
+            SetSearchKey();
+            Log(game ? L"Alt+Space is left to the game" : L"Alt+Space opens the search again");
         }
         if (fullscreen != m_fullscreen) {
             SetFullscreen(fullscreen);
@@ -3511,6 +3523,7 @@ class Shell {
     double m_insideAt = 0, m_wallpaperAt = 0, m_mouseAt = 0, m_forwardUntil = 0;
     int m_insideStep = 0, m_slowStep = kSlowSteps - 1;
     bool m_alone = false;  // A game has the screen for itself.
+    bool m_inGame = false;  // Or just fills it.
     Evenness m_smooth{L"Desktop"};
     Under m_under;
     std::wstring m_wallpaper;
