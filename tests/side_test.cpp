@@ -1,3 +1,4 @@
+#include "../src/shell/side_cards.h"
 #include "../src/shell/side_list.h"
 #include <cstdio>
 #include <cstdlib>
@@ -40,6 +41,23 @@ struct Desktop {
 };
 
 int wmain() {
+    // Turned: the side at the edge of the screen keeps its height, the other one gets lower.
+    for (bool right : {false, true}) {
+        for (float turn : {0.0f, 0.5f, 1.0f}) {
+            const Box to{20, 300, 158, 390};
+            const D3DMATRIX m = SideCards::Turned({148, 96}, to, turn, right);
+            auto at = [&](float x, float y) {
+                const float* a = (const float*)&m;
+                const float w = x * a[3] + y * a[7] + a[15];
+                return std::pair{(x * a[0] + y * a[4] + a[12]) / w, (x * a[1] + y * a[5] + a[13]) / w};
+            };
+            auto is = [](std::pair<float, float> p, float x, float y) { return std::fabs(p.first - x) < 0.02f && std::fabs(p.second - y) < 0.02f; };
+            const float low = 90 * (1 - SideCards::kFar) * turn / 2, less = 138 * (1 - SideCards::kWide) * turn;
+            const float l = right ? 148.0f : 0.0f, f = right ? 0.0f : 148.0f, edge = right ? to.right : to.left, far_ = right ? to.left + less : to.right - less;
+            CHECK(is(at(l, 0), edge, to.top) && is(at(l, 96), edge, to.bottom));
+            CHECK(is(at(f, 0), far_, to.top + low) && is(at(f, 96), far_, to.bottom - low));
+        }
+    }
     Desktop d;
     d.Open(1, L"mail"), d.Open(2, L"chat"), d.Open(3, L"web"), d.Open(4, L"web");
     d.Run();
