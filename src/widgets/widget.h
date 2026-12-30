@@ -155,7 +155,8 @@ class DesktopWidget {
     }
 
     // Whether it needs every frame, and not only one now and then.
-    bool IsBusy() const { return m_drag != kNone || !m_shown.IsAt(1, 0.004f) || (m_hover.x > 0 && m_hover.x < 1); }
+    // One that isn't on the desktop needs none at all.
+    bool IsBusy() const { return m_drag != kNone || (m_shown.x != 0 && m_shown.x != 1) || (m_hover.x > 0 && m_hover.x < 1); }
 
     HRESULT Draw(Compositor& c) {
         m_dirty = false;
