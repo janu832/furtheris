@@ -921,8 +921,12 @@ class Shell {
         if (by) {
             m_movedAside[window] = {Seconds(), 1};
         }
-        OffsetRect(&p.rcNormalPosition, by, 0);
         OffsetRect(&was, by, 0);
+        if (m_pulls.WasSnapped(window)) {
+            m_pulls.SetPlace(window, was);  // It's moved under its picture, and would come back unsnapped otherwise.
+            return;
+        }
+        OffsetRect(&p.rcNormalPosition, by, 0);
         p.showCmd = SW_SHOWMINNOACTIVE;
         p.flags |= WPF_ASYNCWINDOWPLACEMENT;
         if (SetWindowPlacement(window, &p)) {
@@ -939,6 +943,7 @@ class Shell {
             m_leaving.erase(m_leaving.begin() + i);
             if (IsWindow(window) && !IsIconic(window) && m_sideList.IsSent(window)) {
                 m_silent.push_back(window);
+                m_pulls.Keep(window);
                 ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
             }
         }

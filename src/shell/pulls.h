@@ -142,8 +142,53 @@ class Pulls {
         Place p;
         if (!IsIconic(window) && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &p.seen, sizeof(p.seen))) && GetWindowRect(window, &p.real) && !IsIconic(window)) {
             p.work = WorkOf(window);
+            p.normal = NormalOf(window), p.zoomed = IsZoomed(window);
+            if (const auto known = m_places.find(window); known != m_places.end()) {
+                p.exact = known->second.exact && EqualRect(&known->second.real, &p.real);
+            }
             m_places[window] = p;
         }
+    }
+    // Right before we minimize it, so it's sure that it comes back to there.
+    void Keep(HWND window) {
+        See(window);
+        if (const auto known = m_places.find(window); known != m_places.end() && !IsIconic(window)) {
+            known->second.exact = !known->second.zoomed;
+        }
+    }
+    // Whether it's still to come back to where it was seen, and not to somewhere that
+    // was chosen since then. What's snapped to an edge only tells where it was before.
+    bool Remembers(HWND window) const {
+        const auto known = m_places.find(window);
+        const RECT normal = NormalOf(window);
+        return known != m_places.end() && !known->second.zoomed && !IsRectEmpty(&known->second.seen) && EqualRect(&known->second.normal, &normal) && !FromOtherSpace(window);
+    }
+    // Then its place for Windows is another one, which isn't to be set.
+    bool WasSnapped(HWND window) const {
+        if (!Remembers(window)) {
+            return false;
+        }
+        const RECT real = m_places.at(window).real;
+        RECT normal = NormalOf(window);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (!GetMonitorInfoW(MonitorFromRect(&real, MONITOR_DEFAULTTONEAREST), &mi)) {
+            return false;
+        }
+        if (!(GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) {
+            OffsetRect(&normal, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+        }
+        return !EqualRect(&normal, &real);
+    }
+    // Returns whether it was somewhere else.
+    static bool PutBack(HWND window, const RECT& real) {
+        RECT now;
+        if (IsRectEmpty(&real) || IsIconic(window) || IsZoomed(window) || !GetWindowRect(window, &now) || EqualRect(&now, &real)) {
+            return false;
+        }
+        const LONG w = real.right - real.left, h = real.bottom - real.top;
+        const bool same = w == now.right - now.left && h == now.bottom - now.top;
+        return SetWindowPos(window, nullptr, real.left, real.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | (same ? SWP_NOSIZE : 0));
     }
     static bool Animated() {
         BOOL on = TRUE;
@@ -164,6 +209,9 @@ class Pulls {
         if (GetWindowPlacement(window, &placement) && GetMonitorInfoW(MonitorFromRect(&placement.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mi)) {
             if (placement.flags & WPF_RESTORETOMAXIMIZED) {
                 return mi.rcWork;
+            }
+            if (Remembers(window)) {
+                return known->second.seen;
             }
             // It's told from the corner of the free area, which may have changed since.
             r = placement.rcNormalPosition;
@@ -200,13 +248,14 @@ class Pulls {
     void SetPlace(HWND window, const RECT& place) {
         Place& p = m_places[window];
         const RECT b = p.Borders();
+        p.normal = NormalOf(window);
         p.seen = place, p.real = {place.left - b.left, place.top - b.top, place.right + b.right, place.bottom + b.bottom};
         p.work = WorkOf(window);
         p.sure = true;
     }
     // It's about to be minimized, so its picture is there before it goes.
     bool Before(HWND window, const RECT& screen) {
-        See(window);
+        Keep(window);
         if (!Start(window, false, screen)) {
             return false;
         }
@@ -245,8 +294,11 @@ class Pulls {
         }
         // Its picture has the invisible borders, and where it goes has not.
         move->part = PartOf(window, move->size);
-        if (const auto known = m_places.find(window); known != m_places.end()) {
-            known->second.sure = false;
+        if (const auto known = m_places.find(window); known != m_places.end() && out) {
+            if (known->second.exact || known->second.sure) {
+                move->back = known->second.real;
+            }
+            known->second.sure = known->second.exact = false;
         }
         Put(*move, out ? 1.0f : 0.0f, true);  // There before the real one goes.
         if (!m_shown) {
@@ -393,6 +445,9 @@ class Pulls {
         std::unique_ptr<Still> cover;
         double restAt = 0, coveredAt = 0, thereAt = 0;
         RECT there{};
+        RECT back{};  // Where it has to be again, if that's sure.
+        double putAt = 0, askedAt = 0, goneAt = 0;
+        Settled settled;
         ~Move() {
             for (HTHUMBNAIL picture : pictures) {
                 LivePictures::Drop(picture);
@@ -449,7 +504,7 @@ class Pulls {
         return waited > 0.12;
     }
     // Returns whether it's over.
-    static bool Uncovers(Move& move, double now) {
+    bool Uncovers(Move& move, double now) {
         const bool iconic = IsIconic(move.window);
         if (!move.cover) {
             return now - move.shownAt > (iconic ? 0.6 : 0.09);
@@ -464,8 +519,13 @@ class Pulls {
                 return false;  // Windows doesn't know yet where it is.
             }
             move.thereAt = now;
-        } else if (!move.judged && now - move.thereAt > 0.04) {
-            // Not from the first moment, when it may still be on its way there.
+        } else if (!move.judged && !move.putAt && now - move.thereAt > 0.04 && PutBack(move.window, move.back)) {
+            // Not from the first moment, when it may still be on its way there. Nobody sees
+            // it under its picture.
+            move.putAt = now;
+            Log(Format(L"Put back from %ld,%ld,%ld,%ld to %ld,%ld,%ld,%ld (%s)", r.left, r.top, r.right, r.bottom, move.back.left, move.back.top, move.back.right, move.back.bottom, windows::ClassOf(move.window).c_str()));
+        } else if (!move.judged && now - std::max(move.thereAt, move.putAt) > (move.putAt && EqualRect(&r, &move.there) ? 0.25 : 0.04)) {
+            // One that has just woken up may take a while to go.
             move.judged = true;
             const RECT& still = move.shot->Rect();
             RECT want;
@@ -479,15 +539,48 @@ class Pulls {
                 // Two different pictures over each other look worse than a short change.
                 move.soon = apart > 2;
             }
-        } else if (now - move.thereAt > 0.08 && !EqualRect(&r, &move.there)) {
+        } else if (move.judged && now - move.thereAt > 0.08 && !EqualRect(&r, &move.there)) {
             return true;  // It's moved already.
         }
+        if (!move.judged && move.putAt) {
+            return false;  // `there` is from before.
+        }
         move.there = r;
-        const float gone = (float)((now - move.thereAt - (move.soon ? 0.10 : 0.16)) / (move.soon ? 0.03 : 0.12));
+        if (!move.judged) {
+            return false;
+        }
+        if (!move.goneAt) {
+            const double since = now - move.thereAt;
+            if (!move.soon) {
+                // How it looks under its picture. An app that wakes up shows nothing at first.
+                if (const float apart = move.shot->Under(); apart >= 0) {
+                    move.settled.Add(apart);
+                    move.askedAt = 0;
+                }
+                if (!move.askedAt) {
+                    std::vector<HWND> ours = past ? past() : std::vector<HWND>{};
+                    ours.push_back(m_all.Window()), ours.push_back(move.cover->Window());
+                    move.askedAt = move.shot->LookUnder(std::move(ours)) ? now : 1e18;
+                }
+            }
+            const bool used = (GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0) && since > 0.16;
+            if (!used && (move.soon ? since < 0.10 : !move.settled.Over(since, move.askedAt < 1e17))) {
+                return false;
+            }
+            move.goneAt = now;
+            Log(Format(L"Uncovered after %.0f ms, %d looks, %.0f%% other", since * 1000, move.settled.looks, std::max(0.0f, move.settled.last) * 100));
+        }
+        const float gone = (float)((now - move.goneAt) / (move.soon || move.settled.likes ? 0.03 : 0.12));
         move.cover->Fade(1 - gone);
         return gone >= 1;
     }
 
+    // As Windows has it, from the corner of the free area.
+    static RECT NormalOf(HWND window) {
+        WINDOWPLACEMENT p{};
+        p.length = sizeof(p);
+        return GetWindowPlacement(window, &p) ? p.rcNormalPosition : RECT{};
+    }
     static RECT WorkOf(HWND window) {
         MONITORINFO mi{};
         mi.cbSize = sizeof(mi);
@@ -533,6 +626,8 @@ class Pulls {
     std::map<HWND, Shown> m_minis;
     struct Place {
         RECT seen{}, real{}, work{};  // The free area is from then.
+        RECT normal{};
+        bool zoomed = false, exact = false;  // Exact: from right before we minimized it.
         bool sure = false;  // For the next time that it's shown.
         // For who has none, like most windows without a title bar of Windows.
         RECT Borders() const {
