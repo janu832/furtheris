@@ -107,14 +107,14 @@ class WidgetGallery : public Panel {
         pen.Line(x + 218 * s, y + 18 * s, x + 218 * s, in.bottom - 18 * s, tone(0.12f), 1);
         pen.Text(NameOf(m_chosen), {x + 238 * s, y + 17 * s, in.right - 20 * s, y + 49 * s}, 19 * s, tone(0.95f), true);
         pen.Text(AboutOf(m_chosen), {x + 238 * s, y + 47 * s, in.right - 20 * s, y + 69 * s}, 13 * s, tone(0.60f));
-        const Color blue = cards::kBlue;
+        const Color accent = theme::kAccent;
         Each([&](int part, const D2D_RECT_F& r) {
             const bool hot = part == m_hot, down = part == m_pressed && hot;
             const float my = (r.top + r.bottom) / 2;
             if (part < kAdd) {
                 const bool on = part == m_chosen;
                 if (on || hot) {
-                    pen.Fill(r, 9 * s, on ? blue : tone(0.08f));
+                    pen.Fill(r, 9 * s, on ? accent : tone(0.08f));
                 }
                 Sign(pen, part, r.left + 18 * s, my, s, on ? Color{1, 1, 1} : tone(0.80f));
                 pen.Text(NameOf(part), {r.left + 36 * s, r.top, r.right - 4 * s, r.bottom - s}, 13.3f * s, on ? Color{1, 1, 1} : tone(0.90f), on);
@@ -138,7 +138,7 @@ class WidgetGallery : public Panel {
                 }
                 pen.Arc(mx, my, 10.5f * s, 0, 2 * glyphs::kPi, tone(0.22f), 1);
                 if (hot || i == (m_chosen ? g_settings.musicTint : g_settings.clockTint)) {
-                    pen.Arc(mx, my, 14 * s, 0, 2 * glyphs::kPi, hot ? tone(0.35f) : blue, 2.2f * s);
+                    pen.Arc(mx, my, 14 * s, 0, 2 * glyphs::kPi, hot ? tone(0.35f) : accent, 2.2f * s);
                 }
             } else if (part >= kLooks) {
                 const int look = part - kLooks;
@@ -153,7 +153,7 @@ class WidgetGallery : public Panel {
                 m_chosen ? look_art::Player(pen, look, 0, 0) : look_art::Clock(pen, look, 0, 0);
                 pen.t->SetTransform(&was);
                 if (there) {
-                    pen.Stroke({r.left - 3 * s, r.top - 3 * s, r.right + 3 * s, r.bottom + 3 * s}, 17 * s, blue, 2.2f * s);
+                    pen.Stroke({r.left - 3 * s, r.top - 3 * s, r.right + 3 * s, r.bottom + 3 * s}, 17 * s, accent, 2.2f * s);
                 }
                 // Take it, or take it away.
                 const float bx = r.right - 3 * s, by = r.top + 3 * s;
@@ -174,7 +174,7 @@ class WidgetGallery : public Panel {
                 }
                 pen.Text(i == 0 ? T(L"Automatyczny") : i == 1 ? T(L"Jasny") : T(L"Ciemny"), {r.left, r.top, r.right, r.bottom - s}, 12 * s, tone(on ? 0.95f : 0.70f), on, Ui::Center);
             } else {
-                pen.Fill(r, 14 * s, {blue.r, blue.g, blue.b, down ? 0.75f : hot ? 0.88f : 1});
+                pen.Fill(r, 14 * s, {accent.r, accent.g, accent.b, down ? 0.75f : hot ? 0.88f : 1});
                 pen.Text(T(L"Gotowe"), {r.left, r.top, r.right, r.bottom - s}, 13 * s, {1, 1, 1}, true, Ui::Center);
             }
         });
