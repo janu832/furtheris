@@ -379,7 +379,11 @@ struct Screen {
         }
         // Now and then all of it, for what opens next.
         m_elsewhere |= elsewhere;
-        if (!complete ? now - m_wholeAt > 300 : m_elsewhere && calm && now - m_wholeAt > wholeEvery) {
+        // With a film playing that would go on forever, so less and less of it while nobody
+        // moves anything.
+        m_calmAt = !calm ? 0 : m_calmAt ? m_calmAt : now;
+        const ULONGLONG every = wholeEvery * (m_calmAt && now - m_calmAt > 4000 ? 5 : 1);
+        if (!complete ? now - m_wholeAt > 300 : m_elsewhere && calm && now - m_wholeAt > every) {
             m_wholeAt = now;
             m_elsewhere = false;
             eye->Look(63, rect, !complete);
@@ -521,6 +525,6 @@ struct Screen {
     int m_moving[Compare::kMost]{};  // How often in a row there was something new.
     int m_emptyFrames = 0;
     std::vector<RECT> m_asked, m_looks;
-    ULONGLONG m_blindAt = 0, m_wholeAt = 0;
+    ULONGLONG m_blindAt = 0, m_wholeAt = 0, m_calmAt = 0;
     bool m_elsewhere = false;
 };

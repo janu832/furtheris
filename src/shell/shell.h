@@ -114,6 +114,10 @@ class Shell {
         for (int id = 1; id <= kLastHotKey; id++) {
             UnregisterHotKey(m_input, id);
         }
+        WTSUnRegisterSessionNotification(m_input);
+        if (m_displayNews) {
+            UnregisterPowerSettingNotification(m_displayNews);
+        }
         SetWindowLongPtrW(m_input, GWLP_USERDATA, 0);
         SetWindowLongPtrW(m_window, GWLP_USERDATA, 0);
         DestroyWindow(m_input);
@@ -158,6 +162,12 @@ class Shell {
         }
         if (!RegisterHotKey(m_input, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'Q')) {
             Log(L"The emergency shortcut is taken by another app");
+        }
+        if (!g_testDraw) {
+            WTSRegisterSessionNotification(m_input, NOTIFY_FOR_THIS_SESSION);
+            // GUID_CONSOLE_DISPLAY_STATE
+            static constexpr GUID kDisplay{0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+            m_displayNews = RegisterPowerSettingNotification(m_input, &kDisplay, DEVICE_NOTIFY_WINDOW_HANDLE);
         }
 
         m_bar.openSearch = [this] { OpenSearch(); };
@@ -1610,6 +1620,20 @@ class Shell {
                 m_bar.Repaint();
                 InvalidateAll();
                 return 0;
+            case WM_WTSSESSION_CHANGE:
+                if (wParam == WTS_SESSION_LOCK || wParam == WTS_CONSOLE_DISCONNECT) {
+                    Asleep(m_screenOff, true);
+                } else if (wParam == WTS_SESSION_UNLOCK || wParam == WTS_CONSOLE_CONNECT) {
+                    Asleep(m_screenOff, false);
+                }
+                return 0;
+            case WM_POWERBROADCAST:
+                if (const auto* news = (const POWERBROADCAST_SETTING*)lParam; wParam == PBT_POWERSETTINGCHANGE && news && news->DataLength >= sizeof(DWORD)) {
+                    DWORD state = 1;  // 0 for off, 2 for dimmed.
+                    memcpy(&state, news->Data, sizeof(state));
+                    Asleep(state == 0, m_lockedAway);
+                }
+                return TRUE;
             case WinKeys::kPose:
                 Pose();
                 return 0;
@@ -1937,6 +1961,13 @@ class Shell {
         POINT cursor{};
         GetCursorPos(&cursor);
         const double now = Seconds();
+        if (g_asleep) {
+            if ((cursor.x == m_lastCursor.x && cursor.y == m_lastCursor.y) || !GetForegroundWindow()) {
+                MsgWaitForMultipleObjectsEx(0, nullptr, 250, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                return;
+            }
+            Asleep(false, false);  // Someone is here, whatever was said.
+        }
         if (cursor.x != m_lastCursor.x || cursor.y != m_lastCursor.y || m_down >= 0) {
             m_lastCursor = cursor;
             m_mouseAt = now;
@@ -2771,6 +2802,18 @@ class Shell {
         windows::Keys({VK_LWIN, 'B'});
     }
 
+    // Nobody sees anything while the screen is off or the computer is locked, so
+    // everything is done a few times per second at most. Alarms still ring.
+    void Asleep(bool screenOff, bool locked) {
+        m_screenOff = screenOff, m_lockedAway = locked;
+        const bool was = g_asleep.exchange(screenOff || locked);
+        if (was && !g_asleep) {
+            m_busyAt = Seconds();
+            m_slowAt = m_targetAt = 0;
+            m_apps.Hurry();
+        }
+    }
+
     bool TrayShown(double now) {
         if (m_trayUntil == 0) {
             return false;
@@ -3420,6 +3463,8 @@ class Shell {
     HWND m_cursorWindow = nullptr;
     std::unique_ptr<DockScene> m_scene;
     const double m_startedAt = Seconds();
+    HPOWERNOTIFY m_displayNews = nullptr;
+    bool m_screenOff = false, m_lockedAway = false;
     double m_retryAt = 0, m_lastTick = 0, m_slowAt = 0, m_targetAt = 0, m_spaceAt = 0, m_trayUntil = 0, m_awakeUntil = 0;
     double m_cycleAt = 0;
     unsigned m_ticks = 0;

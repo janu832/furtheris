@@ -193,6 +193,9 @@ void Free(std::vector<T>& list) {
     std::vector<T>().swap(list);
 }
 
+// While nobody can see anything: the screen is off, or the computer is locked.
+inline std::atomic<bool> g_asleep = false;
+
 inline double Seconds() {
     static const double frequency = [] {
         LARGE_INTEGER f;

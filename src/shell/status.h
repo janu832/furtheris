@@ -260,7 +260,7 @@ class StatusWatcher {
                 // Not over something that was asked for in the meantime.
                 if (m_wanted < 0 && !m_toggleMute) {
                     m_status = s;
-                    m_wake.wait_for(lock, std::chrono::milliseconds(250));
+                    m_wake.wait_for(lock, std::chrono::milliseconds(g_asleep ? 2000 : 250));
                 }
             }
             if (cameras) {

@@ -399,7 +399,7 @@ class AppWatcher {
                 m_fresh = true;
             }
             if (!m_pinsChanged) {
-                m_wake.wait_for(lock, std::chrono::milliseconds(350));
+                m_wake.wait_for(lock, std::chrono::milliseconds(g_asleep ? 3000 : 350));
             }
         }
         lock.unlock();
