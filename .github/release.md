@@ -11,6 +11,7 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 - While the screen is off or the computer is locked, Furtheris does nearly nothing. Alarms still ring
 - While a film plays and nobody moves anything, the glass looks at the whole screen five times less often
 - Everything written and every icon now shares one drawer on the graphics card, which takes less memory, and icons aren't sent to the card again for each drawing
+- Windows of our apps give back most of their memory on the graphics card while they're minimized or wait on the side
 - Apps that keep telling about their icon next to the clock don't make the menu bar draw itself again
 
 For Windows 11 (22H2 or newer, 64-bit). The file isn't signed, so Windows may show a warning.
