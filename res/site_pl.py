@@ -99,7 +99,7 @@ WORDS = [
     ('Real Windows settings, arranged so you can find them.', 'Prawdziwe ustawienia Windows, ułożone tak, żeby dało się je znaleźć.'),
     # Widgets
     ('Widgets, right on the wallpaper', 'Widżety prosto na tapecie'),
-    ('Thirteen of them. Just drag one out.', 'Jest ich trzynaście. Wystarczy przeciągnąć.'),
+    ('Sixteen of them. Just drag one out.', 'Jest ich szesnaście. Wystarczy przeciągnąć.'),
     ('The widget gallery opening, and a calendar being dragged out of it onto the desktop', 'Otwiera się galeria widżetów, a kalendarz zostaje przeciągnięty z niej na pulpit'),
     ('Clock, music, calendar, weather, stocks, reminders, notes, battery, system load, timer, countdown, photo and world clock.', 'Zegar, muzyka, kalendarz, pogoda, giełda, przypomnienia, notatki, bateria, obciążenie systemu, minutnik, odliczanie, zdjęcie i zegar świata.'),
     ('Clock and music, in eleven looks', 'Zegar i muzyka w jedenastu stylach'),
