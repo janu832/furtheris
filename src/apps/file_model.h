@@ -72,6 +72,17 @@ inline std::wstring ParentOf(std::wstring path) {
     return at == 2 ? path.substr(0, 3) : path.substr(0, at);
 }
 
+// What File Explorer has to be started with to show the same. `chosen` may be empty.
+inline std::wstring ForExplorer(const std::wstring& folder, const std::wstring& chosen) {
+    if (!IsReal(folder)) {
+        return folder == kBin ? L"shell:RecycleBinFolder" : L"shell:MyComputerFolder";
+    }
+    if (!chosen.empty() && StrCmpIW(ParentOf(chosen).c_str(), ParentOf(Join(folder, L"x")).c_str()) == 0) {
+        return L"/select,\"" + chosen + L"\"";
+    }
+    return folder.ends_with(L'\\') ? folder : L"\"" + folder + L"\"";  // Not "C:\", as \" could be read as a quote.
+}
+
 // From the top down to `path`.
 inline std::vector<std::wstring> Trail(std::wstring path) {
     std::vector<std::wstring> trail;

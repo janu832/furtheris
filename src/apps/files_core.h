@@ -15,6 +15,7 @@
 #include "file_glyphs.h"
 #include "../shell/dock_folders.h"
 #include "../shell/glass_icons.h"
+#include "hand_back.h"
 #include "system_dialog.h"
 #include "thumbs.h"
 

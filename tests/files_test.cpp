@@ -22,6 +22,10 @@ int wmain() {
     CHECK(files::MatchesName(L"Zdjęcie z Łodzi.JPG", L"łodzi zdj") && !files::MatchesName(L"abc", L"abd"));
     CHECK(!files::ProblemWith(L"a:b").empty() && !files::ProblemWith(L" ").empty() && !files::ProblemWith(L"a.").empty());
     CHECK(files::ProblemWith(L"Umowa (2).docx").empty());
+    CHECK(files::ForExplorer(L"C:\\a b", L"") == L"\"C:\\a b\"" && files::ForExplorer(L"C:\\", L"") == L"C:\\");
+    CHECK(files::ForExplorer(L"C:\\a", L"C:\\a\\b.txt") == L"/select,\"C:\\a\\b.txt\"" && files::ForExplorer(L"C:\\", L"C:\\b") == L"/select,\"C:\\b\"");
+    CHECK(files::ForExplorer(L"C:\\a", L"C:\\c\\b.txt") == L"\"C:\\a\"");  // Found by a search, or in another column.
+    CHECK(files::ForExplorer(files::kHome, L"C:\\") == L"shell:MyComputerFolder" && files::ForExplorer(files::kBin, L"") == L"shell:RecycleBinFolder");
     CHECK(!files::Drives().empty());
 
     WCHAR temp[MAX_PATH];

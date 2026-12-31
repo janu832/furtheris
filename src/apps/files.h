@@ -1880,8 +1880,36 @@ class Files : public FileBrowser, private IDropTarget {
         return true;
     }
 
+    // Furtheris has ended, so File Explorer goes on from here.
+    void HandBack() {
+        if (m_handedBack || m_closeLater) {
+            return;
+        }
+        m_handedBack = true;
+        if (m_pick) {
+            m_left = true;  // The dialog of Windows is there again, and stays.
+        } else {
+            const std::vector<std::wstring> chosen = ChosenPaths();
+            const std::wstring what = files::ForExplorer(Folder(), chosen.size() == 1 ? chosen[0] : L"");
+            SHELLEXECUTEINFOW info{sizeof(info)};
+            info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.lpFile = L"explorer.exe", info.lpParameters = what.c_str();
+            info.nShow = IsIconic(m_window) ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&info)) {
+                Log(Format(L"Couldn't go back to File Explorer: error %u", GetLastError()));
+                m_handedBack = false;
+                return;  // Ours is better than nothing.
+            }
+        }
+        PostMessageW(m_window, WM_CLOSE, 0, 0);
+    }
+
     LRESULT Other(UINT message, WPARAM wParam, LPARAM lParam) override {
         LRESULT result;
+        if (message == handback::Message()) {
+            HandBack();
+            return 0;
+        }
         if (ops::SystemMenu::Message(message, wParam, lParam, result)) {
             return result;
         }
@@ -1984,7 +2012,7 @@ class Files : public FileBrowser, private IDropTarget {
 
     Spring m_across;
     float m_acrossTo = 0;
-    bool m_awake = true, m_hotOpen = false, m_closeLater = false, m_reloading = false;
+    bool m_awake = true, m_hotOpen = false, m_closeLater = false, m_handedBack = false, m_reloading = false;
 
     float m_mouseX = -1, m_mouseY = -1, m_pressX = 0, m_pressY = 0, m_bandX = 0, m_bandY = 0, m_scrollGrip = 0;
     int m_pressItem = -1, m_scrollPane = -1;

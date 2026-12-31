@@ -5,6 +5,7 @@
 #include "airdrop/network.h"
 #include "airdrop/open.h"
 #include "apps/apps.h"
+#include "apps/hand_back.h"
 #include "cursor/host.h"
 #include "frames/test_window.h"
 #include "inside/host.h"
@@ -42,7 +43,10 @@ static void CloseOther(PCWSTR dock, PCWSTR mutex) {
 
 // Open windows of our apps would stay like they were in the version before.
 // The notepad keeps its text, and files that are being copied are finished.
-static void CloseApps() {
+static void CloseApps(bool forGood) {
+    if (forGood) {
+        handback::All();  // What they show stays open in File Explorer.
+    }
     std::vector<HWND> windows;
     for (PCWSTR name : {L"FurtherisSystem", kFilesClass, kNotesClass}) {
         for (HWND window = nullptr; (window = FindWindowExW(nullptr, window, name, nullptr));) {
@@ -135,6 +139,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             toast_window::Hide(false);
             cursor::ShowSystem();
             dialogs::UnhideAll();
+            if (!handback::IsReplaced()) {
+                handback::All();
+            }
         }
         return 0;
     }
@@ -190,10 +197,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         g_settings.Load();
         g_language = g_settings.language;
         setup::Wizard wizard;
-        wizard.stopRunning = [] {
+        wizard.stopRunning = [removes = mode == L"--uninstall"] {
+            const HANDLE replacing = removes ? nullptr : CreateMutexW(nullptr, FALSE, handback::kReplacing);
             CloseAnyVersion();
-            CloseApps();
+            CloseApps(removes);
             taskbar::RestoreAll();
+            if (replacing) {
+                CloseHandle(replacing);
+            }
         };
         result = wizard.Run(mode == L"--setup" ? setup::Wizard::kInstall : mode == L"--update" ? setup::Wizard::kUpdate : setup::Wizard::kRemove);
     } else if (mode == L"--test-window") {
@@ -230,6 +241,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.wHour = (WORD)number(8, 10), t.wMinute = (WORD)number(9, 9), t.wSecond = (WORD)number(10, 36);
         result = FAILED(RenderClock(argv[2], argv[3], t, 1.5f));
     } else {
+        // So that our windows of files stay for this one.
+        const HANDLE replacing = CreateMutexW(nullptr, FALSE, handback::kReplacing);
         CloseAnyVersion();
         if (!g_film) {
             setup::CleanOld();
@@ -240,6 +253,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         // For the old one's watcher, so that it doesn't bring the taskbar back now.
         HANDLE runningToo = CreateMutexW(nullptr, FALSE, legacy::kRunning);
+        if (replacing) {
+            CloseHandle(replacing);
+        }
         edges::Clean();  // After a crash.
         cursor::SystemCursor::Repair();
         if (!g_film && (setup::IsInstalledHere() || setup::Installed().empty())) {
@@ -279,6 +295,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         CloseHandle(running);
         if (runningToo) {
             CloseHandle(runningToo);
+        }
+        if (!watched && !handback::IsReplaced()) {
+            handback::All();  // Otherwise the watcher does it, also after a crash.
         }
         if (!ok) {
             MessageBoxW(nullptr,
