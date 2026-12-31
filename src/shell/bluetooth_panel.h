@@ -93,11 +93,11 @@ class BluetoothPanel : public Panel {
         m_on = {m_state.radio == 1 ? 1.0f : 0.0f, 0};
         m_most = std::clamp((int)(((screen.bottom - y) / scale - 20 - kHead - kFoot) / kRow), 3, 10);
         const float w = kWidth * scale;
-        Show(std::clamp(x - w, screen.left + 10 * scale, screen.right - w - 10 * scale), y, w, High(), (kHead + kFoot + kRow * m_most) * scale, scale, back);
+        Show(std::clamp(x - w, screen.left + 12 * scale, screen.right - w - 12 * scale), y, w, High(), (kHead + kFoot + kRow * m_most) * scale, scale, back);
     }
 
    private:
-    static constexpr float kWidth = 300, kHead = 48, kRow = 40, kFoot = 48;
+    static constexpr float kWidth = 306, kHead = 48, kRow = 40, kFoot = 48;
     enum { kNone = -1, kSwitch = 1000, kSettings };
 
     void Take() {
@@ -171,7 +171,7 @@ class BluetoothPanel : public Panel {
         const D2D_RECT_F in = Inside();
         m_paintedAt = Seconds();
         auto tone = [&](float a) { return Color{ink.r, ink.g, ink.b, ink.a * a}; };
-        pen.Text(L"Bluetooth", {in.left + 16 * s, in.top + 11 * s, in.right - 70 * s, in.top + 38 * s}, 14 * s, ink, true);
+        pen.Text(L"Bluetooth", {in.left + 16 * s, in.top + 11 * s, in.right - 70 * s, in.top + 38 * s}, 14.5f * s, ink, true);
         if (m_state.radio >= 0) {
             glyphs::Switch(pen, in.right - 16 * s, in.top + 25 * s, m_on.x, s, tone(dark ? 0.22f : 0.16f), theme::Accent(), dark);
         }

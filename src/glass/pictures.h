@@ -10,7 +10,7 @@ inline constexpr PCWSTR kHandle = L"FurtherisPicture", kSerial = L"FurtherisPict
 // What's further down in the list is above the others. The first one is an ordinary
 // window, that others can cover.
 inline constexpr PCWSTR kWindow = L"FurtherisSettings";
-inline constexpr PCWSTR kClasses[] = {kWindow, L"FurtherisDock", L"FurtherisMenuBar", L"FurtherisSearch", L"FurtherisControls", L"FurtherisApps", L"FurtherisNotifications", L"FurtherisIsland", L"FurtherisSwitcher", L"FurtherisBanner", L"FurtherisWidgets", L"FurtherisFolder", L"FurtherisTray", L"FurtherisMessage", L"FurtherisShotThumb", L"FurtherisShot", L"FurtherisPopup", L"FurtherisAirDrop", L"FurtherisTransfer"};
+inline constexpr PCWSTR kClasses[] = {kWindow, L"FurtherisDock", L"FurtherisMenuBar", L"FurtherisSearch", L"FurtherisControls", L"FurtherisQuick", L"FurtherisBluetooth", L"FurtherisApps", L"FurtherisNotifications", L"FurtherisIsland", L"FurtherisSwitcher", L"FurtherisBanner", L"FurtherisAirPods", L"FurtherisWidgets", L"FurtherisFolder", L"FurtherisTray", L"FurtherisPrompt", L"FurtherisMessage", L"FurtherisShotThumb", L"FurtherisShot", L"FurtherisPopup", L"FurtherisAirDrop", L"FurtherisTransfer"};
 inline std::atomic<bool> g_wanted = false;
 
 // The copy a window gives away.

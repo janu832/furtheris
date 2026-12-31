@@ -497,12 +497,15 @@ class ScreenRecorder {
         for (int plain = 0; plain < 2 && !m_stop; plain++) {
             std::unique_ptr<Source> source;
             plain ? source = std::make_unique<PlainSource>() : source = std::make_unique<CardSource>(m_wish.monitor);
-            m_frames = 0;
+            m_frames = m_missed = 0;
             m_result = Record(*mf, *source);
             Log(Format(L"Recording by the %s: %d pictures, %d left out, %d x %d, 0x%08X", plain ? L"processor" : L"graphics card", m_frames, m_missed, source->size.cx, source->size.cy, m_result));
-            if (m_frames > 0) {
-                break;  // What's there is kept, also if it broke off.
+            // What's there is kept, also if it broke off. But some encoders only say after a
+            // few pictures that they can't do it.
+            if (m_good && (plain || SUCCEEDED(m_result) || m_frames >= source->Fps())) {
+                break;
             }
+            m_good = false;
             DeleteFileW(m_wish.file.c_str());
         }
         timeBeginSoon(false);

@@ -21,7 +21,7 @@ class MenuBar {
     std::function<MenuEntries()> ownMenu;
     std::function<void(const tray::Icon&, bool right, POINT at)> openPin;  // An app of the user.
     std::function<void()> showTray;
-    std::function<void(POINT)> openBluetooth;  // Below the left end of its sign.
+    std::function<void(POINT)> openBluetooth;  // Where its right corner goes, like that of the network.
     std::function<std::wstring(HWND)> nameOf;
     StatusWatcher* status = nullptr;
 
@@ -556,7 +556,7 @@ class MenuBar {
                 openControls({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});
                 break;
             case kBluetooth:
-                openBluetooth({m_origin.x + (LONG)m_items[i].left, m_origin.y + m_height + (LONG)(7 * m_scale)});
+                openBluetooth({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});
                 break;
             case kNetwork:
                 openNetwork({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});

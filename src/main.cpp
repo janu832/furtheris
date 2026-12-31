@@ -73,8 +73,9 @@ static void CloseApps(bool forGood) {
 }
 
 static void CloseAnyVersion() {
-    CloseOther(legacy::kDock, legacy::kRunning);
+    // This one first: it holds the old name too, and that one would be waited for in vain.
     CloseOther(L"FurtherisDock", L"Local\\FurtherisRunning");
+    CloseOther(legacy::kDock, legacy::kRunning);
 }
 
 // The task that starts us may be missing: it was made by an older version, or not at all.

@@ -189,7 +189,7 @@ class Shell {
         m_bar.openNetwork = [this](POINT at) { OpenQuick(quick::kWifi, at); };
         m_center.openQuick = [this](quick::Page page) { OpenQuick(page, m_controlsAt); };
         m_bar.openBluetooth = [this](POINT at) { OpenBluetooth(at); };
-        m_center.openBluetooth = [this] { OpenBluetooth({m_screenRect.right, m_screenRect.top + m_bar.Height() + (LONG)(7 * m_frame.scale)}); };
+        m_center.openBluetooth = [this] { OpenBluetooth(m_controlsAt); };
         m_podsCard.bluetooth = m_bluetoothPanel.bluetooth = &m_bluetooth;
         m_bluetoothPanel.openCard = [this] { OpenPodsCard(); };
         m_center.status = m_island.status = &m_status;
@@ -1415,7 +1415,7 @@ class Shell {
             return;
         }
         CloseAll();
-        m_bluetoothPanel.Open((float)at.x + 300 * m_frame.scale, (float)at.y, m_screenRect, m_frame.scale, m_bar.Target());
+        m_bluetoothPanel.Open((float)at.x, (float)at.y, m_screenRect, m_frame.scale, m_bar.Target());
     }
     void OpenPodsCard() {
         m_podsCard.Open(m_screenRect, (float)m_screenRect.top + (g_settings.menuBar ? m_bar.Height() : 0) + (m_banner.IsOpen() ? 111 : 9) * m_frame.scale, m_frame.scale);  // Below an alarm.
