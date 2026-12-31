@@ -25,7 +25,8 @@ user's, unless ours is turned on in settings.
 - **All windows** at once (Win+Tab), switching with Alt+Tab, and corners of the screen
   that can do something.
 - **Island** at the top of the screen: the music with its cover and bars that move with
-  the sound, the volume, timers, charging, and where the sound goes. Pointing at it opens a
+  the sound, the volume, timers, charging, where the sound goes, notifications, and the voice
+  channel in Discord. Pointing at it opens a
   player with the volume of every app, or the time with a calendar (`src/shell/island.h`).
 - **Menu bar**: the menus of the app in front, the weather, sound, network, battery, clock,
   and the icons that apps have in the corner of the taskbar (`src/shell/tray.h`). Right
@@ -35,8 +36,12 @@ user's, unless ours is turned on in settings.
   from where Windows keeps them, without changing anything there.
 - **Search** (Alt+Space): apps, files, settings, sums, units, what was copied. The clipboard
   history (Win+V) is only kept in memory.
-- **Control center**: Wi-Fi, Bluetooth, dark mode, brightness, sound, music, pictures
-  and films of the screen, each on a piece of glass of its own.
+- **Control center**: Wi-Fi, Bluetooth, screens, Do Not Disturb, the night light, dark mode,
+  brightness, sound, music, pictures and films of the screen, each on a piece of glass of its own.
+- **AirPods**: a card with the batteries when the case is opened nearby (`src/core/airpods.h`).
+- **AirDrop** with a phone, both ways: it scans a code and uses its browser, on the same
+  network (`src/airdrop`). It's not the one from Apple.
+- **Screenshots and recordings** with a bar of our own (`src/shots`).
 - **Glass cursor** with motion blur, on by default. It runs in a process of its
   own, and the cursor of Windows comes back when that ends for any reason.
 - **Widgets** (Win+W): calendar, weather, stocks, reminders, notes, battery, the load of
@@ -68,7 +73,8 @@ user's, unless ours is turned on in settings.
 
 The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), which gets the place
 rounded to about a kilometer, and the names of cities that are searched for. The stocks widget asks Yahoo for prices, and only if it's on the
-desktop. Once a day, GitHub is asked for a newer version (can be switched off). There's nothing else.
+desktop. Once a day, GitHub is asked for a newer version (can be switched off). There's nothing else. Files for a phone stay in the local network, encrypted, and nothing
+listens there unless AirDrop is open or set to always receive.
 
 Polish and English. The settings are in the menu at the top left.
 

@@ -97,7 +97,7 @@ class BluetoothPanel : public Panel {
     }
 
    private:
-    static constexpr float kWidth = 306, kHead = 48, kRow = 40, kFoot = 48;
+    static constexpr float kWidth = 306, kHead = 48, kRow = 36, kFoot = 48;
     enum { kNone = -1, kSwitch = 1000, kSettings };
 
     void Take() {
@@ -186,8 +186,8 @@ class BluetoothPanel : public Panel {
             if (i == m_hot) {
                 pen.Fill({r.left, r.top + s, r.right, r.bottom - s}, 10 * s, tone(i == m_down ? 0.16f : 0.09f));
             }
-            pen.Dot(x, y, 14 * s, d.connected ? theme::Accent() : tone(dark ? 0.16f : 0.11f));
-            glyphs::Device(pen, d, x, y, 16 * s, d.connected ? Color{1, 1, 1} : tone(0.90f));
+            pen.Dot(x, y, 13 * s, d.connected ? theme::OnWhite() : tone(dark ? 0.16f : 0.11f));
+            glyphs::Device(pen, d, x, y, 15 * s, d.connected ? Color{1, 1, 1} : tone(0.90f));
             const bool busy = m_state.busy.count(d.address), failed = m_state.failed.count(d.address), more = HasMore(i);
             float right = r.right - (more ? 30 : 12) * s;
             if (busy) {
@@ -205,7 +205,7 @@ class BluetoothPanel : public Panel {
                 }
                 glyphs::Chevron(pen, (at.left + at.right) / 2, y, 13 * s, tone(0.60f), false);
             }
-            const float left = x + 24 * s;
+            const float left = x + 23 * s;
             if (failed) {
                 pen.Text(d.name, {left, y - 17 * s, right, y + 1 * s}, 13.5f * s, ink);
                 pen.Text(d.IsAudio() ? T(L"Nie udało się połączyć") : T(L"Połączy się samo, gdy je włączysz"), {left, y - 1 * s, right, y + 16 * s}, 11.5f * s, tone(0.60f));

@@ -231,14 +231,14 @@ class QuickPanel : public Panel {
         if (m_seen.wired) {
             Add({.text = L"Ethernet", .more = T(L"Połączono"), .icon = kIconWired, .on = 1, .click = [this] { Close(), windows::Open(L"ms-settings:network-ethernet"); }});
         } else if (!wifi) {
-            Add({.kind = kNote, .text = m_seen.ready ? T(L"Ten komputer nie jest połączony z siecią.") : T(L"Szukanie…")});
+            Add({.kind = kNote, .text = m_seen.ready ? T(L"Ten komputer nie jest połączony z siecią.") : T(L"Szukanie...")});
         }
         if (wifi && on) {
             if (m_seen.denied) {
                 Add({.kind = kNote, .text = T(L"Windows pokazuje sieci dopiero wtedy, gdy lokalizacja jest włączona.")});
-                Add({.kind = kLink, .text = T(L"Włącz lokalizację…"), .click = [this] { Close(), windows::Open(L"ms-settings:privacy-location"); }});
+                Add({.kind = kLink, .text = T(L"Włącz lokalizację..."), .click = [this] { Close(), windows::Open(L"ms-settings:privacy-location"); }});
             } else if (m_seen.networks.empty()) {
-                Add({.kind = kNote, .text = T(L"Szukanie sieci…")});
+                Add({.kind = kNote, .text = T(L"Szukanie sieci...")});
             }
             int known = 0, others = 0;
             for (const sys::Network& n : m_seen.networks) {
@@ -260,11 +260,11 @@ class QuickPanel : public Panel {
                 }
             }
         }
-        Link(wifi ? T(L"Ustawienia Wi-Fi…") : T(L"Ustawienia sieci…"), wifi ? L"ms-settings:network-wifi" : L"ms-settings:network");
+        Link(wifi ? T(L"Ustawienia Wi-Fi...") : T(L"Ustawienia sieci..."), wifi ? L"ms-settings:network-wifi" : L"ms-settings:network");
     }
     void AddNetwork(const sys::Network& n) {
         const bool coming = !n.connected && n.name == m_wanted;
-        Add({.text = n.name, .more = coming ? T(L"Łączenie…") : L"", .icon = kIconWifi, .on = n.connected, .signal = n.signal, .lock = n.secure, .click = [this, n] { Join(n); }});
+        Add({.text = n.name, .more = coming ? T(L"Łączenie...") : L"", .icon = kIconWifi, .on = n.connected, .signal = n.signal, .lock = n.secure, .click = [this, n] { Join(n); }});
         if (m_joining.name == n.name && !n.name.empty()) {
             Add({.kind = kPasswordRow, .text = n.name});
         }
@@ -350,7 +350,7 @@ class QuickPanel : public Panel {
                 Add({.kind = kNote, .text = names});
             }
         }
-        Link(T(L"Ustawienia ekranów…"), L"ms-settings:display");
+        Link(T(L"Ustawienia ekranów..."), L"ms-settings:display");
     }
 
     void BuildFocus() {
@@ -376,7 +376,7 @@ class QuickPanel : public Panel {
                  set(true, focus::Later(time(nullptr), ignored));
              }});
         Add({.text = T(L"Do wyłączenia"), .on = on && !until, .click = [set] { set(true, 0); }});
-        Link(T(L"Ustawienia skupienia…"), L"ms-settings:focus");
+        Link(T(L"Ustawienia skupienia..."), L"ms-settings:focus");
     }
 
     void LookAtNight() {
@@ -389,7 +389,7 @@ class QuickPanel : public Panel {
         if (!m_nightThere) {
             Add({.kind = kTitle, .text = L"Night Shift"});
             Add({.kind = kNote, .text = T(L"Ta wersja Windows zapisuje światło nocne inaczej, więc można je zmienić tylko w jej ustawieniach.")});
-            Link(T(L"Ustawienia ekranów…"), L"ms-settings:nightlight");
+            Link(T(L"Ustawienia ekranów..."), L"ms-settings:nightlight");
             return;
         }
         using namespace night_light;
@@ -419,7 +419,7 @@ class QuickPanel : public Panel {
         if (m_night.plan == night_light::kTimes) {
             Add({.kind = Kind::kTimes});
         }
-        Link(T(L"Ustawienia ekranów…"), L"ms-settings:display");
+        Link(T(L"Ustawienia ekranów..."), L"ms-settings:display");
     }
     void ChangeTime(int which, int by) {
         int& time = which ? m_night.to : m_night.from;
