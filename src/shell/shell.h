@@ -22,6 +22,7 @@
 #include "search_panel.h"
 #include "../setup/install.h"
 #include "banner.h"
+#include "bluetooth_panel.h"
 #include "clips.h"
 #include "hot_corners.h"
 #include "side_strip.h"
@@ -69,6 +70,7 @@ class Shell {
         m_apps.Stop();
         m_frames.Stop();
         m_status.Stop();
+        m_bluetooth.Stop();
         m_topSpace.Remove();
         m_bottomSpace.Remove();
         m_sideSpace.Remove();
@@ -111,6 +113,8 @@ class Shell {
         m_overview.Destroy();
         m_switcher.Destroy();
         m_banner.Destroy();
+        m_podsCard.Destroy();
+        m_bluetoothPanel.Destroy();
         m_badges.Destroy();
         m_clips.Stop();
         m_bar.Destroy();
@@ -154,7 +158,8 @@ class Shell {
         m_input = CreateWindowExW(ex, wc.lpszClassName, L"Furtheris", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, this);
         if (!m_window || !m_input || !m_bar.Create() || !m_island.Create() || !m_popup.Create() || !m_previews.Create() ||
             !m_search.Create(L"FurtherisSearch") || !m_center.Create(L"FurtherisControls") || !m_launchpad.Create(L"FurtherisApps") || !m_notes.Create(L"FurtherisNotifications") || !m_clock.Create() ||
-            !m_music.Create() || !m_switcher.Create(L"FurtherisSwitcher") || !m_banner.Create(L"FurtherisBanner") || !m_gallery.Create(L"FurtherisWidgets") || !m_folder.Create(L"FurtherisFolder") || !m_message.Create(L"FurtherisMessage") || !m_tray.Create(L"FurtherisTray") || !m_prompt.Create(L"FurtherisPrompt") || !m_quick.Create(L"FurtherisQuick")) {
+            !m_music.Create() || !m_switcher.Create(L"FurtherisSwitcher") || !m_banner.Create(L"FurtherisBanner") || !m_gallery.Create(L"FurtherisWidgets") || !m_folder.Create(L"FurtherisFolder") || !m_message.Create(L"FurtherisMessage") || !m_tray.Create(L"FurtherisTray") || !m_prompt.Create(L"FurtherisPrompt") || !m_quick.Create(L"FurtherisQuick") ||
+            !m_podsCard.Create(L"FurtherisAirPods") || !m_bluetoothPanel.Create(L"FurtherisBluetooth")) {
             Log(Format(L"CreateWindowEx: %u", GetLastError()));
             return false;
         }
@@ -180,6 +185,15 @@ class Shell {
         m_bar.openControls = [this](POINT at) { OpenControls(at); };
         m_bar.openNetwork = [this](POINT at) { OpenQuick(quick::kWifi, at); };
         m_center.openQuick = [this](quick::Page page) { OpenQuick(page, m_controlsAt); };
+        m_bar.openBluetooth = [this](POINT at) { OpenBluetooth(at); };
+        // The control center gets its own way there from another part of 0.60.
+        [this](auto& center) {
+            if constexpr (requires { center.openBluetooth; }) {
+                center.openBluetooth = [this] { OpenBluetooth({m_screenRect.right, m_screenRect.top + m_bar.Height() + (LONG)(7 * m_frame.scale)}); };
+            }
+        }(m_center);
+        m_podsCard.bluetooth = m_bluetoothPanel.bluetooth = &m_bluetooth;
+        m_bluetoothPanel.openCard = [this] { OpenPodsCard(); };
         m_center.status = m_island.status = &m_status;
         m_island.onPress = [this] { CloseAll(); };
         m_island.clocks = &m_ringer.clocks;
@@ -414,6 +428,11 @@ class Shell {
         ShowWindow(m_input, SW_SHOWNOACTIVATE);
         ShowWindow(m_bar.Window(), g_settings.menuBar ? SW_SHOWNOACTIVATE : SW_HIDE);
         m_status.Start();
+        if (g_testDraw || g_studio) {
+            m_bluetooth.Pretend(bluetooth::Watcher::Example());
+        } else {
+            m_bluetooth.Start();
+        }
         ShowIsland();
         m_apps.Start();
         m_notes.Start();
@@ -442,7 +461,7 @@ class Shell {
     // Windows that show what's behind them.
     std::vector<HWND> Glass() const {
         std::vector<HWND> all{m_window, m_input, m_bar.Window(), m_island.Window(), m_island.Touch(), m_popup.Window(), m_search.Window(), m_center.Window(), m_launchpad.Window(), m_notes.Window(), m_settingsWindow.Window(),
-                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_quick.Window(), m_side.Window(), m_side.Front()};
+                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_quick.Window(), m_side.Window(), m_side.Front(), m_podsCard.Window(), m_bluetoothPanel.Window()};
         const std::vector<HWND> frames = m_side.Frames();
         all.insert(all.end(), frames.begin(), frames.end());
         return all;
@@ -584,6 +603,7 @@ class Shell {
             ClosePreviews(0);
             m_pulls.Finish();
             m_banner.Later();
+            m_podsCard.Close(false);
             if (m_glass) {
                 m_glass->StopCapture();
             }
@@ -624,7 +644,7 @@ class Shell {
         }
         ClosePreviews(0.5);
     }
-    std::vector<Panel*> Panels() { return {&m_search, &m_center, &m_launchpad, &m_notes, &m_switcher, &m_gallery, &m_folder, &m_tray, &m_prompt, &m_quick}; }
+    std::vector<Panel*> Panels() { return {&m_search, &m_center, &m_launchpad, &m_notes, &m_switcher, &m_gallery, &m_folder, &m_tray, &m_prompt, &m_quick, &m_bluetoothPanel}; }
 
     // Win+V: what was copied, in the search.
     void OpenClips() {
@@ -1347,6 +1367,59 @@ class Shell {
         }
     }
 
+    // ---- Bluetooth and AirPods ----
+
+    void OpenBluetooth(POINT at) {
+        if (m_bluetoothPanel.IsOpen()) {
+            m_bluetoothPanel.Close();
+            return;
+        }
+        CloseAll();
+        m_bluetoothPanel.Open((float)at.x + 300 * m_frame.scale, (float)at.y, m_screenRect, m_frame.scale, m_bar.Target());
+    }
+    void OpenPodsCard() {
+        m_podsCard.Open(m_screenRect, (float)m_screenRect.top + (g_settings.menuBar ? m_bar.Height() : 0) + (m_banner.IsOpen() ? 111 : 9) * m_frame.scale, m_frame.scale);  // Below an alarm.
+    }
+    void LookAtBluetooth(double now) {
+        m_bluetooth.Rest(g_asleep || m_fullscreen);
+        const unsigned serial = m_bluetooth.Serial();
+        if (serial == m_bluetoothSerial) {
+            return;
+        }
+        m_bluetoothSerial = serial;
+        const bluetooth::State state = m_bluetooth.Get();
+        m_bar.SetBluetooth(state.radio);
+        const bool there = !m_fullscreen && !g_asleep;
+        if (m_bluetooth.TakeOpened() && there && g_settings.airpods && !m_podsCard.IsOpen() && (state.pods.mine || !m_podsCard.refused.count(state.pods.model))) {
+            OpenPodsCard();
+        } else if (m_podsWereOpen && !state.pods.open) {
+            m_podsCard.LeaveSoon();
+        }
+        m_podsWereOpen = state.pods.open;
+
+        // Those that were there from the start are no news.
+        const bluetooth::Device* known = state.Pods();
+        for (const bluetooth::Device& d : state.devices) {
+            if (!d.IsPods()) {
+                continue;
+            }
+            const bool news = d.connected ? m_podsOn.insert(d.address).second : (m_podsOn.erase(d.address), false);
+            if (news && m_podsKnown && there) {
+                m_podsNew = d.address, m_podsNewAt = now, m_podsRing = -2;
+            }
+            // How full they are is sometimes only heard a moment later.
+            const int percent = known && known->address == d.address ? state.pods.Lowest() : d.battery;
+            if (d.connected && d.address == m_podsNew && now - m_podsNewAt < 3.5 && percent != m_podsRing && there) {
+                m_podsRing = percent;
+                m_island.SetCard(airpods::ConnectedCard(d.name, airpods::ShapeOf(d.product, d.name), percent, m_frame.scale));
+            } else if (!d.connected && d.address == m_podsNew) {
+                m_podsNew = 0;
+                m_island.RemoveCard(L"airpods");
+            }
+        }
+        m_podsKnown |= state.radio >= 0;
+    }
+
     // ---- A quick look at what's chosen on the desktop ----
 
     void LookAtDesktop() {
@@ -1749,6 +1822,9 @@ class Shell {
                     Asleep(m_screenOff, false);
                 }
                 return 0;
+            case WM_DEVICECHANGE:
+                m_bluetooth.Changed();
+                return TRUE;
             case WM_POWERBROADCAST:
                 if (const auto* news = (const POWERBROADCAST_SETTING*)lParam; wParam == PBT_POWERSETTINGCHANGE && news && news->DataLength >= sizeof(DWORD)) {
                     DWORD state = 1;  // 0 for off, 2 for dimmed.
@@ -2015,6 +2091,7 @@ class Shell {
         m_overview.Lost();
         m_side.Lost();
         m_banner.Lost();
+        m_podsCard.Lost();
         m_badges.Lost();
         m_clock.Lost();
         m_music.Lost();
@@ -2137,7 +2214,7 @@ class Shell {
         return window && (window == m_input || window == m_window || window == m_bar.Window() || window == m_island.Window() || window == m_island.Touch() || window == m_popup.Window() ||
                           window == m_search.Window() || window == m_center.Window() || window == m_launchpad.Window() || window == m_notes.Window() ||
                           window == m_switcher.Window() || window == m_banner.Window() || window == m_overview.Window() || window == m_overview.Front() || window == m_badges.Window() || m_pulls.Ours(window) || m_side.Ours(window) ||
-                          window == m_previews.Window() || window == m_clock.Window() || window == m_music.Window() || window == m_gallery.Window() || window == m_folder.Window() || window == m_message.Window() || window == m_tray.Window() || window == m_prompt.Window() || window == m_quick.Window() || m_cards.Ours(window));
+                          window == m_previews.Window() || window == m_clock.Window() || window == m_music.Window() || window == m_gallery.Window() || window == m_folder.Window() || window == m_message.Window() || window == m_tray.Window() || window == m_prompt.Window() || window == m_quick.Window() || window == m_podsCard.Window() || window == m_bluetoothPanel.Window() || m_cards.Ours(window));
     }
 
     // What cuts out a part of the screen, and others that take over all of it while
@@ -3051,6 +3128,7 @@ class Shell {
             windows::Keys({VK_CONTROL, 'V'});
         }
         m_switcher.Look();
+        LookAtBluetooth(now);
         if (m_spaceLookAt && now >= m_spaceLookAt) {
             LookAtSpace();
         }
@@ -3093,12 +3171,13 @@ class Shell {
         const bool showBar = g_settings.menuBar;
         bool drawBar = showBar && m_bar.Step();
         bool drawPopup = m_popup.Step(dt), drawSearch = m_search.Step(dt), drawCenter = m_center.Step(dt), drawApps = m_launchpad.Step(dt), drawNotes = m_notes.Step(dt), drawSettings = m_settingsWindow.Step(), drawTabs = m_switcher.Step(dt), drawBanner = m_banner.Step(dt), drawWindows = m_overview.Step(dt), drawGallery = m_gallery.Step(dt), drawFolder = m_folder.Step(dt), drawMessage = m_message.Step(dt), drawTray = m_tray.Step(dt), drawPrompt = m_prompt.Step(dt), drawQuick = m_quick.Step(dt);
+        bool drawPods = m_podsCard.Step(dt), drawBluetooth = m_bluetoothPanel.Step(dt);
 
         const bool drawSide = m_side.Step(now, dt, m_sideCovered, m_overview.IsVisible() || m_launchpad.IsVisible());
         m_smooth.Mark(Evenness::kStep);
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
-        m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray;
+        m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray || drawPods || drawBluetooth;
         m_smooth.Mark(Evenness::kWidgets);
         KeepPose(now);
         LookPast();  // Some windows are only made when they're needed.
@@ -3114,7 +3193,7 @@ class Shell {
                 const RECT dock{m_origin.x + (LONG)around.left, m_origin.y + (LONG)around.top, m_origin.x + (LONG)around.right, m_origin.y + (LONG)around.bottom};
                 const bool gone = m_away.x == 1;  // Nothing is seen of it, so what's behind it doesn't matter.
                 m_glass->SetCalm(!m_moving && now - m_mouseAt > 0.25);
-                const unsigned changed = m_glass->Capture({gone ? RECT{} : dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area(), m_quick.Area()});
+                const unsigned changed = m_glass->Capture({gone ? RECT{} : dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area(), m_quick.Area(), m_podsCard.Area(), m_bluetoothPanel.Area()});
                 m_dirty |= (changed & 1) != 0;
                 drawBar |= showBar && (changed & 2);
                 drawPopup |= m_popup.IsVisible() && (changed & 4);
@@ -3132,10 +3211,12 @@ class Shell {
                 drawTray |= m_tray.IsVisible() && (changed & 16384);
                 drawPrompt |= m_prompt.IsVisible() && (changed & 32768);
                 drawQuick |= m_quick.IsVisible() && (changed & 65536);
+                drawPods |= m_podsCard.IsVisible() && (changed & 131072);
+                drawBluetooth |= m_bluetoothPanel.IsVisible() && (changed & 262144);
             }
         }
         m_smooth.Mark(Evenness::kLook);
-        const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt || drawQuick, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards || drawSide;
+        const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt || drawQuick || drawPods || drawBluetooth, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards || drawSide;
         // The hand of a clock doesn't need every frame.
         if (drewShell || m_pulls.IsBusy() || m_overview.IsBusy() || m_side.IsBusy() || m_clock.IsBusy() || m_music.IsBusy() || m_cards.IsBusy() || m_island.IsBusy()) {
             m_busyAt = now;
@@ -3172,6 +3253,8 @@ class Shell {
         if (SUCCEEDED(hr) && drawTray) hr = m_tray.Draw(*m_glass), what = L"Tray";
         if (SUCCEEDED(hr) && drawPrompt) hr = m_prompt.Draw(*m_glass), what = L"Prompt";
         if (SUCCEEDED(hr) && drawQuick) hr = m_quick.Draw(*m_glass), what = L"Quick";
+        if (SUCCEEDED(hr) && drawPods) hr = m_podsCard.Draw(*m_glass), what = L"AirPods";
+        if (SUCCEEDED(hr) && drawBluetooth) hr = m_bluetoothPanel.Draw(*m_glass), what = L"Bluetooth";
         m_smooth.Mark(Evenness::kDraw);
         if (SUCCEEDED(hr) && drew) hr = m_glass->Commit(), what = L"all";
         m_smooth.Mark(Evenness::kCommit);
@@ -3340,6 +3423,7 @@ class Shell {
         m_overview.Lost();
         m_side.Lost();
         m_banner.Lost();
+        m_podsCard.Lost();
         m_badges.Lost();
         m_clock.Lost();
         m_music.Lost();
@@ -3719,6 +3803,15 @@ class Shell {
     Switcher m_switcher;
     Clips m_clips;
     Banner m_banner;
+    bluetooth::Watcher m_bluetooth;
+    AirPodsCard m_podsCard;
+    BluetoothPanel m_bluetoothPanel;
+    unsigned m_bluetoothSerial = ~0u;
+    std::set<uint64_t> m_podsOn;  // Connected ones.
+    uint64_t m_podsNew = 0;
+    double m_podsNewAt = 0;
+    int m_podsRing = -2;
+    bool m_podsKnown = false, m_podsWereOpen = false;
     schedule::Ringer m_ringer;
     hot_corners::Corners m_corners;
     std::vector<AppItem> m_lastApps;

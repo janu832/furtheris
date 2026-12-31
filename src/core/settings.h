@@ -35,6 +35,7 @@ struct Settings {
     bool islandNotes = true;  // What apps say, instead of the banners of Windows.
     bool islandCalls = true;  // The voice channel in Discord.
     bool island = true;     // The black one at the top, with the music and the volume.
+    bool airpods = true;    // A card when the case of AirPods is opened nearby.
     bool micSign = true;    // The menu bar tells which app uses the microphone.
     int theme = 0;          // 0 = like Windows, 1 = light, 2 = dark.
     int accent = 0;         // Of theme::kLooks.
@@ -114,6 +115,7 @@ struct Settings {
         f(L"islandtimers", s.islandTimers, 0, 1);
         f(L"islandnotes", s.islandNotes, 0, 1);
         f(L"islandcalls", s.islandCalls, 0, 1);
+        f(L"airpods", s.airpods, 0, 1);
         f(L"micsign", s.micSign, 0, 1);
         f(L"theme", s.theme, 0, 2);
         f(L"accent", s.accent, 0, 6);

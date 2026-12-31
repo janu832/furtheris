@@ -11,7 +11,7 @@
 
 class MenuBar {
    public:
-    enum Part { kTray, kMic, kWeather, kSearch, kLanguage, kSound, kNetwork, kBattery, kControls, kClock, kParts };
+    enum Part { kTray, kMic, kWeather, kSearch, kLanguage, kSound, kNetwork, kBattery, kControls, kClock, kBluetooth, kParts };
 
     // Opens a menu below `x`, which is a point on the screen.
     std::function<void(MenuEntries, POINT, Ui::Align)> open;
@@ -20,6 +20,7 @@ class MenuBar {
     std::function<MenuEntries()> ownMenu;
     std::function<void(const tray::Icon&, bool right, POINT at)> openPin;  // An app of the user.
     std::function<void()> showTray;
+    std::function<void(POINT)> openBluetooth;  // Below the left end of its sign.
     std::function<std::wstring(HWND)> nameOf;
     StatusWatcher* status = nullptr;
 
@@ -31,6 +32,14 @@ class MenuBar {
         if (width != m_free) {
             m_free = width;
             m_layout = true;
+        }
+    }
+    // 1 when it's on, 0 when it's off, -1 without any: then there's no sign of it.
+    void SetBluetooth(int radio) {
+        if (radio != m_bluetooth) {
+            m_layout |= (radio < 0) != (m_bluetooth < 0);
+            m_bluetooth = radio;
+            m_paint = true;
         }
     }
     HWND Target() const { return m_target; }
@@ -348,19 +357,20 @@ class MenuBar {
         float width[kParts]{};
         width[kClock] = Ui::Width(m_clock, 13 * s, true) + (news ? 32 : 20) * s;
         width[kControls] = 32 * s, width[kNetwork] = 32 * s, width[kSound] = 34 * s, width[kSearch] = 30 * s, width[kTray] = 28 * s;
+        width[kBluetooth] = m_bluetooth >= 0 ? 28 * s : 0;
         width[kBattery] = m_status.battery >= 0 ? 34 * s : 0;
         width[kLanguage] = g_settings.keySign && !m_language.empty() ? 34 * s : 0;
         width[kWeather] = g_settings.weatherSign && report ? Ui::Width(weather::Degrees(report.temperature), 13 * s, true) + 36 * s : 0;
         width[kMic] = g_settings.micSign && !m_status.microphone.empty() ? 42 * s : 0;
         float room = m_free > 0 ? m_size.cx / 2.0f - (m_free / 2 + 16) * s : m_size.cx * 0.7f;
-        for (Part part : {kClock, kControls, kTray, kMic, kBattery, kNetwork, kSound, kSearch, kLanguage, kWeather}) {
+        for (Part part : {kClock, kControls, kTray, kMic, kBattery, kNetwork, kSound, kBluetooth, kSearch, kLanguage, kWeather}) {
             if (width[part] > room && part != kClock && part != kControls && part != kTray) {
                 width[part] = 0;
             }
             room -= width[part];
         }
         float x = m_size.cx - 8 * s;
-        for (Part part : {kClock, kControls, kBattery, kNetwork, kSound, kLanguage, kSearch, kWeather, kMic, kTray}) {
+        for (Part part : {kClock, kControls, kBattery, kNetwork, kSound, kBluetooth, kLanguage, kSearch, kWeather, kMic, kTray}) {
             if (width[part] > 0) {
                 Item& item = m_items[m_titles.size() + part];
                 item.right = x;
@@ -433,6 +443,8 @@ class MenuBar {
                 glyphs::Headphones(pen, x, y, 17 * s, ink, m_status.muted);
             } else if (part == kSound) {
                 glyphs::Speaker(pen, x, y, 17 * s, ink, m_status.volume, m_status.muted);
+            } else if (part == kBluetooth) {
+                glyphs::Bluetooth(pen, x, y, 17 * s, {ink.r, ink.g, ink.b, ink.a * (m_bluetooth ? 1 : 0.38f)});
             } else if (part == kNetwork) {
                 if (m_status.net == Status::Wired) {
                     glyphs::Ethernet(pen, x, y, 17 * s, ink);
@@ -534,6 +546,9 @@ class MenuBar {
                 break;
             case kControls:
                 openControls({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});
+                break;
+            case kBluetooth:
+                openBluetooth({m_origin.x + (LONG)m_items[i].left, m_origin.y + m_height + (LONG)(7 * m_scale)});
                 break;
             case kNetwork:
                 openNetwork({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});
@@ -695,7 +710,7 @@ class MenuBar {
     std::wstring m_name, m_clock, m_language;
     double m_languageAt = 0;
     Status m_status;
-    int m_minute = -1, m_height = 30, m_hot = -1, m_openItem = -1;
+    int m_minute = -1, m_height = 30, m_hot = -1, m_openItem = -1, m_bluetooth = -1;
     float m_scale = 1, m_free = 0;
     RECT m_screen{};
     POINT m_origin{};
