@@ -6,6 +6,7 @@
 
 #include "../core/bluetooth.h"
 #include "airpods_art.h"
+#include "icon_set.h"
 #include "island_cards.h"
 #include "panel.h"
 #include "windows.h"
@@ -63,7 +64,27 @@ class PodsArt {
         static Shared* const shared = new Shared;  // The thread may outlive everything else.
         return *shared;
     }
+    // AirPods Pro have pictures in the .exe, unless it was built without them.
+    static airpods_art::Image Make(const Wanted& one) {
+        if (one.shape == airpods::Shape::kPro) {
+            const int inner = (int)std::lround(one.size * 0.82f), off = (one.size - inner) / 2;
+            const std::vector<uint32_t> found = icon_set::Read(one.what == airpods_art::What::kCase ? 400 : 401, inner);
+            if (!found.empty()) {
+                airpods_art::Image image{one.size, one.size, std::vector<uint32_t>((size_t)one.size * one.size)};
+                for (int y = 0; y < inner; y++) {
+                    for (int x = 0; x < inner; x++) {
+                        const uint32_t c = found[(size_t)y * inner + x], a = c >> 24;
+                        auto part = [&](int shift) { return ((c >> shift & 255) * a + 127) / 255 << shift; };
+                        image.pixels[(size_t)(y + off) * one.size + x + off] = a << 24 | part(16) | part(8) | part(0);
+                    }
+                }
+                return image;
+            }
+        }
+        return airpods_art::Draw(one.shape, one.what, one.size);
+    }
     static void Run() {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         Shared& all = Mine();
         std::unique_lock lock(all.mutex);
@@ -71,12 +92,14 @@ class PodsArt {
             const Wanted one = all.wanted.front();
             all.wanted.pop_front();
             lock.unlock();
-            auto image = std::make_shared<const airpods_art::Image>(airpods_art::Draw(one.shape, one.what, one.size));
+            auto image = std::make_shared<const airpods_art::Image>(Make(one));
             lock.lock();
             all.made[{(int)one.shape, (int)one.what, one.size}] = std::move(image);
             all.serial++;
         }
         all.runs = false;
+        lock.unlock();
+        CoUninitialize();
     }
 };
 
