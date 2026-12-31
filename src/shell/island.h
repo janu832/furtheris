@@ -93,6 +93,7 @@ class Island {
     void RemoveCard(const std::wstring& id) { m_dirty |= m_deck.Remove(id); }
     bool HasCard(const std::wstring& id) const { return m_deck.Has(id); }
     bool IsShown() const { return m_shown; }
+    const IslandFace& Face() const { return m_face; }  // For the test.
 
     void Show(bool on) {
         if (on == m_shown) {

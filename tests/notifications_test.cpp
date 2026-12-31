@@ -23,6 +23,9 @@ int wmain() {
     CHECK(note.buttons.size() == 1 && note.buttons[0].text == L"Pokaż" && note.buttons[0].arguments == L"https://a.b/?c=1&d>e");
     note = {};
     CHECK(Read(L"<toast><visual><binding template='ToastText01'><text id='1'><![CDATA[a < b]]></text></binding></visual></toast>", note) && note.title == L"a < b");
+    CHECK(!note.waits);
+    note = {};
+    CHECK(Read(L"<toast scenario='incomingCall'><visual><binding><text>a</text></binding></visual></toast>", note) && note.waits);
     // What's broken is left out, and doesn't break anything.
     for (PCWSTR bad : {L"", L"<", L"<toast", L"<toast a=", L"<toast a=\"", L"</toast></toast>", L"<toast><visual><binding><text>", L"&&&;", L"<![CDATA[", L"<!--", L"<a b='c' d>"}) {
         note = {};

@@ -29,6 +29,7 @@ struct Note {
     std::wstring app;    // Its AppUserModelID.
     std::wstring name, title, body, launch, type, logo;
     std::vector<Button> buttons;
+    bool waits = false;  // Someone calls, or an alarm: Windows shows it for longer.
 };
 
 // ---- What an app sent, in the XML of toasts ----
@@ -166,6 +167,8 @@ inline bool Read(const std::wstring& xml, Note& note) {
         if (tag.name == L"toast") {
             note.launch = value(L"launch");
             note.type = value(L"activationType");
+            const std::wstring kind = value(L"scenario");
+            note.waits = kind == L"incomingCall" || kind == L"alarm" || kind == L"reminder" || value(L"duration") == L"long";
         } else if (tag.name == L"binding") {
             binding = true;
         } else if (tag.name == L"text" && binding) {
@@ -433,7 +436,7 @@ class Watcher {
                     m_notes = std::move(notes);
                     m_serial++;
                 }
-                m_wake.wait_for(lock, std::chrono::milliseconds(2000));
+                m_wake.wait_for(lock, std::chrono::milliseconds(g_asleep ? 3000 : 500));
             }
         });
     }
@@ -461,8 +464,13 @@ class Watcher {
 
    private:
     static unsigned long long Stamp(const std::wstring& file) {
-        WIN32_FILE_ATTRIBUTE_DATA data{};
-        GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data);
+        // Asked of the file itself: the folder only hears of changes when it's closed.
+        BY_HANDLE_FILE_INFORMATION data{};
+        const HANDLE one = CreateFileW(file.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (one != INVALID_HANDLE_VALUE) {
+            GetFileInformationByHandle(one, &data);
+            CloseHandle(one);
+        }
         return ((unsigned long long)data.ftLastWriteTime.dwHighDateTime << 32 | data.ftLastWriteTime.dwLowDateTime) + data.nFileSizeLow;
     }
     std::thread m_thread;

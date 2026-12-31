@@ -18,6 +18,7 @@ said |= set(re.findall(r'\{L"([^"]+)", \{', open(root + '/src/glass/canvas.h', e
 own = open(root + '/src/shell/own_apps.h', encoding='utf-8').read()
 said |= set(re.findall(r'\{k\w+, L"\w*", L"([^"]+)"', own)) - {'Furtheris'}
 said |= {'Skrót zajął inny program', 'Wyłączone, bo Notatnik przestał działać'}
+said -= {'Discord.exe'}  # Files, not words.
 have = set(re.findall(r'\{L"((?:[^"\\]|\\.)*)", L"', open(root + '/src/core/english.h', encoding='utf-8').read()))
 for t in sorted(said - have): print('MISSING', t)
 for t in sorted(have - said): print('unused', t)

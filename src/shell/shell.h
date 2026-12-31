@@ -13,6 +13,9 @@
 #include "control_center.h"
 #include "guards.h"
 #include "island.h"
+#include "island_notes.h"
+#include "calls.h"
+#include "../core/focus.h"
 #include "keys.h"
 #include "launchpad.h"
 #include "notification_center.h"
@@ -81,6 +84,8 @@ class Shell {
         m_popup.Destroy();
         m_search.Destroy();
         m_center.Destroy();
+        m_calls.Stop();
+        toast_window::Hide(false);
         m_island.Destroy();
         m_launchpad.Destroy();
         m_notes.Stop();
@@ -189,6 +194,9 @@ class Shell {
             return IconOfFile(app.key);
         };
         m_island.busy = [this] { return m_center.IsOpen() || m_popup.IsOpen(); };
+        m_noteCards.show = [this](IslandCard card) { m_island.SetCard(std::move(card)); };
+        m_noteCards.remove = [this](const std::wstring& id) { m_island.RemoveCard(id); };
+        m_noteCards.put = [this](long long order) { m_notes.Put(order); };
         m_bar.openNotes = [this] { OpenNotes(); };
         m_launchpad.launch = [this](const std::wstring& id) { LaunchId(id); };
         m_launchpad.openMenu = [this](MenuEntries entries, POINT at) { OpenPopup(std::move(entries), at, Popup::Below, Ui::Left); };
@@ -1239,6 +1247,87 @@ class Shell {
             }
         }
     }
+    // ---- What's on the island: notifications, and the voice channel ----
+
+    void KeepNotes() {
+        const bool on = g_settings.island && g_settings.islandNotes && m_island.IsShown() && m_glass && m_notes.CanRead();
+        if (on != m_toastsHidden || Seconds() > m_toastsAt) {
+            m_toastsAt = Seconds() + 1;  // Windows makes that window when it needs it the first time.
+            m_toastsHidden = on;
+            if (!g_testDraw && !g_film) {
+                toast_window::Hide(on);
+            }
+        }
+        std::vector<notifications::Note> news = m_notes.TakeNew();
+        const long long now = notifications::Now();
+        std::erase_if(news, [&](auto& note) { return now - note.time > 300000000LL; });  // Half a minute ago: Windows was busy, or asleep.
+        // In "do not disturb" Windows says nothing either.
+        if (on && !news.empty() && !m_notes.IsOpen() && focus::Now() != 1) {
+            m_noteCards.Add(std::move(news));
+        }
+        m_noteCards.Look();
+    }
+    void KeepCall() {
+        const bool on = g_settings.island && g_settings.islandCalls && !g_testDraw && !g_film;
+        if (on != m_callsOn) {
+            m_callsOn = on;
+            on ? m_calls.Start() : m_calls.Stop();
+        }
+        ShowCall(m_calls.Get());
+    }
+    void ShowCall(const calls::Call& call) {
+        const std::shared_ptr<IconImage> icon = call.path.empty() ? nullptr : IconOfFile(call.path);
+        if (call == m_call && icon == m_callIcon) {
+            return;
+        }
+        const bool ended = m_call.on && !call.on;
+        const calls::Call before = std::exchange(m_call, call);
+        m_callIcon = icon;
+        IslandCard card;
+        card.id = L"call", card.rank = IslandCard::kCall;
+        card.picture = icon;
+        if (call.on) {
+            card.title = call.channel.empty() ? T(L"Kanał głosowy") : call.channel;
+            card.text = L"Discord", card.since = call.since;
+            card.seconds = 5, card.shrinks = true;
+            card.buttons.push_back({T(L"Wróć")});
+            if (call.muted >= 0) {
+                card.buttons.push_back({L"", false, call.muted ? IslandCard::kMicrophoneOff : IslandCard::kMicrophone});
+            }
+            card.onButton = [this](int button) {
+                if (button == 0) {
+                    BackToCall(m_call);
+                } else {
+                    m_calls.ToggleMute();
+                    ShowCall(m_calls.Get());
+                }
+            };
+        } else if (ended && !before.channel.empty()) {
+            card.title = before.channel, card.text = T(L"Rozmowa zakończona");
+            card.seconds = 8;
+            card.buttons.push_back({T(L"Dołącz")});
+            card.onClose = [] {};
+            card.onButton = [this, before](int) {
+                m_island.RemoveCard(L"call");
+                BackToCall(before);
+                m_calls.Join(before);
+            };
+        } else {
+            m_island.RemoveCard(card.id);
+            return;
+        }
+        m_island.SetCard(std::move(card));
+    }
+    void BackToCall(const calls::Call& call) {
+        if (call.window && IsWindowVisible(call.window)) {
+            ComeBack(call.window);
+        } else if (!call.path.empty()) {
+            // It's only an icon in the corner. Started once more, it shows its window.
+            AllowSetForegroundWindow(ASFW_ANY);
+            away::Do([path = squirrel::Newest(call.path)] { ShellExecuteW(nullptr, nullptr, path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
+        }
+    }
+
     void Ringing() {
         std::vector<schedule::Ring> rings = m_ringer.Look();
         m_ringer.SaveChanges();
@@ -3144,6 +3233,8 @@ class Shell {
             }
             case 3:
                 Ringing();
+                KeepNotes();
+                KeepCall();
                 LookAtFolders();
                 break;
             case 4:
@@ -3543,6 +3634,12 @@ class Shell {
     SearchPanel m_search;
     ControlCenter m_center;
     Island m_island;
+    NoteCards m_noteCards;
+    calls::Watcher m_calls;
+    calls::Call m_call;
+    std::shared_ptr<IconImage> m_callIcon;
+    bool m_callsOn = false, m_toastsHidden = false;
+    double m_toastsAt = 0;
     Launchpad m_launchpad;
     NotificationCenter m_notes;
     bool m_appsLoaded = false, m_appsWereOpen = false;

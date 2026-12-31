@@ -126,6 +126,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (mode == L"--watch-detached" && argc > 2) {
         if (taskbar::Watch((DWORD)_wtoi(argv[2]))) {
             inside::LeaveAll();
+            toast_window::Hide(false);
             cursor::ShowSystem();
             dialogs::UnhideAll();
         }
@@ -140,6 +141,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     if (mode == L"--restore") {
         taskbar::RestoreAll();
+        toast_window::Hide(false);
         inside::LeaveAll();
         cursor::ShowSystem();
         dialogs::UnhideAll();

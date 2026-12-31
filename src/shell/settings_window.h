@@ -117,6 +117,8 @@ class SettingsWindow {
         static const PCWSTR shapes2[] = {L"Przy krawędzi", L"Pigułka"};
         choice(kGeneral, 1, L"Kształt wyspy", &Settings::islandShape, shapes2, 2).needs = &Settings::island;
         toggle(kGeneral, 1, L"Minutnik na wyspie", &Settings::islandTimers).needs = &Settings::island;
+        toggle(kGeneral, 1, L"Powiadomienia na wyspie", &Settings::islandNotes).needs = &Settings::island;
+        toggle(kGeneral, 1, L"Rozmowa z Discorda na wyspie", &Settings::islandCalls).needs = &Settings::island;
         toggle(kGeneral, 1, L"Znaczek, gdy ktoś używa mikrofonu", &Settings::micSign).needs = &Settings::menuBar;
         toggle(kGeneral, 1, L"Ikony programów z zasobnika", &Settings::tray).needs = &Settings::menuBar;
         toggle(kGeneral, 1, L"Przypięte ikony w kolorze paska", &Settings::pinInk).needs = &Settings::tray;

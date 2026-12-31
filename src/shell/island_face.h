@@ -321,7 +321,9 @@ class IslandFace {
         }
         if (HasDots()) {
             // Someone listens, or looks.
-            const float x = w / 2 - 11 - 13 * open, y = Mix(bar / 2, 17, open);
+            // On a card it's above the buttons, and next to the cross.
+            const bool carded = m_mode == kCard;
+            const float x = w / 2 - 11 - (carded ? (card.onClose ? 25.0f : 9.0f) : 13.0f) * open, y = Mix(bar / 2, carded ? 10.0f : 17.0f, open);
             const bool both = !status.microphone.empty() && !status.camera.empty();
             if (!status.camera.empty()) {
                 pen.Dot(x, y - (both ? 4 : 0), 3, {0.20f, 0.84f, 0.35f});

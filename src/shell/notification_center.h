@@ -17,8 +17,31 @@ class NotificationCenter : public Panel {
         } else {
             m_watcher.Start();
         }
+        m_taken = notifications::Now();  // What's older is no news.
     }
     void Stop() { m_watcher.Stop(); }
+    bool CanRead() const { return m_watcher.Serial() != 0; }
+    // Those that came since the last call, for the island.
+    std::vector<notifications::Note> TakeNew() {
+        std::vector<notifications::Note> all;
+        if (m_watcher.Serial() == m_takenSerial) {
+            return all;
+        }
+        m_takenSerial = m_watcher.Serial();
+        const long long before = m_taken;
+        for (auto& note : m_watcher.Get()) {
+            m_taken = std::max(m_taken, note.time);
+            if (note.time > before && !m_hidden.Has(note)) {
+                all.push_back(std::move(note));
+            }
+        }
+        return all;
+    }
+    // It was seen somewhere else.
+    void Put(long long order) {
+        m_hidden.Add({order});
+        m_newSerial = ~0u;
+    }
     const events::Calendar* events = nullptr;
     // Whether something came that wasn't seen yet.
     bool HasNew() {
@@ -532,6 +555,8 @@ class NotificationCenter : public Panel {
         IconArt::Texture* texture = nullptr;
     };
     notifications::Watcher m_watcher;
+    long long m_taken = 0;
+    unsigned m_takenSerial = 0;
     notifications::Hidden m_hidden;
     std::vector<Group> m_groups;
     std::map<std::wstring, std::pair<std::shared_ptr<IconImage>, std::wstring>> m_known;
