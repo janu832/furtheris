@@ -273,6 +273,10 @@ class FileBrowser : public AppWindow {
             return;
         }
         m_reloadLater = false;
+        if (m_searching) {
+            StartSearch();  // What the folder has must not come between what was found.
+            return;
+        }
         for (size_t i = 0; i < m_panes.size(); i++) {
             if (i > 0 && !ops::Exists(m_panes[i]->path)) {
                 CutPanes(i);
@@ -287,9 +291,6 @@ class FileBrowser : public AppWindow {
                 up = files::ParentOf(up);
             }
             Go(up);
-        }
-        if (m_searching) {
-            StartSearch();
         }
     }
     void SortAgain() {
@@ -756,25 +757,23 @@ class FileBrowser : public AppWindow {
         }
         const DWORD effect = ops::EffectOf(data.Get());
         const bool move = (effect & DROPEFFECT_MOVE) && !(effect & DROPEFFECT_COPY);
-        Bring(data.Get(), ops::PathsIn(data.Get()), folder, move ? DROPEFFECT_MOVE : DROPEFFECT_COPY, 0);
-        if (move) {
+        if (Bring(data.Get(), ops::PathsIn(data.Get()), folder, move ? DROPEFFECT_MOVE : DROPEFFECT_COPY, 0) && move) {
             data = nullptr;
             OleSetClipboard(nullptr);
             m_cut.clear();
         }
     }
     // Copies or moves something into a folder.
-    void Bring(IDataObject* data, const std::vector<std::wstring>& paths, const std::wstring& folder, DWORD effect, DWORD keys) {
+    bool Bring(IDataObject* data, const std::vector<std::wstring>& paths, const std::wstring& folder, DWORD effect, DWORD keys) {
         if (paths.empty()) {
-            ops::HandOver(data, folder, keys, effect);
-            return;
+            return ops::HandOver(data, folder, keys, effect);
         }
         FileJob job;
         job.kind = effect == DROPEFFECT_MOVE ? FileJob::Move : FileJob::Copy;
         for (auto& path : paths) {
             if (ops::IsInside(folder, path)) {
                 Note(T(L"Folderu nie da się włożyć do niego samego"));
-                return;
+                return false;
             }
             if (job.kind == FileJob::Move && ops::SamePath(files::ParentOf(path), folder)) {
                 continue;  // It's there already.
@@ -782,6 +781,7 @@ class FileBrowser : public AppWindow {
             job.items.push_back({path, folder, L"", {}});
         }
         Start(std::move(job));
+        return true;
     }
     // Asks where to.
     void BringTo(bool move) {

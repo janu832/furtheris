@@ -215,7 +215,12 @@ class Shell {
         m_side.choose = [this](unsigned id) { Rearrange(m_sideList.Choose(id)); };
         m_side.join = [this](unsigned id) { Rearrange(m_sideList.Join(id)); };
         m_side.menu = [this](unsigned id, POINT at) { OpenSideMenu(id, at); };
-        m_overview.choose = [](HWND window) { windows::Activate(window); };
+        m_overview.choose = [this](HWND window) {
+            if (m_sideOn) {
+                Prepare(window);
+            }
+            windows::Activate(window);
+        };
         m_overview.onClosed = [this] { m_apps.Hurry(); };
         m_switcher.choose = [this](const Switcher::One& one) {
             for (HWND window : one.windows) {
@@ -1761,6 +1766,8 @@ class Shell {
             case WM_MBUTTONUP:
                 if (m_hovered >= 0 && m_items[m_hovered].mini) {
                     windows::Command(m_items[m_hovered].mini, SC_CLOSE);
+                } else if (m_hovered >= 0 && m_items[m_hovered].folder) {
+                    OpenFile(m_items[m_hovered].app.launch, true);
                 } else if (m_hovered >= 0 && !m_items[m_hovered].app.trash) {
                     Launch(m_items[m_hovered]);
                 }
@@ -2197,8 +2204,16 @@ class Shell {
                 next.insert(next.begin() + std::min(i, next.size()), old);
             }
         }
+        // What's under the mouse can be somewhere else now. Another window may open right while
+        // an icon is clicked.
+        for (int* at : {&m_down, &m_hovered}) {
+            if (*at >= 0) {
+                const auto is = std::find_if(next.begin(), next.end(), [&](const DockItem& item) { return *at < (int)m_items.size() && !item.separator && !item.leaving && item.app.key == m_items[*at].app.key; });
+                *at = is != next.end() ? (int)(is - next.begin()) : -1;
+            }
+        }
+        m_dragging &= m_down >= 0;
         m_items = std::move(next);
-        m_down = -1;
         Measure();
         m_dirty = true;
     }
@@ -2244,7 +2259,7 @@ class Shell {
         if (m_bar.Target() != list.front() || IsIconic(list.front())) {
             ComeBack(list.front());
         } else if (list.size() > 1) {
-            windows::Activate(list.back());
+            ComeBack(list.back());
         } else {
             ShowWindowAsync(list.front(), SW_MINIMIZE);
         }
@@ -2345,8 +2360,7 @@ class Shell {
         }
         m_cycleAt = Seconds() + 0.12;
         auto& list = m_items[m_hovered].app.windows;
-        windows::Activate(forward && list.size() > 1 ? list.back() : list.size() > 1 ? list[1] : list[0]);
-        m_apps.Hurry();
+        ComeBack(forward && list.size() > 1 ? list.back() : list.size() > 1 ? list[1] : list[0]);
     }
 
     void Launch(DockItem& item) {
@@ -2451,7 +2465,7 @@ class Shell {
                 if (title.size() > 46) {
                     title = title.substr(0, 45) + L"…";
                 }
-                entries.push_back(MenuBar::Entry(title, [window] { windows::Activate(window); }));
+                entries.push_back(MenuBar::Entry(title, [this, window] { ComeBack(window); }));
                 entries.back().checked = window == m_bar.Target();
             }
             if (!app.windows.empty()) {
@@ -3563,7 +3577,7 @@ class Shell {
     std::vector<std::wstring> m_folders;
     SettingsWindow m_settingsWindow;
     static constexpr UINT kMinimized = WM_APP + 43, kPicked = WM_APP + 44, kUpdate = WM_APP + 45;
-    static constexpr int kLastHotKey = 9;
+    static constexpr int kLastHotKey = 10;
     static constexpr size_t kMinis = 7;
     Pulls m_pulls;
     Layer m_badges;

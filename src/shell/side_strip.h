@@ -586,10 +586,12 @@ class SideStrip {
                 return 0;
             }
             case WM_CAPTURECHANGED:
-                if ((HWND)lParam != window && std::exchange(m_dragging, false)) {
+                if ((HWND)lParam != window) {
                     m_down = -1;
-                    m_placed = false;
-                    m_put = m_paint = true;
+                    if (std::exchange(m_dragging, false)) {
+                        m_placed = false;
+                        m_put = m_paint = true;
+                    }
                 }
                 return 0;
             case WM_RBUTTONUP:

@@ -332,6 +332,7 @@ inline HRESULT RunNew(const FileJob& job, HWND owner, FileResult& result, UndoNo
         return hr;
     }
     int added = 0;
+    HRESULT missing = S_OK;  // One that's gone doesn't keep the others from it.
     for (auto& item : job.items) {
         ComPtr<IShellItem> what, where;
         if (job.kind != FileJob::NewFolder) {
@@ -341,10 +342,12 @@ inline HRESULT RunNew(const FileJob& job, HWND owner, FileResult& result, UndoNo
                 hr = SHCreateItemFromParsingName(item.path.c_str(), nullptr, IID_PPV_ARGS(&what));
             }
             if (FAILED(hr)) {
+                missing = std::exchange(hr, S_OK);
                 continue;  // It's gone by now.
             }
         }
         if (!item.folder.empty() && FAILED(hr = SHCreateItemFromParsingName(item.folder.c_str(), nullptr, IID_PPV_ARGS(&where)))) {
+            missing = std::exchange(hr, S_OK);
             continue;
         }
         const PCWSTR name = item.name.empty() ? nullptr : item.name.c_str();
@@ -381,6 +384,8 @@ inline HRESULT RunNew(const FileJob& job, HWND owner, FileResult& result, UndoNo
         BOOL aborted = FALSE;
         op->GetAnyOperationsAborted(&aborted);
         result.aborted = aborted;
+    } else if (!added && SUCCEEDED(hr)) {
+        hr = missing;
     }
     op->Unadvise(cookie);
     return hr;
