@@ -253,6 +253,10 @@ class UiApp : public AppWindow {
                 return;
             }
         }
+        // What's typed isn't a shortcut: AltGr with N is a letter, and so is a T in a field.
+        if ((KeyDown(VK_CONTROL) && KeyDown(VK_MENU)) || (m_focus && !KeyDown(VK_CONTROL) && MapVirtualKeyW((UINT)key, MAPVK_VK_TO_CHAR) >= 32)) {
+            return;
+        }
         if (KeyDown(VK_CONTROL) && key == 'W') {
             PostMessageW(m_window, WM_CLOSE, 0, 0);
             return;

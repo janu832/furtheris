@@ -32,6 +32,10 @@ class RemindersApp : public UiApp {
         if (m_chosen > 0 && std::none_of(m_data.lists.begin(), m_data.lists.end(), [&](auto& list) { return list.id == m_chosen; })) {
             m_chosen = kAll;
         }
+        if (m_editing && !m_data.Find(m_editing)) {
+            m_editing = 0;
+            Focus(nullptr);
+        }
         Invalidate();
     }
     void Save() {
@@ -40,8 +44,8 @@ class RemindersApp : public UiApp {
         Invalidate();
     }
     void Ticked() override {
-        if (schedule::ChangedAt(schedule::Reminders::Path()) != m_changedAt && !m_editing) {
-            Reload();
+        if (schedule::ChangedAt(schedule::Reminders::Path()) != m_changedAt) {
+            Reload();  // Also while one is edited, or it would ring again once something is saved.
         }
         const long long minute = schedule::WallNow() / 60;
         if (minute != m_minute) {

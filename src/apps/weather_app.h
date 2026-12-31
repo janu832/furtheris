@@ -172,6 +172,8 @@ class WeatherApp : public UiApp {
     }
     void Find() {
         m_finding = true;
+        m_wanted++;  // Whatever is still on its way was for something else.
+        m_typedAt = 0;
         m_search.Set(L"");
         m_found.clear();
         Focus(&m_search);
@@ -221,6 +223,8 @@ class WeatherApp : public UiApp {
         if (!m_asking || !m_places.empty()) {
             RoundButton(pen, light, w - 66 * s, y, 32 * s, kFind, [&](float x, float y0, Color ink) { m_finding ? Cross(pen, x, y0, 5 * s, ink, 1.7f * s) : glyphs::Loupe(pen, x, y0, 15 * s, ink); }, [this] {
                 m_finding = !m_finding;
+                m_wanted++;
+                m_typedAt = 0;
                 m_search.Set(L"");
                 m_found.clear();
                 Focus(m_finding ? &m_search : nullptr);
