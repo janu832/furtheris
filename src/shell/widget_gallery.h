@@ -107,7 +107,7 @@ class WidgetGallery : public Panel {
         pen.Line(x + 218 * s, y + 18 * s, x + 218 * s, in.bottom - 18 * s, tone(0.12f), 1);
         pen.Text(NameOf(m_chosen), {x + 238 * s, y + 17 * s, in.right - 20 * s, y + 49 * s}, 19 * s, tone(0.95f), true);
         pen.Text(AboutOf(m_chosen), {x + 238 * s, y + 47 * s, in.right - 20 * s, y + 69 * s}, 13 * s, tone(0.60f));
-        const Color accent = theme::kAccent;
+        const Color accent = theme::Accent();
         Each([&](int part, const D2D_RECT_F& r) {
             const bool hot = part == m_hot, down = part == m_pressed && hot;
             const float my = (r.top + r.bottom) / 2;

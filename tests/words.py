@@ -14,6 +14,7 @@ said |= set(re.findall(r'L"((?:[^"\\]|\\.)+)"', corners))
 cards = open(root + '/src/widgets/cards.h', encoding='utf-8').read()
 for name in ('kNames', 'kAbout'):
     said |= set(re.findall(r'L"((?:[^"\\]|\\.)+)"', cards.split(name + '[kKinds] = {')[1].split('};')[0]))
+said |= set(re.findall(r'\{L"([^"]+)", \{', open(root + '/src/glass/canvas.h', encoding='utf-8').read()))
 own = open(root + '/src/shell/own_apps.h', encoding='utf-8').read()
 said |= set(re.findall(r'\{k\w+, L"\w*", L"([^"]+)"', own)) - {'Furtheris'}
 said |= {'Skrót zajął inny program', 'Wyłączone, bo Notatnik przestał działać'}

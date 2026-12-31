@@ -24,8 +24,8 @@ class CardFace {
         const bool dark = theme == cards::kAuto ? IsDark() : theme == cards::kDark, sized = size != m_size || scale != m_scale;
         int change = sized ? 2 : 0;
         m_data = &data, m_own = &own;
-        if (sized || dark != m_dark || theme != m_theme || editing != m_editing || hot != m_hot || down != m_down || g_settings.language != m_language || kind != m_kind) {
-            m_kind = kind, m_size = size, m_scale = scale, m_dark = dark, m_theme = theme, m_editing = editing, m_hot = hot, m_down = down, m_language = g_settings.language;
+        if (sized || dark != m_dark || theme != m_theme || editing != m_editing || hot != m_hot || down != m_down || g_settings.language != m_language || g_accent != m_accent || kind != m_kind) {
+            m_kind = kind, m_size = size, m_scale = scale, m_dark = dark, m_theme = theme, m_editing = editing, m_hot = hot, m_down = down, m_language = g_settings.language, m_accent = g_accent;
             const D2D1_SIZE_F full = cards::SizeOf(size);
             m_width = std::round(full.width * scale), m_height = std::round(full.height * scale), m_margin = std::ceil(kMargin * scale);
             m_paint = true;
@@ -88,7 +88,7 @@ class CardFace {
     const cards::Own* m_own = nullptr;
     std::wstring m_stamp;
     double m_lookAt = 0;
-    int m_kind = -1, m_size = -1, m_theme = -1, m_hot = -1, m_down = -1, m_language = -1;
+    int m_kind = -1, m_size = -1, m_theme = -1, m_hot = -1, m_down = -1, m_language = -1, m_accent = -1;
     bool m_dark = false, m_editing = false, m_paint = true;
     float m_scale = 0, m_width = 1, m_height = 1, m_margin = 0;
     Canvas m_ink;
@@ -333,7 +333,7 @@ class Cards {
             if (m_guides[i].IsShown() && m_paintGuide[i]) {
                 m_paintGuide[i] = false;
                 const RECT r = m_guideAt[i];
-                Color c1 = theme::kAccent;
+                Color c1 = theme::Accent();
                 hr = m_guides[i].Draw(c, [&](GlassPainter& p, const Backdrops&) { p.Solid({0, 0, (float)(r.right - r.left), (float)(r.bottom - r.top)}, 1, c1.r, c1.g, c1.b, 0.95f); });
             }
         }

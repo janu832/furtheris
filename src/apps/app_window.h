@@ -29,7 +29,7 @@ struct GlassPanel {
 
 struct Palette {
     bool dark;
-    Color back, ink, faint, side, bar, pill, card, line, accent = theme::kAccent;
+    Color back, ink, faint, side, bar, pill, card, line, accent = theme::Accent();
 
     static Palette Now() {
         Palette p;
@@ -42,7 +42,7 @@ struct Palette {
         p.card = p.dark ? Color{0.186f, 0.186f, 0.186f} : Color{1, 1, 1};
         p.line = p.dark ? Color{0.235f, 0.235f, 0.235f} : Color{0.895f, 0.895f, 0.9f};
         if (!p.dark) {
-            p.accent = theme::kAccentOnWhite;
+            p.accent = theme::OnWhite();
         }
         p.faint = {p.ink.r, p.ink.g, p.ink.b, 0.55f};
         return p;

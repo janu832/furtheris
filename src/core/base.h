@@ -37,7 +37,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-inline constexpr wchar_t kVersion[] = L"0.50.5";  // Also in res/furtheris.rc.
+inline constexpr wchar_t kVersion[] = L"0.51";  // Also in res/furtheris.rc.
 
 // For pictures of it (--studio): the shadows are drawn over the wallpaper, and
 // there are pretend apps and music.
@@ -49,6 +49,8 @@ inline constexpr bool g_film = true;
 #else
 inline constexpr bool g_film = false;
 #endif
+// Which of theme::kLooks: the color of what's chosen. Set together with the settings.
+inline std::atomic<int> g_accent = 0;
 struct FilmClock {
     double at, offset;
     int frozen, turns;  // How often everything was drawn, so that nothing is filmed too early.

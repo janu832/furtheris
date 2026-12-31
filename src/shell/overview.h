@@ -267,7 +267,7 @@ class Overview {
             const bool hot = i == m_hot;
             if (hot) {
                 const float o = 5 * s;
-                pen.Stroke({r.left - o, r.top - o, r.right + o, r.bottom + o}, 11 * s, theme::kAccent, 4 * s);
+                pen.Stroke({r.left - o, r.top - o, r.right + o, r.bottom + o}, 11 * s, theme::Accent(), 4 * s);
                 const V2 x = CloseAt(tile);
                 pen.Dot(x.x, x.y, 12 * s, {0.16f, 0.17f, 0.20f, 0.96f});
                 pen.Arc(x.x, x.y, 12 * s, 0, 360, {1, 1, 1, 0.35f}, 1 * s);

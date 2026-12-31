@@ -56,6 +56,7 @@ class SettingsWindow {
         static const PCWSTR shapes[] = {L"Strzałka", L"Klasyczna", L"Kropla", L"Soczewka"};
 
         choice(kLook, 0, L"Motyw", &Settings::theme, themes, 3);
+        add(kLook, 0, Row::Accents, L"Kolor motywu").choice = &Settings::accent;
         slider(kLook, 1, L"Przezroczystość szkła", L"%", &Settings::clearness, 0, 100);
         slider(kLook, 1, L"Załamanie szkła", L"%", &Settings::refraction, 0, 150);
         slider(kLook, 1, L"Krycie szkła w aplikacjach", L"%", &Settings::notepadGlass, 0, 100);
@@ -228,7 +229,7 @@ class SettingsWindow {
 
    private:
     struct Row {
-        enum Kind { Slider, Choice, Toggle, Button, Looks, Tints, Menu } kind = Toggle;
+        enum Kind { Slider, Choice, Toggle, Button, Looks, Tints, Accents, Menu } kind = Toggle;
         PCWSTR name = L"", unit = L"";
         int page = 0, card = 0;
         int corner = -1;  // Of the screen.
@@ -340,8 +341,9 @@ class SettingsWindow {
         const float gap = 12, w = (kRight - kLeft - 2 * kPad - 3 * gap) / 4, left = kLeft + kPad + i % 4 * (w + gap), top = row.top + 14 + i / 4 * 104;
         return {left, top, left + w, top + 70};
     }
+    static int Dots(const Row& row) { return row.kind == Row::Accents ? theme::kLookCount : clock_face::kTintCount; }
     static V2 TintDot(const Row& row, int i) {
-        return {kRight - kPad - 13 - (clock_face::kTintCount - 1 - i) * 33.0f, (row.top + row.bottom) / 2};
+        return {kRight - kPad - 13 - (Dots(row) - 1 - i) * 33.0f, (row.top + row.bottom) / 2};
     }
     static float TrackLeft() { return kRight - kPad - 58 - kTrack; }
 
@@ -648,8 +650,8 @@ class SettingsWindow {
             } else if (step && row.kind == Row::Looks) {
                 g_settings.*row.choice = std::clamp(g_settings.*row.choice + step, 0, (int)row.hi);
                 Changed(true);
-            } else if (step && row.kind == Row::Tints) {
-                g_settings.*row.choice = std::clamp(g_settings.*row.choice + step, 0, clock_face::kTintCount - 1);
+            } else if (step && (row.kind == Row::Tints || row.kind == Row::Accents)) {
+                g_settings.*row.choice = std::clamp(g_settings.*row.choice + step, 0, Dots(row) - 1);
                 Changed(true);
             } else if (press && (row.kind == Row::Toggle || row.kind == Row::Button || row.kind == Row::Menu)) {
                 Press(m_focus, kLeft + kPad + 10, (row.top + row.bottom) / 2);
@@ -706,8 +708,8 @@ class SettingsWindow {
                     Changed(true);
                 }
             }
-        } else if (row.kind == Row::Tints) {
-            for (int k = 0; k < clock_face::kTintCount; k++) {
+        } else if (row.kind == Row::Tints || row.kind == Row::Accents) {
+            for (int k = 0; k < Dots(row); k++) {
                 if (std::fabs(x - TintDot(row, k).x) < 16.5f) {
                     g_settings.*row.choice = k;
                     Changed(true);
@@ -760,7 +762,7 @@ class SettingsWindow {
 
     struct Colors {
         bool dark;
-        Color accent = theme::kAccent, ring = theme::kRing;
+        Color accent = theme::Accent(), ring = theme::Ring();
         Color Ink(float a) const { return dark ? Color{1, 1, 1, a} : Color{0.04f, 0.05f, 0.08f, a}; }
     };
 
@@ -987,9 +989,20 @@ class SettingsWindow {
                     }
                 }
                 break;
+            case Row::Accents:
+                pen.Text(T(theme::Now().name), {left + 120, row.top, TintDot(row, 0).x - 24, row.bottom}, 13, ink(0.55f), false, Ui::Right);
+                for (int k = 0; k < theme::kLookCount; k++) {
+                    const V2 at = TintDot(row, k);
+                    pen.Dot(at.x, at.y, 10.5f, theme::kLooks[k].accent);
+                    pen.Arc(at.x, at.y, 10.5f, 0, 2 * glyphs::kPi, ink(0.22f), 1);
+                    if (g_settings.accent == k) {
+                        pen.Arc(at.x, at.y, 14, 0, 2 * glyphs::kPi, focus ? c.ring : accent, 2.2f);
+                    }
+                }
+                break;
             case Row::Button:
                 {
-                    const Color link = c.dark ? theme::kSoft : c.accent;
+                    const Color link = c.dark ? theme::Soft() : c.accent;
                     pen.Text(name, {left, row.top, right, row.bottom}, 14, {link.r, link.g, link.b, &row == m_pressed ? 0.6f : 1.0f});
                 }
                 if (focus) {

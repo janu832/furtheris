@@ -398,7 +398,7 @@ class Wizard {
         if (m_state == kWorking) {
             const float x = kWidth / 2, y = 440, turn = (float)std::fmod(Seconds() - m_since, 1.1) / 1.1f * 2 * glyphs::kPi;
             pen.Arc(x, y, 13, 0, 2 * glyphs::kPi, {1, 1, 1, 0.14f}, 3);
-            pen.Arc(x, y, 13, turn, turn + 1.7f, theme::kSoft, 3);
+            pen.Arc(x, y, 13, turn, turn + 1.7f, theme::Soft(), 3);
         }
     }
 
@@ -434,7 +434,7 @@ class Wizard {
                 button(kYes, m_mode == kRemove ? T(L"Usuń i przywróć Windows") : m_mode == kUpdate ? T(L"Zaktualizuj") : T(L"Zaczynamy"), true);
             }
             if (const D2D_RECT_F all = Rect(kAll); all.right > all.left) {
-                pen.Text(m_page ? T(L"Zgadzam się na wszystko, instaluj") : T(L"Uruchom bez instalacji"), all, 13, theme::With(theme::kSoft, m_hot == kAll ? 1.0f : 0.85f), false, Ui::Center);
+                pen.Text(m_page ? T(L"Zgadzam się na wszystko, instaluj") : T(L"Uruchom bez instalacji"), all, 13, theme::With(theme::Soft(), m_hot == kAll ? 1.0f : 0.85f), false, Ui::Center);
             }
             if (m_page > 0) {
                 const D2D_RECT_F back = Rect(kBack);

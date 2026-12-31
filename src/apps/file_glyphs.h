@@ -49,7 +49,7 @@ inline void Drive(Pen& p, const D2D_RECT_F& r, float used) {
     p.Fill({l, t, R, b - 13 * u}, 7 * u, {0.80f, 0.84f, 0.90f});
     p.Fill({l + 6 * u, b - 8.4f * u, R - 16 * u, b - 4.8f * u}, 1.8f * u, {0, 0, 0, 0.25f});
     if (used > 0) {
-        const Color c = used > 0.92f ? theme::kFull : theme::kRing;
+        const Color c = used > 0.92f ? theme::kFull : theme::Ring();
         p.Fill({l + 6 * u, b - 8.4f * u, l + 6 * u + std::max(3.6f * u, (R - l - 22 * u) * std::min(1.0f, used)), b - 4.8f * u}, 1.8f * u, c);
     }
     p.Dot(R - 7 * u, b - 6.6f * u, 2 * u, {0.45f, 0.90f, 0.62f});

@@ -89,7 +89,7 @@ class Banner : public Panel {
                                  m_ring.kind == Ring::kTimer ? T(L"Powtórz") : m_ring.kind == Ring::kAlarm ? T(L"Drzemka") : m_ring.kind == Ring::kEvent ? T(L"Otwórz") : m_ring.kind == Ring::kUpdate ? T(L"Później") : T(L"Za 10 min")};
         for (int i = 0; i < Buttons(); i++) {
             const D2D_RECT_F r = Button(i);
-            pen.Fill(r, 14 * s, i == 0 ? theme::With(theme::kAccent, i == m_hot ? 1.0f : 0.92f) : Color{ink.r, ink.g, ink.b, (dark ? 0.16f : 0.10f) + (i == m_hot ? 0.06f : 0)});
+            pen.Fill(r, 14 * s, i == 0 ? theme::With(theme::Accent(), i == m_hot ? 1.0f : 0.92f) : Color{ink.r, ink.g, ink.b, (dark ? 0.16f : 0.10f) + (i == m_hot ? 0.06f : 0)});
             pen.Text(names[i], r, 12.5f * s, i == 0 ? Color{1, 1, 1} : ink, false, Ui::Center);
         }
     }

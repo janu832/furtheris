@@ -31,6 +31,7 @@ jobs:
           restore-keys: zig-0.17.1-
       - run: ./build.sh
       - run: python tests/words.py
+      - run: python res/site_pl.py --check
       # The tests are programs for Windows, so nothing is needed to run them.
       - run: ./test.sh env
       - uses: actions/upload-artifact@v4
@@ -73,8 +74,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           v=$(sed -n 's/.*kVersion\[\] = L"\([0-9.]*\)".*/\1/p' src/core/base.h)
-          sed -i "s/<!--version-->[0-9.]*/<!--version-->$v/" site/index.html
+          sed -i "s/<!--version-->[0-9.]*/<!--version-->$v/" site/index.html site/pl/index.html
           grep -c "<!--version-->$v<" site/index.html
+          grep -c "<!--version-->$v<" site/pl/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

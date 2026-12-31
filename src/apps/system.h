@@ -1155,7 +1155,7 @@ class System : public AppWindow {
     void PaintRow(Pen& pen, const Palette& c, Row& row, int index, float left, float top, float right, float bottom) {
         const float s = m_scale, y = (top + bottom) / 2, in = left + 13 * s;
         const bool focus = m_showFocus && m_focus == index, hot = m_hotRow == index;
-        const Color ring = theme::kRing;
+        const Color ring = theme::Ring();
         auto name = [&](float from, float until) {
             if (row.hint.empty()) {
                 pen.Text(row.name, {from, top, until, bottom}, 14 * s, c.Ink(0.94f));
@@ -1422,7 +1422,7 @@ class System : public AppWindow {
                 pen.Fill(e.r, 8 * s, c.Ink(0.06f));
             }
             if (m_showFocus && m_focus < 0 && here) {
-                pen.Stroke({e.r.left + s, e.r.top + s, e.r.right - s, e.r.bottom - s}, 8 * s, theme::kRing, 2 * s);
+                pen.Stroke({e.r.left + s, e.r.top + s, e.r.right - s, e.r.bottom - s}, 8 * s, theme::Ring(), 2 * s);
             }
             if (e.user) {
                 pen.Dot(e.r.left + 25 * s, y, 17 * s, {0.52f, 0.40f, 0.95f});

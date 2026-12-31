@@ -10,6 +10,9 @@
 <meta property="og:description" content="A free rebuild of the Windows 11 desktop. It asks before every change.">
 <meta property="og:image" content="https://janu832.github.io/furtheris/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://janu832.github.io/furtheris/">
+<link rel="alternate" hreflang="en" href="https://janu832.github.io/furtheris/">
+<link rel="alternate" hreflang="pl" href="https://janu832.github.io/furtheris/pl/">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
 <style>
@@ -51,11 +54,11 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
 .nav .logo{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;padding-left:0}
 .nav .logo img{flex:none;width:22px;height:22px;max-width:none}
 .nav .btn{min-height:44px;padding:0 18px;margin-left:8px;box-shadow:inset 0 1px 0 rgb(255 255 255/.5)}
-@media(max-width:700px){.nav a:not(.logo,.btn){display:none}}
+@media(max-width:800px){.nav a:not(.logo,.btn){display:none}}
 </style>
 <header class="nav glass" data-plain>
   <a class="logo" href="#top"><img src="mark.svg" width="22" height="22" alt="">Furtheris</a>
-  <a href="#choose">What changes</a><a href="#undo">Undo</a><a href="#questions">Questions</a><a href="#code">Code and bugs</a>
+  <a href="#choose">What changes</a><a href="#undo">Undo</a><a href="#questions">Questions</a><a href="#code">Code and bugs</a><a href="pl/" lang="pl" hreflang="pl">Polski</a>
   <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Download</a>
 </header>
 
@@ -124,7 +127,7 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
 @media(max-width:760px){.top,.pair{grid-template-columns:minmax(0,1fr)}.told{grid-template-columns:minmax(0,1fr);align-content:start;min-height:150px}
  .media.dock{overflow:visible;background:none;border-radius:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
  .dock .clip{flex:0 0 100%;border-radius:18px;overflow:hidden}.dock video{width:114%;max-width:none;margin-left:-7%}
- .seg,.dock .pp{position:static;transform:none}.seg{background:#371420}.seg button{padding:0 clamp(9px,3vw,14px)}}
+ .seg,.dock .pp{position:static;transform:none}.seg{background:#371420}.seg button{padding:0 clamp(6px,2.4vw,14px)}:lang(pl) .seg{font-size:13px}}
 </style>
 <section class="s" id="dock"><div class="in">
   <div class="top"><h2>A dock with four looks</h2><p class="big">Every icon sits on its own piece of glass: in color, dark, clear or tinted. Any app you have, not just a chosen few.</p></div>
@@ -262,7 +265,7 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
 @media(max-width:700px){.cmp img{aspect-ratio:4/3;object-fit:cover;object-position:88% 0}}
 </style>
 <section class="s" id="modes"><div class="in">
-  <div class="top"><h2>Light or dark</h2><p class="big">One click switches everything. Drag across the desktop to compare them.</p></div>
+  <div class="top"><h2>Light or dark</h2><p class="big">One click switches everything. Drag across the desktop to compare them. The color of buttons and switches is yours to pick, out of seven.</p></div>
   <div class="cmp" id="cmp"><img src="media/desktop-dark.webp" srcset="media/desktop-dark-s.webp 1280w,media/desktop-dark.webp 1920w" sizes="(min-width:1376px) 1240px, 90vw" width="1920" height="1080" loading="lazy" alt="The desktop with the control center in dark mode"><img src="media/desktop-light.webp" srcset="media/desktop-light-s.webp 1280w,media/desktop-light.webp 1920w" sizes="(min-width:1376px) 1240px, 90vw" width="1920" height="1080" loading="lazy" alt="The same desktop in light mode">
     <input id="mix" type="range" min="0" max="100" value="50" aria-label="Compare dark and light mode"><i><b class="glass"><svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L1.500 7 6 12M16 2l4.500 5L16 12"/></svg></b></i></div>
 </div></section>
@@ -280,6 +283,7 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
 <style>
 .next{list-style:none;margin:0;padding:0}
 .next li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;padding:20px 0;border-top:1px solid var(--line);font-size:clamp(18px,1.7vw,21px);line-height:1.4}
+.next li:lang(pl){grid-template-columns:96px minmax(0,1fr)}
 .next b{font-weight:600;color:var(--ice);font-variant-numeric:tabular-nums}
 #next .two{align-items:start}
 </style>
@@ -344,7 +348,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:12px 36px;justify-content:space-betwe
   <h2>Get Furtheris</h2>
   <p class="big">One file. It asks before every change.</p>
   <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Download for Windows 11</a>
-  <p class="note">Version <!--version-->0.50<!---->. Early version. The file isn't digitally signed, so Windows may show a warning when you open it.</p>
+  <p class="note">Version <!--version-->0.51<!---->, beta. The file isn't digitally signed, so Windows may show a warning when you open it.</p>
   <dl class="facts glass">
     <div><dt>Windows 11</dt><dd>22H2 or newer, 64-bit (x64)</dd></div>
     <div><dt>Under 5 MB</dt><dd>A single .exe in English and Polish</dd></div>
@@ -352,7 +356,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:12px 36px;justify-content:space-betwe
   </dl>
 </div></section>
 </main>
-<footer><div class="in"><span>Furtheris, GPL-3.0 license</span><span>Furtheris is an independent project and isn't affiliated with Microsoft or Apple.</span></div></footer>
+<footer><div class="in"><span>Furtheris, GPL-3.0 license</span><span>Furtheris is an independent project and isn't affiliated with Microsoft or Apple.</span><a href="pl/" lang="pl" hreflang="pl">Po polsku</a></div></footer>
 
 <style>
 .ptr,#rim{position:fixed;left:0;top:0;width:72px;height:72px;z-index:60;pointer-events:none;opacity:0}

@@ -323,7 +323,7 @@ class MessagePanel : public Panel {
             const float more = m_down == i ? 0.10f : m_hot == i ? 0.05f : 0;
             pen.Fill(r, 17 * s, main ? Color{0.10f + more, 0.50f + more, 1.0f, 0.96f} : Color{ink.r, ink.g, ink.b, (dark ? 0.15f : 0.10f) + more});
             if (m_keys && i == m_focus) {
-                pen.Stroke({r.left - 2 * s, r.top - 2 * s, r.right + 2 * s, r.bottom + 2 * s}, 19 * s, theme::With(theme::kRing, 0.8f), 2 * s);
+                pen.Stroke({r.left - 2 * s, r.top - 2 * s, r.right + 2 * s, r.bottom + 2 * s}, 19 * s, theme::With(theme::Ring(), 0.8f), 2 * s);
             }
             pen.Text(m_message.buttons[i].text, {r.left, r.top, r.right, r.bottom - s}, 13.5f * s, main ? Color{1, 1, 1} : ink, true, Ui::Center);
         }

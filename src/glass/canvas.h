@@ -13,9 +13,26 @@ struct Color {
     float r, g, b, a = 1;
 };
 
-// The rose that runs through all of it: what's chosen or on, what's under the mouse, what has the focus.
+// The color that runs through all of it: what's chosen or on, what's under the mouse, what has the focus.
 namespace theme {
-inline constexpr Color kAccent{0.875f, 0.250f, 0.390f}, kAccentOnWhite{0.800f, 0.150f, 0.310f}, kRing{0.970f, 0.520f, 0.600f}, kSoft{1.000f, 0.640f, 0.690f};
+struct Look {
+    PCWSTR name;
+    Color accent, onWhite, ring, soft, vivid;  // White text is on the first; the second is text on white, the last three are on dark.
+};
+inline constexpr Look kLooks[] = {
+    {L"Różowy", {0.875f, 0.250f, 0.390f}, {0.800f, 0.150f, 0.310f}, {0.970f, 0.520f, 0.600f}, {1.000f, 0.640f, 0.690f}, {0.98f, 0.36f, 0.52f}},
+    {L"Pomarańczowy", {0.800f, 0.370f, 0.080f}, {0.700f, 0.310f, 0.040f}, {0.980f, 0.640f, 0.340f}, {1.000f, 0.740f, 0.520f}, {1.00f, 0.60f, 0.22f}},
+    {L"Zielony", {0.120f, 0.550f, 0.320f}, {0.060f, 0.460f, 0.250f}, {0.420f, 0.800f, 0.550f}, {0.560f, 0.880f, 0.660f}, {0.30f, 0.80f, 0.48f}},
+    {L"Morski", {0.050f, 0.530f, 0.600f}, {0.020f, 0.430f, 0.500f}, {0.360f, 0.770f, 0.840f}, {0.520f, 0.860f, 0.920f}, {0.24f, 0.76f, 0.84f}},
+    {L"Niebieski", {0.170f, 0.460f, 0.920f}, {0.100f, 0.380f, 0.820f}, {0.500f, 0.710f, 1.000f}, {0.640f, 0.790f, 1.000f}, {0.36f, 0.62f, 1.00f}},
+    {L"Fioletowy", {0.520f, 0.370f, 0.900f}, {0.430f, 0.270f, 0.800f}, {0.730f, 0.630f, 1.000f}, {0.800f, 0.730f, 1.000f}, {0.66f, 0.52f, 1.00f}},
+    {L"Grafitowy", {0.420f, 0.450f, 0.510f}, {0.320f, 0.350f, 0.410f}, {0.680f, 0.710f, 0.770f}, {0.780f, 0.810f, 0.860f}, {0.72f, 0.75f, 0.81f}}};
+inline constexpr int kLookCount = ARRAYSIZE(kLooks);
+inline const Look& Now() { return kLooks[std::clamp((int)g_accent, 0, kLookCount - 1)]; }
+inline Color Accent() { return Now().accent; }
+inline Color OnWhite() { return Now().onWhite; }
+inline Color Ring() { return Now().ring; }
+inline Color Soft() { return Now().soft; }
 inline constexpr Color kFull{1.000f, 0.560f, 0.140f};  // Nearly nothing left. Red would look like the rose.
 inline constexpr Color With(Color c, float a) { return {c.r, c.g, c.b, a}; }
 }  // namespace theme

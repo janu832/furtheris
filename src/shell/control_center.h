@@ -295,7 +295,7 @@ class ControlCenter : public Panel {
 
     void Paint(Pen& pen, Color ink, bool dark) override {
         const float s = m_scale;
-        const Color rose = theme::kAccentOnWhite, black{0.08f, 0.09f, 0.11f};
+        const Color rose = theme::OnWhite(), black{0.08f, 0.09f, 0.11f};
         auto faint = [&](float a) { return Color{ink.r, ink.g, ink.b, ink.a * a}; };
         auto there = [&](Part part) { return m_parts[part].right > m_parts[part].left; };
 

@@ -33,6 +33,7 @@ struct Settings {
     bool island = true;     // The black one at the top, with the music and the volume.
     bool micSign = true;    // The menu bar tells which app uses the microphone.
     int theme = 0;          // 0 = like Windows, 1 = light, 2 = dark.
+    int accent = 0;         // Of theme::kLooks.
     bool autoHide = false;  // The dock slides away when it's not needed.
     bool menuBar = true;
     bool hideTaskbar = true;
@@ -109,6 +110,7 @@ struct Settings {
         f(L"islandtimers", s.islandTimers, 0, 1);
         f(L"micsign", s.micSign, 0, 1);
         f(L"theme", s.theme, 0, 2);
+        f(L"accent", s.accent, 0, 6);
         f(L"autohide", s.autoHide, 0, 1);
         f(L"menubar", s.menuBar, 0, 1);
         f(L"hidetaskbar", s.hideTaskbar, 0, 1);
@@ -189,6 +191,7 @@ inline std::atomic<bool> g_dark = false;
 
 inline void Settings::Apply() const {
     g_language = language;
+    g_accent = accent;
     g_dark = theme == 2 || (theme == 0 && DarkTheme());
 }
 

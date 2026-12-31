@@ -343,7 +343,7 @@ class Painter {
 
    private:
     // As text it has to be darker on white.
-    Color Rose() const { return m_dark ? kRose : theme::kAccentOnWhite; }
+    Color Rose() const { return m_dark ? theme::Now().vivid : theme::OnWhite(); }
     Color Ink(float a) const { return m_dark ? Color{1, 1, 1, a} : Color{0.05f, 0.055f, 0.07f, a}; }
     void Text(const std::wstring& text, float x0, float y0, float x1, float y1, float size, Color c, bool bold = false, Ui::Align align = Ui::Left, bool wrap = false) { pen.Text(text, {x0, y0, x1, y1}, size, c, bold, align, wrap); }
     void Ring(float x, float y, float r, float width, float part, Color c) {

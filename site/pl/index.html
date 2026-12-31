@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Furtheris</title>
+<meta name="description" content="Furtheris buduje pulpit Windows 11 od nowa: dok, pasek menu, widżety, dziesięć własnych aplikacji i jeden szklany styl we wszystkim. Za darmo.">
+<meta property="og:title" content="Furtheris: cały Windows ze szkła">
+<meta property="og:description" content="Pulpit Windows 11 zbudowany od nowa, za darmo. Pyta przed każdą zmianą.">
+<meta property="og:image" content="https://janu832.github.io/furtheris/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://janu832.github.io/furtheris/pl/">
+<link rel="alternate" hreflang="en" href="https://janu832.github.io/furtheris/">
+<link rel="alternate" hreflang="pl" href="https://janu832.github.io/furtheris/pl/">
+<link rel="icon" href="../favicon.ico">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#220c14;--ice:#ffbdb9;--accent:#e87f8e;--on:#26060d;--text:#fdf1f0;--text-2:rgb(255 228 227/.74);--line:rgb(255 214 214/.14);--spring:cubic-bezier(.2,1.15,.35,1);--pad:max(5vw,16px)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
+h2{font-size:clamp(36px,5.2vw,68px)}
+.two h2{font-size:clamp(34px,3.9vw,52px)}
+[hidden]{display:none!important}
+p{margin:0;color:var(--text-2);max-width:46ch;text-wrap:pretty}
+.big{font-size:clamp(18px,1.7vw,22px);line-height:1.42;margin-top:18px}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+img,video{display:block;max-width:100%;height:auto}
+:focus-visible{outline:3px solid var(--ice);outline-offset:3px}
+section{position:relative;overflow-x:clip;scroll-margin-top:90px}
+.s{padding:clamp(38px,5.6vw,84px) var(--pad)}
+.in{max-width:1240px;margin:auto}
+.fold{isolation:isolate}.fold h2{text-shadow:0 2px 22px rgb(16 4 8/.6)}.fold p{color:#fff;text-shadow:0 1px 12px rgb(16 4 8/.75)}
+.fold::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(var(--bg),transparent 22%,transparent 78%,var(--bg)),radial-gradient(46% 52% at 50% 46%,rgb(26 8 14/.72),transparent),url(../media/wallpaper-dark.webp) center/cover}
+/* Glass like in the program: bright top and bottom edge, a light tint, the view behind it bent at the rim. */
+.glass{background:rgb(19 20 24/.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);backdrop-filter:blur(10px) saturate(1.3);border-radius:26px;box-shadow:inset 0 1px 0 rgb(255 255 255/.55),inset 0 -1px 0 rgb(255 255 255/.3),inset 0 0 0 1px rgb(255 255 255/.14),0 18px 50px rgb(0 0 0/.35)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border:0;border-radius:999px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none;text-shadow:none;box-shadow:inset 0 1px 0 rgb(255 255 255/.5),0 10px 30px rgb(214 70 96/.28);transition:transform .42s var(--spring)}
+.btn:hover{transform:scale(1.04)}.btn[aria-disabled]{background:rgb(255 255 255/.12);color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25);cursor:default;transform:none}
+kbd{display:inline-grid;place-items:center;min-width:56px;height:52px;padding:0 15px;font:600 17px Inter,sans-serif;border-radius:15px}
+.keys{display:flex;flex-wrap:wrap;gap:8px}
+kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255 255 255/.4),inset 0 0 0 1px rgb(255 255 255/.12)}
+@media (prefers-reduced-transparency:reduce){.pane{background:#15181f!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.glass{background:#15181f!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.nav{position:fixed;z-index:50;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;height:56px;padding:0 6px 0 18px;border-radius:999px;white-space:nowrap;font-size:15px;font-weight:500;background:rgb(38 14 22/.86);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4)}
+.nav a{text-decoration:none;padding:11px 13px;border-radius:999px}
+.nav a:not(.btn):hover{background:rgb(255 255 255/.12)}
+.nav .logo{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;padding-left:0}
+.nav .logo img{flex:none;width:22px;height:22px;max-width:none}
+.nav .btn{min-height:44px;padding:0 18px;margin-left:8px;box-shadow:inset 0 1px 0 rgb(255 255 255/.5)}
+@media(max-width:800px){.nav a:not(.logo,.btn){display:none}}
+</style>
+<header class="nav glass" data-plain>
+  <a class="logo" href="#top"><img src="../mark.svg" width="22" height="22" alt="">Furtheris</a>
+  <a href="#choose">Co się zmienia</a><a href="#undo">Cofanie</a><a href="#questions">Pytania</a><a href="#code">Kod i błędy</a><a href="../" lang="en" hreflang="en">English</a>
+  <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Pobierz</a>
+</header>
+
+<main>
+<style>
+.hero{padding:clamp(112px,11vw,164px) var(--pad) clamp(40px,5vw,72px)}
+.hero{isolation:isolate}.hero::before{content:"";position:absolute;inset:0 0 auto;height:min(100%,1100px);z-index:-1;opacity:.55;background:linear-gradient(rgb(34 12 20/.45),rgb(34 12 20/.35) 40%,var(--bg)),url(../media/wallpaper-dark.webp) 50% 0/cover}
+.ht{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px clamp(32px,5vw,80px);align-items:end;margin-bottom:clamp(36px,4.4vw,64px)}
+.ht h1{font-size:clamp(46px,6.9vw,100px);letter-spacing:-.05em;line-height:.98}
+.ht .big{margin:0 0 24px;color:#fff}
+.ht small{display:block;margin-top:14px;font-size:15px;color:var(--text-2)}
+.shot{width:100%;border-radius:clamp(14px,2vw,26px)!important;box-shadow:0 0 0 1px var(--line),0 40px 100px rgb(0 0 0/.5)}
+@media(max-width:860px){.ht{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="hero live" id="top"><div class="in">
+  <div class="ht">
+    <h1>Cały Windows ze szkła.</h1>
+    <div><p class="big">Furtheris buduje pulpit Windows 11 od nowa: dok, pasek menu, widżety, dziesięć własnych aplikacji i jeden szklany styl we wszystkim. Za darmo.</p>
+    <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Pobierz na Windows 11</a>
+    <small>Jeden plik. Pyta przed każdą zmianą i wszystko da się cofnąć.</small></div>
+  </div>
+  <div class="media shot"><video data-still="4.6" poster="../media/hero.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Pulpit Windows z Furtheris: okna wylatują z doku, wszystkie okna obok siebie, wszystkie aplikacje, widżety i przejście z ciemnego motywu na jasny"><source src="../media/hero-s.mp4" type="video/mp4" media="(max-width:700px)"><source src="../media/hero.mp4" type="video/mp4"></video></div>
+  <p class="cap">Nagrane na prawdziwym komputerze w wersji 0.17.7. Filmy i zrzuty są po angielsku, ale program mówi też po polsku. Aplikacje w doku to przykłady, poza tymi od Furtheris.</p>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,96px);align-items:center}
+.media{position:relative;border-radius:26px;overflow:hidden;background:#33121d}
+.media video{width:100%}
+.two>.media{justify-self:end;width:min(100%,560px)}
+.pp{position:absolute;right:16px;bottom:16px;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;padding:0}
+#choose .two{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.steps{display:grid;gap:8px;margin-top:30px;max-width:400px}
+.steps button{min-height:56px;padding:0 20px;border:0;border-radius:18px;background:rgb(255 255 255/.06);text-align:left;font-weight:500;transition:background .25s}
+.steps button[aria-pressed=false]:hover{background:rgb(255 255 255/.12)}
+.steps [aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:600}
+.box{display:grid;filter:drop-shadow(0 30px 60px rgb(0 0 0/.55))}
+.box img{grid-area:1/1;width:100%;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}.box img.on{opacity:1;visibility:visible}
+@media(max-width:760px){.two,#choose .two{grid-template-columns:minmax(0,1fr)}.two>.media{justify-self:stretch;width:100%}.steps{max-width:none}}
+</style>
+<section class="s" id="choose"><div class="in two">
+  <div><h2>Ty wybierasz, co się zmieni</h2><p class="big">Instalator pyta o każdą część. Zgódź się na jedną albo na wszystko naraz.</p>
+    <div class="steps" role="group" aria-label="Ekrany instalatora"><button aria-pressed="false">Powitanie</button><button aria-pressed="true">Dok i pasek menu</button><button aria-pressed="false">Własne aplikacje</button></div></div>
+  <div class="box" id="box">
+    <img src="../media/installer-start.webp" width="1080" height="840" loading="lazy" alt="Pierwszy ekran instalatora: o każdą zmianę zapytam osobno. Nic nie zostanie usunięte i wszystko da się cofnąć.">
+    <img class="on" src="../media/installer-dock.webp" width="1080" height="840" alt="Instalator pyta o dok i pasek menu. Można zostawić pasek zadań albo je włączyć">
+    <img src="../media/installer-apps.webp" width="1080" height="840" loading="lazy" alt="Instalator pyta o Pliki, Notatnik i Ustawienia. Można zostawić programy Windows albo włączyć własne">
+  </div>
+</div></section>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px 48px;align-items:end;margin-bottom:clamp(26px,3.2vw,46px)}
+.top .big{margin:0}
+.cap{margin-top:14px;font-size:15px;max-width:70ch}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,3vw,40px)}
+.pair h3{font-size:26px;letter-spacing:-.025em;margin:20px 0 6px}
+.dock+.cap+.pair{margin-top:clamp(36px,4.4vw,64px)}
+.pick{display:grid;gap:8px}
+.pick button{min-height:56px;padding:0 14px;border:0;border-radius:18px;background:rgb(255 255 255/.06);font-weight:500;transition:background .25s}
+.pick button[aria-pressed=false]:hover{background:rgb(255 255 255/.12)}.pick [aria-pressed=true]{background:var(--accent);color:var(--on);font-weight:600}
+.told{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px;align-items:center;margin-top:20px;min-height:60px}.told p{font-size:19px;color:#fff;max-width:60ch}
+.seg{position:absolute;left:50%;top:20px;transform:translateX(-50%);display:flex;padding:5px;border-radius:999px;font-size:15px;font-weight:500}
+.seg button{border:0;background:none;min-height:44px;padding:0 20px;border-radius:999px;transition:background .3s}
+.seg [aria-pressed=true]{background:#fff;color:#26060d}
+.dock .pp{bottom:auto;top:20px}
+@media(max-width:760px){.top,.pair{grid-template-columns:minmax(0,1fr)}.told{grid-template-columns:minmax(0,1fr);align-content:start;min-height:150px}
+ .media.dock{overflow:visible;background:none;border-radius:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+ .dock .clip{flex:0 0 100%;border-radius:18px;overflow:hidden}.dock video{width:114%;max-width:none;margin-left:-7%}
+ .seg,.dock .pp{position:static;transform:none}.seg{background:#371420}.seg button{padding:0 clamp(6px,2.4vw,14px)}:lang(pl) .seg{font-size:13px}}
+</style>
+<section class="s" id="dock"><div class="in">
+  <div class="top"><h2>Dok w czterech stylach</h2><p class="big">Każda ikona leży na własnym kawałku szkła: kolorowym, ciemnym, przezroczystym albo zabarwionym. Dotyczy to każdej aplikacji, a nie kilku wybranych.</p></div>
+  <div class="media dock"><div class="clip"><video data-still="0.5" src="../media/dock.mp4" poster="../media/dock.jpg" width="2400" height="720" muted loop playsinline preload="metadata" aria-label="Dok powiększający się pod kursorem, w czterech stylach ikon"></video></div>
+    <div class="seg glass" id="looks" role="group" aria-label="Styl ikon"><button aria-pressed="false">Kolorowe</button><button aria-pressed="false">Ciemne</button><button aria-pressed="false">Przezroczyste</button><button aria-pressed="false">Zabarwione</button></div></div>
+  <p class="cap">Przykładowe aplikacje. W Twoim doku będą Twoje.</p>
+  <div class="pair">
+    <div><div class="media"><video data-still="2.4" src="../media/folder.mp4" poster="../media/folder.jpg" width="960" height="600" muted loop playsinline preload="metadata" aria-label="Folder ze zdjęciami otwierający się nad dokiem"></video></div><h3>Foldery otwierają się w nim</h3><p>Zajrzyj do folderu i otwórz plik bez otwierania okna.</p></div>
+    <div><div class="media"><video data-still="2.4" src="../media/side.mp4" poster="../media/side.jpg" width="1536" height="960" muted loop playsinline preload="metadata" aria-label="Dok przechodzący z dołu ekranu na lewą stronę"></video></div><h3>Stoi tam, gdzie chcesz</h3><p>Na dole, po lewej albo po prawej. Może się też sam chować.</p></div>
+  </div>
+</div></section>
+
+<style>
+#windows .pick{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:20px}
+@media(max-width:760px){#windows .pick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#windows .media{border-radius:clamp(14px,2vw,26px)}
+</style>
+<section class="s" id="windows"><div class="in">
+  <div class="top"><h2>Znajdź każde okno</h2><p class="big">Zobacz wszystkie naraz, przełączaj się między nimi, chowaj je do doku albo trzymaj resztę z boku.</p></div>
+  <div class="media"><video data-still="3" src="../media/windows.mp4" poster="../media/windows.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Dziewięć otwartych okien obok siebie, potem Alt+Tab, potem okna wylatujące z doku i wracające do niego, a na końcu jedno okno na środku i reszta jako małe pochylone podglądy po lewej"></video></div>
+  <div class="pick" id="wins" role="group" aria-label="Co pokazać"><button aria-pressed="true">Wszystkie okna</button><button aria-pressed="false">Alt+Tab</button><button aria-pressed="false">Do doku</button><button aria-pressed="false">Z boku</button></div>
+  <div class="told"><div class="keys" id="told-keys"><kbd>Win</kbd><kbd>Tab</kbd></div><p id="told"></p></div>
+</div></section>
+
+<style>
+#island .two{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+#island .two>.media{width:100%}
+@media(max-width:760px){#island .two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="s" id="island"><div class="in two">
+  <div><h2>Wyspa na to, co się dzieje</h2><p class="big">Muzyka, głośność, minutnik albo ładowarka u góry ekranu. Najedź na nią, a zobaczysz odtwarzacz albo ustawisz głośność każdej aplikacji.</p></div>
+  <div class="media"><video data-still="1.8" src="../media/island.mp4" poster="../media/island.jpg" width="960" height="540" muted loop playsinline preload="metadata" aria-label="Wyspa u góry ekranu rozwija się w odtwarzacz i w głośność poszczególnych aplikacji, a potem ma obok minutnik"></video></div>
+</div></section>
+
+<style>
+.tray{margin-top:clamp(36px,4.4vw,64px)}.tray h3{font-size:26px;letter-spacing:-.025em;margin-bottom:6px}.tray>.media{width:100%}
+</style>
+<section class="s" id="bar"><div class="in">
+  <div class="top"><h2>Jeden pasek u góry</h2><p class="big">Menu aktywnej aplikacji, pogoda, dźwięk, sieć i zegar. Są tam też małe ikony z rogu paska zadań.</p></div>
+  <div class="pair">
+    <div><div class="media"><video data-still="2.6" src="../media/controls.mp4" poster="../media/controls.jpg" width="630" height="700" muted loop playsinline preload="metadata" aria-label="Otwiera się centrum sterowania, dźwięk cichnie, a wszystko przechodzi z ciemnego na jasne"></video></div><h3>Centrum sterowania</h3><p>Wi-Fi, dźwięk, jasność, muzyka, zrzuty ekranu i motyw. Każde na własnym kawałku szkła.</p></div>
+    <div><div class="media"><video data-still="2.6" src="../media/notes.mp4" poster="../media/notes.jpg" width="630" height="700" muted loop playsinline preload="metadata" aria-label="Kliknięcie zegara otwiera kalendarz, a pod nim powiadomienia"></video></div><h3>Powiadomienia przy kalendarzu</h3><p>Kliknij zegar, żeby zobaczyć, co Cię ominęło.</p></div>
+  </div>
+  <div class="two tray"><div><h3>Twoje aplikacje też</h3><p>Wyszukaj dowolną aplikację i przypnij ją do paska. Jej ikona robi się jednokolorowa, więc pasek pozostaje spokojny.</p></div>
+    <div class="media"><video data-still="3" src="../media/tray.mp4" poster="../media/tray.jpg" width="960" height="600" muted loop playsinline preload="metadata" aria-label="Szukanie muzyki i poczty na liście paska menu, po czym obie ikony pojawiają się obok zegara"></video></div></div>
+</div></section>
+
+<section class="s" id="apps"><div class="in">
+  <div class="top"><h2>Wszystkie aplikacje pod jednym klawiszem</h2><p class="big">Naciśnij klawisz Windows, a aplikacje wypełnią ekran.</p></div>
+  <div class="media shot"><video data-still="2" src="../media/all.mp4" poster="../media/all.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Siatka ikon aplikacji na całym ekranie, a potem szukanie „cal”"></video></div>
+  <p class="cap">Przykładowe aplikacje, poza dziesięcioma od Furtheris.</p>
+</div></section>
+
+<style>
+#search .keys{margin:22px 0 14px}#search h3{margin-top:0}
+</style>
+<section class="s" id="search"><div class="in">
+  <div class="top"><h2>Po prostu zacznij pisać</h2><p class="big">Aplikacje, pliki, ustawienia, obliczenia, jednostki i skopiowane rzeczy w jednym miejscu.</p></div>
+  <div class="pair">
+    <div><div class="media"><video data-still="1.6" src="../media/search.mp4" poster="../media/search.jpg" width="880" height="550" muted loop playsinline preload="metadata" aria-label="Wyszukiwarka zamienia 25 mil na 40,234 km, potem znajduje aplikacje, a potem zdjęcie"></video></div><div class="keys"><kbd>Alt</kbd><kbd>Spacja</kbd></div><h3>Szukanie</h3><p>Wpisz „25 mil”, a od razu zobaczysz kilometry. Wpisz kawałek nazwy i naciśnij Enter, żeby coś otworzyć.</p></div>
+    <div><div class="media"><video data-still="1.6" src="../media/copied.mp4" poster="../media/copied.jpg" width="880" height="550" muted loop playsinline preload="metadata" aria-label="Lista skopiowanych wcześniej tekstów i wybór jednego z nich"></video></div><div class="keys"><kbd>Win</kbd><kbd>V</kbd></div><h3>Historia schowka</h3><p>Wszystko, co kopiujesz, razem z wyszukiwaniem. Jest tylko w pamięci i nigdy nie trafia na dysk.</p></div>
+  </div>
+</div></section>
+
+<style>
+.own{display:grid;grid-template-columns:230px minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:stretch}
+.own .pick{grid-auto-rows:1fr;gap:6px}.own .pick button{min-height:44px;padding:0 20px;border-radius:14px;text-align:left}
+@media(max-width:860px){.own{grid-template-columns:minmax(0,1fr)}.own .media{order:-1}.own .pick{grid-template-columns:1fr 1fr}}
+</style>
+<section class="s" id="files"><div class="in">
+  <div class="top"><h2>Dziesięć własnych aplikacji</h2><p class="big">Wyglądają jak jedna rodzina. Wersje z Windows są ukryte, a nie usunięte.</p></div>
+  <div class="own">
+    <div class="pick" id="apps10" role="group" aria-label="Aplikacje"><button aria-pressed="true">Pliki</button><button aria-pressed="false">Notatnik</button><button aria-pressed="false">Podgląd</button><button aria-pressed="false">Kalendarz</button><button aria-pressed="false">Pogoda</button><button aria-pressed="false">Przypomnienia</button><button aria-pressed="false">Zegar</button><button aria-pressed="false">Kalkulator</button><button aria-pressed="false">Monitor aktywności</button><button aria-pressed="false">Ustawienia</button></div>
+    <div class="media"><video data-still="2" src="../media/apps.mp4" poster="../media/apps.jpg" width="1360" height="850" muted loop playsinline preload="metadata" aria-label="Dziesięć aplikacji Furtheris, jedna po drugiej"></video></div>
+  </div>
+  <div class="told"><p id="told-app"></p></div>
+</div></section>
+
+<style>
+.looks{margin-top:clamp(36px,4.4vw,64px)}
+.looks h3{font-size:26px;letter-spacing:-.025em;margin-bottom:6px}
+.mos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-top:24px}
+.mos img{width:100%;height:100%;object-fit:cover;border-radius:26px;grid-column:span 2;aspect-ratio:11/6}
+.mos .a{grid-column:span 4;grid-row:span 2;aspect-ratio:auto}.mos .w{grid-column:span 3}
+@media(max-width:700px){.mos{grid-template-columns:1fr 1fr;gap:10px}.mos img{grid-column:auto;border-radius:20px;aspect-ratio:1}.mos .a{grid-column:1/-1;grid-row:auto;aspect-ratio:11/7}.mos .w{grid-column:auto}}
+</style>
+<section class="s" id="widgets"><div class="in">
+  <div class="top"><h2>Widżety prosto na tapecie</h2><div><div class="keys" style="margin-bottom:14px"><kbd>Win</kbd><kbd>W</kbd></div><p class="big">Jest ich trzynaście. Wystarczy przeciągnąć.</p></div></div>
+  <div class="media shot"><video data-still="2.6" src="../media/widgets.mp4" poster="../media/widgets.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="Otwiera się galeria widżetów, a kalendarz zostaje przeciągnięty z niej na pulpit"></video></div>
+  <p class="cap">Zegar, muzyka, kalendarz, pogoda, giełda, przypomnienia, notatki, bateria, obciążenie systemu, minutnik, odliczanie, zdjęcie i zegar świata.</p>
+  <div class="looks"><h3>Zegar i muzyka w jedenastu stylach</h3><p>Cztery zegary i siedem odtwarzaczy, w ośmiu kolorach szkła albo w kolorach okładki.</p>
+  <div class="mos">
+    <img class="a" src="../media/clock-glass.webp" width="1600" height="873" decoding="async" loading="lazy" alt="Duży zegar ze szklanych cyfr">
+    <img src="../media/clock-dial.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Okrągły zegar ze wskazówkami">
+    <img src="../media/clock-stacked.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Szklany zegar z godziną nad minutami">
+    <img src="../media/clock-card.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Zegar na szklanej karcie">
+    <img src="../media/music-poster.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Wysoki odtwarzacz w kolorach okładki">
+    <img src="../media/music-disc.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Okrągły odtwarzacz z postępem dookoła">
+    <img src="../media/music-wide.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Szeroki odtwarzacz z przyciskami">
+    <img src="../media/music-square.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Mały kwadratowy odtwarzacz">
+    <img src="../media/music-card.webp" width="1100" height="600" decoding="async" loading="lazy" alt="Odtwarzacz na szklanej karcie">
+    <img class="w" src="../media/music-bar.webp" width="1320" height="720" decoding="async" loading="lazy" alt="Wąski odtwarzacz w jednej linii">
+    <img class="w" src="../media/music-cover.webp" width="1320" height="720" decoding="async" loading="lazy" alt="Odtwarzacz na okładce albumu">
+  </div></div>
+</div></section>
+
+<section class="s" id="old"><div class="in two">
+  <div><h2>Stare programy też</h2><p class="big">Okna innych programów mogą dostać taki sam pasek tytułu. Każdy program można pominąć.</p></div>
+  <div class="media"><video data-still="2.6" src="../media/old.mp4" poster="../media/old.jpg" width="1344" height="840" muted loop playsinline preload="metadata" aria-label="Zwykłe stare okno dostaje nowy pasek tytułu po włączeniu tej opcji"></video></div>
+</div></section>
+
+<style>
+#cursor .media{width:100%}
+#cursor .try{display:none;margin-top:22px;font-weight:500}
+.lens #cursor .try{display:block}
+</style>
+<section class="s live" id="cursor"><div class="in two">
+  <div class="media"><video data-still="1.6" src="../media/cursor.mp4" poster="../media/cursor.jpg" width="1600" height="900" muted loop playsinline preload="metadata" aria-label="Szklany kursor przesuwa się po zdjęciu i załamuje to, co jest pod nim"></video></div>
+  <div><h2>Kursor ze szkła</h2><p class="big">Szklana strzałka, która rozmywa się w ruchu.</p><p class="try">Najedź myszą na ten tekst, żeby wypróbować jego małą wersję.</p></div>
+</div></section>
+
+<section class="s" id="glass"><div class="in two">
+  <div><h2>Ustaw szkło po swojemu</h2><p class="big">Jak bardzo jest przezroczyste, jak mocno załamuje i ile widać przez nie w aplikacjach. Wszystko zmienia się podczas przesuwania.</p></div>
+  <img class="shot" src="../media/options.webp" width="1440" height="1080" loading="lazy" alt="Ustawienia Furtheris na szkle, z suwakami przezroczystości, załamania i krycia">
+</div></section>
+
+<style>
+.cmp{position:relative;border-radius:26px;overflow:hidden;--x:50%}
+.cmp img{width:100%;height:auto}
+.cmp img+img{position:absolute;inset:0;clip-path:inset(0 0 0 var(--x))}
+.cmp input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.cmp i{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;pointer-events:none}
+.cmp i b{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;display:grid;place-items:center}
+.cmp input:focus-visible~i b{outline:3px solid var(--accent);outline-offset:3px}
+@media(max-width:700px){.cmp img{aspect-ratio:4/3;object-fit:cover;object-position:88% 0}}
+</style>
+<section class="s" id="modes"><div class="in">
+  <div class="top"><h2>Jasny albo ciemny</h2><p class="big">Jedno kliknięcie zmienia wszystko. Przeciągnij po pulpicie, żeby porównać oba motywy. Kolor przycisków i przełączników też wybierasz, z siedmiu.</p></div>
+  <div class="cmp" id="cmp"><img src="../media/desktop-dark.webp" srcset="../media/desktop-dark-s.webp 1280w,../media/desktop-dark.webp 1920w" sizes="(min-width:1376px) 1240px, 90vw" width="1920" height="1080" loading="lazy" alt="Pulpit z centrum sterowania w ciemnym motywie"><img src="../media/desktop-light.webp" srcset="../media/desktop-light-s.webp 1280w,../media/desktop-light.webp 1920w" sizes="(min-width:1376px) 1240px, 90vw" width="1920" height="1080" loading="lazy" alt="Ten sam pulpit w jasnym motywie">
+    <input id="mix" type="range" min="0" max="100" value="50" aria-label="Porównaj ciemny i jasny motyw"><i><b class="glass"><svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L1.500 7 6 12M16 2l4.500 5L16 12"/></svg></b></i></div>
+</div></section>
+
+<style>
+#undo .keys{justify-content:flex-end}#undo kbd{min-width:72px;height:64px;font-size:19px}
+#undo .cap{text-align:right;margin-left:auto}
+@media(max-width:760px){#undo .keys{justify-content:flex-start}#undo kbd{min-width:0;height:54px;font-size:16px}#undo .cap{text-align:left;margin-left:0}}
+</style>
+<section class="s" id="undo"><div class="in two">
+  <div><h2>Wszystko da się cofnąć</h2><p class="big">Zamknij Furtheris, a pasek zadań i menu Start od razu wrócą. Odinstalujesz go jak każdy inny program. Tapeta zostaje Twoja, a pliki są nietknięte.</p></div>
+  <div><div class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>Q</kbd></div><p class="cap">Zamyka Furtheris w każdej chwili. Gdyby program się wysypał, pasek zadań wróci sam.</p></div>
+</div></section>
+
+<style>
+.next{list-style:none;margin:0;padding:0}
+.next li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;padding:20px 0;border-top:1px solid var(--line);font-size:clamp(18px,1.7vw,21px);line-height:1.4}
+.next li:lang(pl){grid-template-columns:96px minmax(0,1fr)}
+.next b{font-weight:600;color:var(--ice);font-variant-numeric:tabular-nums}
+#next .two{align-items:start}
+</style>
+<section class="s" id="next"><div class="in two">
+  <div><h2>Co dalej</h2><p class="big">To plany, bez dat.</p></div>
+  <ul class="next"><li><b>Najpierw</b>Testy na większej liczbie komputerów, z dwoma ekranami i na laptopach. Na razie działał głównie na jednym.</li><li><b>Potem</b>Wersja 1.0, gdy nie zostanie nic dużego do naprawy</li></ul>
+</div></section>
+
+<style>
+.ways{margin-top:clamp(28px,3.4vw,44px)}
+.ways>div{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr) 210px;gap:12px 40px;align-items:center;padding:24px 0;border-top:1px solid var(--line)}
+#code h3{font-size:26px;letter-spacing:-.025em}
+@media(max-width:860px){.ways>div{grid-template-columns:minmax(0,1fr)}.ways .btn{justify-self:start}}
+</style>
+<section class="s" id="code"><div class="in">
+  <div class="top"><h2>Darmowy dziś.<br>Darmowy zawsze.</h2><div><h3>Robią go jedna osoba i AI</h3><p style="margin-top:12px">Tak, to vibecoding. AI pisze kod, a człowiek decyduje, co powstaje, i to sprawdza. Wolimy powiedzieć to wprost, niż żeby ktoś zgadywał.</p></div></div>
+  <p class="big" style="margin-top:clamp(22px,3vw,40px);max-width:62ch">Furtheris ma stać obok płatnych programów, a nie pod nimi. Taką poprzeczkę ma każdy szczegół: szkło, ruch i dziesięć aplikacji. Naszym zdaniem to darmowy program wart Twojego czasu. Wypróbuj go i oceń.</p>
+  <p class="big" style="margin-top:14px;max-width:62ch">Całość jest za darmo. Bez okresu próbnego, wersji „pro”, abonamentu, reklam i konta. Każdy dostaje cały program i każdą aktualizację.</p>
+  <div class="ways">
+    <div><h3>Coś nie działa?</h3><p>To wczesna wersja, więc zgłoszenia bardzo pomagają. Napisz, co się stało, i dodaj zrzut ekranu.</p><a class="btn" href="https://github.com/janu832/furtheris/issues">Zgłoś błąd</a></div>
+    <div><h3>Chcesz coś zmienić?</h3><p>Kod jest na GitHubie na licencji GPL-3.0. Poprawki napisane z AI też są mile widziane.</p><a class="btn" href="https://github.com/janu832/furtheris">Otwórz kod</a></div>
+    <div><h3>Chcesz się dorzucić?</h3><p>Wpłaty są dobrowolne i niczego nie odblokowują. Każdy dostaje ten sam program.</p><a class="btn" href="https://ko-fi.com/janu832">Wesprzyj</a></div>
+  </div>
+</div></section>
+
+<style>
+.ask details{border-top:1px solid var(--line)}.ask details:last-child{border-bottom:1px solid var(--line)}
+.ask summary{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:20px 0;font-size:clamp(18px,1.7vw,21px);font-weight:500;cursor:pointer;list-style:none}
+.ask summary::-webkit-details-marker{display:none}
+.ask summary::after{content:"";flex:none;width:11px;height:11px;margin-right:6px;border:solid var(--ice);border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg);transition:transform .25s}
+.ask [open] summary::after{transform:translateY(3px) rotate(225deg)}
+.ask details p{padding:0 40px 22px 0;max-width:60ch}
+#questions .two{align-items:start}
+</style>
+<section class="s" id="questions"><div class="in two">
+  <h2>Zanim go zainstalujesz</h2>
+  <div class="ask">
+    <details open><summary>Czy zmienia sam Windows?</summary><p>Żaden plik Windows nie jest podmieniany. Furtheris chowa pasek zadań i pokazuje własny dok, pasek menu i aplikacje. Każdą część wyłączysz w ustawieniach.</p></details>
+    <details><summary>Czy potrzebuję uprawnień administratora?</summary><p>Nie. Instaluje się tylko dla Twojego konta.</p></details>
+    <details><summary>A co z grami?</summary><p>Gdy gra zajmuje cały ekran, Furtheris nic nie rysuje, oddaje pamięć i nie rusza klawisza Windows.</p></details>
+    <details><summary>Czy mogę to nagrywać albo streamować?</summary><p>Tak. Ustaw „Widoczne na zrzutach i nagraniach” na „Zawsze”, a na nagraniach i streamach będzie widać wszystko, także szklany kursor.</p></details>
+    <details><summary>Czy coś wysyła?</summary><p>Nie ma konta i nic o Tobie nie jest zbierane. Program łączy się z internetem w trzech sprawach. Pogoda pochodzi z Open-Meteo, które dostaje Twoje miejsce zaokrąglone do około kilometra. Kursy pochodzą z Yahoo, ale tylko wtedy, gdy masz na pulpicie widżet giełdy. Raz dziennie program pyta też GitHub o nowszą wersję, co można wyłączyć.</p></details>
+    <details><summary>Kto widzi moje powiadomienia i schowek?</summary><p>Tylko Ty. Powiadomienia są odczytywane na Twoim komputerze i na nim zostają. Historia schowka jest w pamięci i znika po zamknięciu programu.</p></details>
+    <details><summary>Czy zawsze będzie darmowy?</summary><p>Tak. Nie ma płatnej wersji, abonamentu ani niczego schowanego za opłatą. Wpłaty są mile widziane, ale niczego nie odblokują, bo nie ma już czego odblokować.</p></details>
+  </div>
+</div></section>
+
+<style>
+#download .in{display:grid;justify-items:center;text-align:center}
+#download .in>img{width:clamp(104px,11vw,148px);height:auto;margin-bottom:28px;filter:drop-shadow(0 20px 40px rgb(0 0 0/.5))}
+#download .big{margin-bottom:28px;color:#fff}
+#download .note{margin-top:18px;font-size:15px;max-width:54ch;color:rgb(255 255 255/.85)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:clamp(40px,5vw,68px) 0 0;padding:26px 8px;text-align:left}
+.facts div{padding:4px 22px;border-left:1px solid rgb(255 255 255/.18)}.facts div:first-child{border:0}
+.facts dt{font-weight:600;font-size:19px;letter-spacing:-.02em}.facts dd{margin:4px 0 0;font-size:15px;color:rgb(255 255 255/.8)}
+@media(max-width:700px){.facts{grid-template-columns:minmax(0,1fr);row-gap:18px}.facts div{border:0}}
+footer{padding:40px var(--pad) 52px;font-size:15px;color:var(--text-2)}
+footer .in{display:flex;flex-wrap:wrap;gap:12px 36px;justify-content:space-between}
+</style>
+<section class="s fold" id="download"><div class="in">
+  <img src="../logo.png" width="512" height="512" alt="Logo Furtheris" loading="lazy">
+  <h2>Pobierz Furtheris</h2>
+  <p class="big">Jeden plik. Pyta przed każdą zmianą.</p>
+  <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Pobierz na Windows 11</a>
+  <p class="note">Wersja <!--version-->0.51<!---->, beta. Plik nie ma podpisu cyfrowego, więc Windows może pokazać ostrzeżenie przy otwieraniu.</p>
+  <dl class="facts glass">
+    <div><dt>Windows 11</dt><dd>22H2 lub nowszy, 64-bitowy (x64)</dd></div>
+    <div><dt>Poniżej 5 MB</dt><dd>Jeden plik .exe, po polsku i angielsku</dd></div>
+    <div><dt>C++ i Direct3D</dt><dd>Bez Electrona i bez przeglądarki w środku</dd></div>
+  </dl>
+</div></section>
+</main>
+<footer><div class="in"><span>Furtheris, licencja GPL-3.0</span><span>Furtheris to niezależny projekt, niezwiązany z firmami Microsoft i Apple.</span><a href="../" lang="en" hreflang="en">In English</a></div></footer>
+
+<style>
+.ptr,#rim{position:fixed;left:0;top:0;width:72px;height:72px;z-index:60;pointer-events:none;opacity:0}
+#rim{width:560px;height:560px}
+#rim{filter:drop-shadow(0 5px 7px rgb(0 0 0/.45))}
+.lens .live,.lens .live *{cursor:none}
+</style>
+<div class="ptr" aria-hidden="true"></div><div class="ptr" aria-hidden="true"></div><div class="ptr" aria-hidden="true"></div><div class="ptr" aria-hidden="true"></div><canvas id="rim" width="1120" height="1120" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,solid=matchMedia('(prefers-reduced-transparency:reduce)').matches;
+const bends=!solid&&(!!window.chrome||!!navigator.userAgentData);
+
+// Installer screens
+const steps=$$('.steps button'),pics=$$('#box img');
+steps.forEach((b,i)=>b.onclick=()=>{steps.forEach((x,j)=>x.setAttribute('aria-pressed',i==j));pics.forEach((p,j)=>p.classList.toggle('on',i==j))});
+
+// Videos: play only on screen, stand still when motion is unwanted
+const PAUSE='<path d="M4 2h3v12H4zM9 2h3v12H9z"/>',PLAY='<path d="M4 2l10 6-10 6z"/>';
+const seen=new IntersectionObserver(l=>l.forEach(e=>{const v=e.target;v.on=e.isIntersecting;sync(v)}),{threshold:.25});
+const sync=v=>{if(v.on&&!v.held)v.play().catch(()=>{});else v.pause()};
+$$('video').forEach(v=>{v.held=calm;
+ if(calm)v.addEventListener('loadedmetadata',()=>v.currentTime=+v.dataset.still,{once:true});
+ const b=document.createElement('button');b.className='pp glass';
+ const draw=()=>{b.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" fill="#fff" aria-hidden="true">${v.held?PLAY:PAUSE}</svg>`;b.setAttribute('aria-label',v.held?'Odtwórz film':'Zatrzymaj film')};
+ b.onclick=()=>{v.held=!v.held;draw();sync(v)};draw();v.closest('.media').append(b);seen.observe(v)});
+
+// Films in chapters: a button goes to its part and stays there, a second press lets the film go on
+function chapters(v,buttons,starts,tell){let pick=-1,now=-1;const n=starts.length-1,at=i=>starts[i]+(v.held?+(v.dataset.within||.5):.04);
+ // Kept in memory, so that jumping in it works on any server
+ new IntersectionObserver((l,o)=>{if(!l.some(e=>e.isIntersecting))return;o.disconnect();
+  fetch(v.getAttribute('src')).then(r=>r.ok?r.blob():Promise.reject()).then(b=>{const t=pick>=0?at(pick):v.held?+v.dataset.still:0;v.src=URL.createObjectURL(b);v.addEventListener('loadedmetadata',()=>{v.currentTime=t;sync(v)},{once:true})}).catch(()=>{})},{rootMargin:'600px'}).observe(v);
+ const show=()=>{let i=pick;if(i<0){i=n-1;while(i>0&&v.currentTime<starts[i]-.01)i--}if(i==now)return;now=i;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i==j));tell?.(i)};
+ v.addEventListener('timeupdate',()=>{if(pick>=0&&!v.paused&&(v.currentTime>=starts[pick+1]-.07||v.currentTime<starts[pick]))v.currentTime=at(pick);show()});
+ buttons.forEach((b,i)=>b.onclick=()=>{pick=pick==i?-1:i;v.currentTime=at(i);show()});show()}
+chapters($('#dock .dock video'),$$('#looks button'),[0,1,2,3,4]);
+{const T=[[['Win','Tab'],'Wszystkie otwarte okna obok siebie. Jeśli chcesz, wystarczy też róg ekranu.'],[['Alt','Tab'],'Jedna ikona na aplikację. Przytrzymaj Alt, naciskaj Tab i puść na tej, której szukasz.'],[[],'Zminimalizowane okno wlatuje do doku i czeka tam jako mały obrazek.'],[[],'Jedno okno na środku, reszta czeka po lewej. Kliknij któreś, żeby je zamienić. Włączysz to w ustawieniach.']];
+ chapters($('#windows video'),$$('#wins button'),[0,5,8.5,13.5,20.667],i=>{$('#told').textContent=T[i][1];$('#told-keys').innerHTML=T[i][0].map(k=>`<kbd>${k}</kbd>`).join('');$('#told-keys').hidden=!T[i][0].length})}
+{const T=['Otwierają się zamiast Eksploratora, także przy zapisywaniu pliku. Spacja pokazuje plik bez otwierania.','Karty, znajdowanie i zamiana, a tekst zostaje nawet po zamknięciu.','Zdjęcia i pliki PDF. Strzałki przechodzą do następnego zdjęcia w folderze.','Miesiąc albo tydzień, z przypomnieniem przed wydarzeniem.','Najbliższe godziny i dziesięć dni, dla dowolnego miasta.','Wpisz „jutro 15:00 zadzwonić do mamy”, a godzina ustawi się sama.','Miasta, alarmy, stoper i minutniki. Minutnik widać też na wyspie.','Do szybkich obliczeń, także z klawiatury.','Co zajmuje procesor, pamięć i dysk. Możesz to od razu zakończyć.','Prawdziwe ustawienia Windows, ułożone tak, żeby dało się je znaleźć.'];
+ chapters($('#files video'),$$('#apps10 button'),[0,5,7.333,9.667,12,14.333,16.667,19,21.333,23.667,26],i=>$('#told-app').textContent=T[i])}
+
+$('#mix').addEventListener('input',e=>$('#cmp').style.setProperty('--x',e.target.value+'%'));
+
+// Glass: a displacement map that bends the page at the rim of each piece
+const NS='http://www.w3.org/2000/svg';let ids=0;
+function filter(url,w,h,scale,blur){const f=document.createElementNS(NS,'filter');f.id='g'+ids++;
+ for(const[k,v]of Object.entries({x:0,y:0,width:'100%',height:'100%','color-interpolation-filters':'sRGB'}))f.setAttribute(k,v);
+ f.innerHTML=`<feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="b"/><feDisplacementMap in="b" in2="m" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/>`;
+ $('#defs').append(f);return f}
+function field(w,h,at){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),im=x.createImageData(w,h);
+ for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k+=4){const[a,b]=at(i+.5,j+.5);im.data[k]=128-127*a;im.data[k+1]=128-127*b;im.data[k+2]=128;im.data[k+3]=255}
+ x.putImageData(im,0,0);return c.toDataURL()}
+function bend(el){const w=el.offsetWidth,h=el.offsetHeight;if(!w||!h||el.gw==w&&el.gh==h)return;el.gw=w;el.gh=h;
+ const r=Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius)||0,w/2,h/2),z=Math.min(22,h/2);
+ const url=field(w,h,(px,py)=>{const x=px-w/2,y=py-h/2,qx=Math.abs(x)-(w/2-r),qy=Math.abs(y)-(h/2-r);let nx=0,ny=0,d;
+  if(qx>0&&qy>0){const l=Math.hypot(qx,qy);nx=qx/l;ny=qy/l;d=r-l}else if(qx>qy){nx=1;d=r-qx}else{ny=1;d=r-qy}
+  const t=Math.max(0,Math.min(1,1-d/z))**2;return[Math.sign(x)*nx*t,Math.sign(y)*ny*t]});
+ const old=el.gf;el.gf=filter(url,w,h,64,2.2);el.style.backdropFilter=`url(#${el.gf.id}) saturate(1.3)`;old?.remove()}
+if(bends){const ro=new ResizeObserver(l=>l.forEach(e=>bend(e.target)));$$('.glass:not([data-plain])').forEach(e=>ro.observe(e))}
+
+// The glass pointer, in the shape the program uses
+if(bends&&matchMedia('(hover:hover) and (pointer:fine)').matches){
+ const S=72,P=[[.095,.105],[.79,.41],[.43,.545],[.275,.895]].map(p=>p.map(v=>v*S)),R=4;
+ const sd=(x,y)=>{let d=1e9,s=1;for(let i=0,j=3;i<4;j=i++){const[ax,ay]=P[i],[bx,by]=P[j],ex=bx-ax,ey=by-ay,wx=x-ax,wy=y-ay,t=Math.max(0,Math.min(1,(wx*ex+wy*ey)/(ex*ex+ey*ey)));
+   d=Math.min(d,Math.hypot(wx-ex*t,wy-ey*t));const a=y>=ay,b=y<by,c=ex*wy>ey*wx;if(a&&b&&c||!a&&!b&&!c)s=-s}return s*d-R};
+ const url=field(S,S,(x,y)=>{const d=sd(x,y);if(d>1)return[0,0];const gx=sd(x+1,y)-sd(x-1,y),gy=sd(x,y+1)-sd(x,y-1),l=Math.hypot(gx,gy)||1,t=Math.max(0,1+d/11)**1.6;return[gx/l*t,gy/l*t]});
+ const rim=$('#rim'),out=rim.getContext('2d'),ghosts=$$('.ptr'),ptr=ghosts.pop(),mask=document.createElement('canvas'),edge=document.createElement('canvas');mask.width=mask.height=edge.width=edge.height=144;
+ const rc=edge.getContext('2d'),mc=mask.getContext('2d'),ri=rc.createImageData(144,144),mi=mc.createImageData(144,144);
+ for(let j=0,k=0;j<144;j++)for(let i=0;i<144;i++,k+=4){const x=(i+.5)/2,y=(j+.5)/2,d=sd(x,y),a=Math.max(0,Math.min(1,.5-d*2));
+  const gx=sd(x+.5,y)-sd(x-.5,y),gy=sd(x,y+.5)-sd(x,y-.5),l=Math.hypot(gx,gy)||1,f=Math.abs((gx*-.5+gy*-.86)/l);
+  mi.data[k+3]=255*a;ri.data[k]=ri.data[k+1]=ri.data[k+2]=255;ri.data[k+3]=255*a*Math.min(1,.10+Math.exp(-((d+1)**2)/1.1)*(.35+.65*f)+Math.max(0,1+d/8)*.16)}
+ rc.putImageData(ri,0,0);mc.putImageData(mi,0,0);
+ const lens=filter(url,S,S,34,.3),soft=lens.querySelector('feGaussianBlur'),shape=`url(${mask.toDataURL()})`;
+ for(const e of[ptr,...ghosts]){e.style.maskImage=shape;e.style.maskSize='100% 100%'}
+ ptr.style.backdropFilter=`url(#${lens.id}) brightness(1.06)`;
+ ghosts.forEach(e=>e.style.backdropFilter='blur(5px) brightness(1.12)');
+ document.documentElement.classList.add('lens');
+
+ // Motion blur: the pointer is drawn many times along the way it went in the last moments
+ const SPAN=calm?0:55,FAR=230,B=560;let path=[],live=false,busy=false;
+ const at=t=>{let i=path.length-1;while(i>0&&path[i-1].t>t)i--;const b=path[i],a=path[i-1];if(!a||t>=b.t)return b;const k=Math.max(0,(t-a.t)/(b.t-a.t||1));return{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k}};
+ const put=(e,p)=>e.style.transform=`translate(${p.x-.07*S}px,${p.y-.08*S}px)`;
+ function hide(){live=false;path=[];for(const e of[ptr,rim,...ghosts])e.style.opacity=0}
+ function draw(){if(!live){busy=false;return}
+  const now=performance.now(),p=path[path.length-1];while(path.length>2&&path[1].t<now-SPAN-20)path.shift();
+  let way=[p],len=0;if(SPAN)for(let k=1;k<=24;k++){const q=at(now-SPAN*k/24),l=way[way.length-1];len+=Math.hypot(q.x-l.x,q.y-l.y);if(len>FAR)break;way.push(q)}
+  len=Math.min(len,FAR);const move=Math.min(1,len/70),old=way[way.length-1];
+  put(ptr,p);put(rim,{x:p.x-(B/2-.07*S),y:p.y-(B/2-.08*S)});ptr.style.opacity=rim.style.opacity=1;
+  soft.setAttribute('stdDeviation',`${.3+Math.min(9,Math.abs(p.x-old.x)/18)} ${.3+Math.min(9,Math.abs(p.y-old.y)/18)}`);
+  ghosts.forEach((e,i)=>{const q=way[Math.min(way.length-1,Math.round((i+1)*(way.length-1)/3.4))];put(e,q);e.style.opacity=move*[.4,.24,.1][i]});
+  out.setTransform(2,0,0,2,0,0);out.clearRect(0,0,B,B);
+  const ox=B/2-.07*S-p.x,oy=B/2-.08*S-p.y,one=(q,a)=>{out.globalAlpha=a;out.drawImage(edge,q.x+ox,q.y+oy,S,S)};
+  if(len>2){out.globalCompositeOperation='lighter';const n=Math.min(170,Math.ceil(len/1.3)),seg=way.length-1;
+   for(let i=n;i>0;i--){const f=i/n*seg,j=Math.min(seg-1,Math.floor(f)),k=f-j,u=way[j],v=way[j+1];one({x:u.x+(v.x-u.x)*k,y:u.y+(v.y-u.y)*k},Math.min(1,3.4/n)*(1-i/n)**1.1*move)}
+   out.globalCompositeOperation='source-over'}
+  one(p,1-.3*move);
+  if(len>.4)requestAnimationFrame(draw);else busy=false}
+ $$('.live').forEach(s=>{s.addEventListener('pointermove',e=>{if(e.pointerType!='mouse')return;live=true;
+   for(const c of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])path.push({x:c.clientX,y:c.clientY,t:Math.min(performance.now(),c.timeStamp||performance.now())});
+   if(!busy){busy=true;requestAnimationFrame(draw)}});s.addEventListener('pointerleave',hide)});
+ addEventListener('scroll',hide,{passive:true})}
+}
+</script>
+</body>
+</html>

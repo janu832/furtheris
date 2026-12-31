@@ -1511,7 +1511,7 @@ class Shell {
         if (s.language != m_was.language) {
             m_bar.Relabel();
         }
-        if (s.theme != m_was.theme || s.refraction != m_was.refraction || s.language != m_was.language || s.iconStyle != m_was.iconStyle || s.iconDark != m_was.iconDark || s.iconTint != m_was.iconTint) {
+        if (s.theme != m_was.theme || s.accent != m_was.accent || s.refraction != m_was.refraction || s.language != m_was.language || s.iconStyle != m_was.iconStyle || s.iconDark != m_was.iconDark || s.iconTint != m_was.iconTint) {
             m_frames.Repaint();
             for (const own::App& app : own::All()) {
                 for (HWND w = nullptr; app.windowClass[0] && (w = FindWindowExW(nullptr, w, app.windowClass, nullptr));) {
