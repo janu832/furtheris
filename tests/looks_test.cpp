@@ -72,6 +72,12 @@ int wmain() {
     }
     CHECK(music::Mood(nullptr).size() == 48 * 48);
 
+    // A song that's repeated starts again, also when its app doesn't say so.
+    MusicState song{true, true, true, L"Song", L"Someone", 170, 180, 100};
+    CHECK(song.Now(105) == 175 && song.Now(111) == 180 && std::fabs(song.Now(130) - 20) < 0.001 && std::fabs(song.Now(310) - 20) < 0.001);
+    song.playing = false;
+    CHECK(song.Now(130) == 170);
+
     CHECK(microphone::PathOf(L"C:#Apps#Some App.exe") == L"C:\\Apps\\Some App.exe");
     CHECK(microphone::NameOfPackage(L"Microsoft.WindowsCamera_8wekyb3d8bbwe") == L"Windows Camera");
     CHECK(microphone::NameOfPackage(L"Zoom_abc") == L"Zoom");

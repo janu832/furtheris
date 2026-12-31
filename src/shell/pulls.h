@@ -112,7 +112,7 @@ class Pulls {
         for (auto& [window, was] : m_tamed) {
             Tame(window, false);
         }
-        m_moves.clear();
+        Finish();
         for (auto& [window, mini] : m_minis) {
             LivePictures::Drop(mini.picture);
         }
@@ -307,6 +307,20 @@ class Pulls {
         }
         m_moves.push_back(std::move(move));
         return true;
+    }
+    // What's on its way is there at once: nothing follows it anymore while something fills the
+    // screen, and the still picture of a window would stay over that until then.
+    void Finish() {
+        std::vector<std::unique_ptr<Move>> moves = std::move(m_moves);
+        m_moves.clear();
+        for (auto& move : moves) {
+            if (move->out && !move->shownAt && move->done && IsWindow(move->window)) {
+                move->done();
+            }
+        }
+        if (std::exchange(m_shown, false)) {
+            m_all.Hide();
+        }
     }
     void Stop(HWND window) {
         std::erase_if(m_moves, [&](auto& move) { return move->window == window; });

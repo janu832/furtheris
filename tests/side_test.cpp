@@ -137,6 +137,16 @@ int wmain() {
     m.Run();
     CHECK(m.Shown().empty() && m.Side() == "2341");
     CHECK(m.list.Clear() == std::vector<HWND>{Desktop::W(4)});
+    // A film that filled the screen for a while is a window like others afterwards.
+    Desktop v;
+    v.Open(1, L"a"), v.Open(2, L"b"), v.Run();
+    v.Get(Desktop::W(2)).fills = true, v.front = Desktop::W(2);
+    v.Run();
+    v.Open(3, L"c"), v.Run();
+    CHECK(v.Shown() == "23");
+    v.Get(Desktop::W(2)).fills = false;
+    v.Run();
+    CHECK(v.Shown() == "3");
     // Off: everything that was sent comes back, and nothing else.
     Desktop f;
     f.Open(1, L"a"), f.Open(2, L"b"), f.Open(3, L"c");

@@ -616,7 +616,7 @@ class Overlay {
             beats++;
             WaitForNextFrame();
             m_smooth.Mark(Evenness::kWait);
-            m_smooth.Done(m_movedAt == m_busyAt && !m_fullscreen, [] { return Eye::Told(); });
+            m_smooth.Done(m_movedAt == m_busyAt && !m_listens && !m_fullscreen, [] { return Eye::Told(); });
         }
         Uninit();
         return true;

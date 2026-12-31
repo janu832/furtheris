@@ -21,6 +21,11 @@ struct MusicState {
 
     double Now(double now) const {
         const double at = position + (playing ? now - measuredAt : 0);
+        // Spotify doesn't tell when a song that's repeated starts again. But right after the
+        // end it may just be the next one that isn't known yet.
+        if (playing && length > 0 && at > length + 1.5) {
+            return std::fmod(at, length);
+        }
         return std::clamp(at, 0.0, length > 0 ? length : 1e9);
     }
 };

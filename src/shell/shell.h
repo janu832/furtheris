@@ -566,6 +566,7 @@ class Shell {
             }
             CloseAll();
             ClosePreviews(0);
+            m_pulls.Finish();
             m_banner.Later();
             if (m_glass) {
                 m_glass->StopCapture();
@@ -2074,7 +2075,8 @@ class Shell {
     HWND Filling() const {
         HWND window = GetForegroundWindow();
         if (fullscreen::IsExclusive()) {
-            return window ? window : m_filling;
+            // That's told a moment late, when what's in front may already be ours.
+            return window && !IsOurs(window) ? window : m_filling;
         }
         if (Fills(window)) {
             return window;
@@ -2945,6 +2947,7 @@ class Shell {
         }
         if (!m_glass) {
             if (now < m_retryAt || !StartGlass(now)) {
+                m_pulls.Finish();
                 return;
             }
         }

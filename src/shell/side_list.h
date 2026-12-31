@@ -15,7 +15,7 @@ class SideList {
         HWND window;
         std::wstring app;
         bool iconic;
-        bool stays = false;  // It fills the screen, like a game.
+        bool fills = false;  // The whole screen, like a game. It isn't sent away then.
     };
     struct Group {
         unsigned id;
@@ -36,7 +36,7 @@ class SideList {
         for (const Seen& s : all) {
             const bool added = !m_known.contains(s.window);
             Known& k = m_known[s.window];
-            k.app = s.app, k.iconic = s.iconic, k.stays |= s.stays;
+            k.app = s.app, k.iconic = s.iconic, k.fills = s.fills;
             if (added) {
                 k.since = m_looks;
             }
@@ -91,7 +91,7 @@ class SideList {
         } else if (!m_center) {
             // At the start, the top one.
             for (const Seen& s : all) {
-                if (!s.iconic && !m_known[s.window].stays && !m_started) {
+                if (!s.iconic && !m_known[s.window].Stays() && !m_started) {
                     m_started = true;
                     m_center = Of(s.window)->id, m_chosenAt = m_looks;
                     break;
@@ -104,7 +104,7 @@ class SideList {
                 for (HWND w : g.windows) {
                     const Known& k = m_known[w];
                     // What has just opened may still get the keyboard.
-                    if (g.id != m_center && !k.iconic && !k.sent && !k.stays && (m_looks - k.since > 4 || m_looks <= 1)) {
+                    if (g.id != m_center && !k.iconic && !k.sent && !k.Stays() && (m_looks - k.since > 4 || m_looks <= 1)) {
                         Send(w, todo);
                     }
                 }
@@ -124,7 +124,7 @@ class SideList {
         const Group* old = Find(m_center);
         if (old) {
             for (HWND w : old->windows) {
-                if (!m_known[w].iconic && !m_known[w].sent && !m_known[w].stays) {
+                if (!m_known[w].iconic && !m_known[w].sent && !m_known[w].Stays()) {
                     Send(w, todo);
                 }
             }
@@ -225,7 +225,8 @@ class SideList {
         std::wstring app;
         bool iconic = false;
         bool sent = false, went = false;  // By us, and it has arrived.
-        bool stays = false;
+        bool stays = false, fills = false;  // It can't be sent, or not for now.
+        bool Stays() const { return stays || fills; }
         int since = 0, sentAt = 0;
     };
 
