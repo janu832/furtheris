@@ -692,9 +692,16 @@ class MenuBar {
                 m_hot = -1;
                 m_paint = true;
                 return 0;
-            case WM_LBUTTONDOWN:
-                Click(At(x));
+            case WM_LBUTTONDOWN: {
+                // The second click of a double click would close what the first one has opened.
+                const int item = At(x);
+                const double now = Seconds();
+                if (item < 0 || item != m_clicked || now - m_clickedAt > 0.35) {
+                    m_clicked = item, m_clickedAt = now;
+                    Click(item);
+                }
                 return 0;
+            }
             case WM_RBUTTONUP:
                 if (At(x) - (int)m_titles.size() == kSound) {
                     status->ToggleMute();
@@ -716,6 +723,8 @@ class MenuBar {
     }
 
     HWND m_window = nullptr, m_target = nullptr;
+    int m_clicked = -1;
+    double m_clickedAt = 0;
     std::unique_ptr<Surface> m_surface;
     Canvas m_canvas, m_colored, m_pinned;
     std::vector<tray::Icon> m_pins;

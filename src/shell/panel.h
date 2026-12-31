@@ -53,7 +53,7 @@ class Panel {
         if (!IsVisible()) {
             return false;
         }
-        if (m_open && !KeepsOpen() && GetForegroundWindow() != m_window && Seconds() - m_openedAt > 0.3) {
+        if (m_open && !KeepsOpen() && m_keeper.Look(m_window)) {
             Close(false);
         }
         const float target = m_open ? 1.0f : 0.0f;
@@ -224,6 +224,7 @@ class Panel {
         } else {
             ShowWindow(m_window, SW_SHOWNOACTIVATE);
         }
+        m_keeper.Opened();
         Repaint();
     }
     // Somewhere else on the screen.
@@ -335,5 +336,6 @@ class Panel {
     POINT m_origin{};
     SIZE m_size{1, 1};
     Spring m_shown, m_grown;
+    KeyboardKeeper m_keeper;
     bool m_open = false, m_dirty = false, m_paint = true, m_paintedDark = false, m_pressed = false;
 };

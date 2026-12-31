@@ -15,6 +15,7 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 - The website is also in Polish
 
 **Fixed**
+- Panels and menus of the menu bar no longer close by themselves right after they are opened, or by a double click
 - The view of all windows no longer closes by itself right after it's opened from the control center
 - When Furtheris is closed, its windows of files go back to File Explorer
 - Starting Furtheris while it's already running took 10 seconds

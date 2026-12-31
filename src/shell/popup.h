@@ -4,6 +4,7 @@
 #include "../glass/canvas.h"
 #include "../glass/compositor.h"
 #include "glyphs.h"
+#include "keyboard.h"
 #include "menus.h"
 
 class Popup {
@@ -61,7 +62,7 @@ class Popup {
         ShowWindow(m_window, SW_SHOWNORMAL);
         SetForegroundWindow(m_window);
         SetFocus(m_window);
-        m_openedAt = Seconds();
+        m_keeper.Opened();
     }
 
     void Close(bool giveBack = true) {
@@ -78,7 +79,7 @@ class Popup {
 
     // Called for every frame. Returns whether it has to be drawn.
     bool Step(float dt) {
-        if (m_open && GetForegroundWindow() != m_window && Seconds() - m_openedAt > 0.25) {
+        if (m_open && m_keeper.Look(m_window)) {
             Close(false);  // Something else was clicked.
         }
         const float target = m_open ? 1.0f : 0.0f;
@@ -449,7 +450,7 @@ class Popup {
     Ui::Align m_align = Ui::Left;
     float m_scale = 1, m_indent = 0, m_scroll = 0, m_full = 0;
     Spring m_shown;
-    double m_openedAt = 0;
+    KeyboardKeeper m_keeper;
     int m_hot = -1, m_drag = -1;
     bool m_open = false, m_dirty = false, m_paint = true, m_paintedDark = false;
 };
