@@ -1,5 +1,6 @@
 // Pictures of AirPods and their case, for the card and the island. They're of our own
-// making: shapes from a few formulas, lit and drawn once, off the thread that draws.
+// making: shapes from a few formulas, lit and drawn. Once and off the thread that draws,
+// by the processor, or for every frame by the graphics card while they turn.
 // Needs nothing of Windows.
 #pragma once
 #include <algorithm>
@@ -18,271 +19,305 @@ struct Image {
     std::vector<uint32_t> pixels;  // Like Direct2D wants them: BGRA, already multiplied.
 };
 
-struct V {
+// What the shapes below need, with the names that it has on the graphics card.
+struct float3 {
     float x = 0, y = 0, z = 0;
-    V operator+(V o) const { return {x + o.x, y + o.y, z + o.z}; }
-    V operator-(V o) const { return {x - o.x, y - o.y, z - o.z}; }
-    V operator*(float k) const { return {x * k, y * k, z * k}; }
+    float3() = default;
+    float3(float a, float b, float c) : x(a), y(b), z(c) {}
+    float3 operator+(float3 o) const { return {x + o.x, y + o.y, z + o.z}; }
+    float3 operator-(float3 o) const { return {x - o.x, y - o.y, z - o.z}; }
+    float3 operator*(float3 o) const { return {x * o.x, y * o.y, z * o.z}; }
+    float3 operator/(float3 o) const { return {x / o.x, y / o.y, z / o.z}; }
+    float3 operator*(float k) const { return {x * k, y * k, z * k}; }
 };
-inline float Dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-inline float Length(V a) { return std::sqrt(Dot(a, a)); }
-inline V Unit(V a) { return a * (1 / std::max(1e-6f, Length(a))); }
-inline float Mix(float a, float b, float k) { return a + (b - a) * k; }
-inline float Step(float from, float to, float x) {
-    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+inline float dot(float3 a, float3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline float length(float3 a) { return std::sqrt(dot(a, a)); }
+inline float3 normalize(float3 a) { return a * (1 / std::max(1e-6f, length(a))); }
+inline float abs(float a) { return std::fabs(a); }
+inline float max(float a, float b) { return a > b ? a : b; }
+inline float min(float a, float b) { return a < b ? a : b; }
+inline float clamp(float a, float from, float to) { return min(max(a, from), to); }
+inline float lerp(float a, float b, float k) { return a + (b - a) * k; }
+inline float pow(float a, float b) { return std::pow(a, b); }
+inline float exp(float a) { return std::exp(a); }
+inline float sqrt(float a) { return std::sqrt(a); }
+inline float sin(float a) { return std::sin(a); }
+inline float cos(float a) { return std::cos(a); }
+inline float smoothstep(float from, float to, float x) {
+    const float t = clamp((x - from) / (to - from), 0, 1);
     return t * t * (3 - 2 * t);
 }
-// Together, with a soft bend between them.
-inline float Melt(float a, float b, float k) {
-    const float h = std::max(k - std::fabs(a - b), 0.0f) / k;
-    return std::min(a, b) - h * h * k * 0.25f;
-}
-inline V Turn(V p, float yaw, float pitch) {
-    const float c = std::cos(yaw), s = std::sin(yaw), d = std::cos(pitch), e = std::sin(pitch);
-    p = {c * p.x + s * p.z, p.y, -s * p.x + c * p.z};
-    return {p.x, d * p.y - e * p.z, e * p.y + d * p.z};
-}
-inline float Ball(V p, V r) {
-    const V a{p.x / r.x, p.y / r.y, p.z / r.z}, b{a.x / r.x, a.y / r.y, a.z / r.z};
-    const float k = Length(a);
-    return k * (k - 1) / std::max(1e-4f, Length(b));
-}
-// Between two points, thicker at one of them.
-inline float Rod(V p, V a, V b, float ra, float rb) {
-    const V ab = b - a, ap = p - a;
-    const float t = std::clamp(Dot(ap, ab) / Dot(ab, ab), 0.0f, 1.0f);
-    return Length(ap - ab * t) - Mix(ra, rb, t);
-}
-// With flat ends that are a bit round.
-inline float Pipe(V p, V a, V b, float r, float round) {
-    const V ab = b - a, ap = p - a;
-    const float length = Length(ab), along = Dot(ap, ab) / length;
-    const V off = ap - ab * (along / length);
-    const float x = Length(off) - r + round, y = std::fabs(along - length / 2) - length / 2 + round;
-    return std::min(std::max(x, y), 0.0f) + std::hypot(std::max(x, 0.0f), std::max(y, 0.0f)) - round;
-}
 
-enum Stuff { kWhite, kTip, kDark, kMetal, kLight, kShell, kFrame, kNet, kInner };
+// The same words are compiled here and by the graphics card, so what they say has to be
+// right in both languages. Sizes are in millimeters.
+#define AIRPODS_ART(...) \
+    __VA_ARGS__          \
+    inline constexpr char kShapes[] = #__VA_ARGS__;
+
+AIRPODS_ART(
+static const int kPro = 0; static const int kStem = 1; static const int kLong = 2; static const int kMax = 3;
+static const int kProCase = 4; static const int kStemCase = 5; static const int kLongCase = 6;
+static const int kWhite = 0; static const int kTip = 1; static const int kDark = 2; static const int kMetal = 3; static const int kLight = 4;
+static const int kShell = 5; static const int kFrame = 6; static const int kNet = 7; static const int kInner = 8;
+
 struct Hit {
     float away;
-    Stuff stuff;
+    int stuff;
 };
-inline void Add(Hit& hit, float away, Stuff stuff) {
+inline Hit Add(Hit hit, float away, int stuff) {
     if (away < hit.away) {
-        hit = {away, stuff};
+        hit.away = away;
+        hit.stuff = stuff;
     }
+    return hit;
+}
+inline float hypot2(float a, float b) { return sqrt(a * a + b * b); }
+/* Together, with a soft bend between them. */
+inline float Melt(float a, float b, float k) {
+    const float h = max(k - abs(a - b), 0.0f) / k;
+    return min(a, b) - h * h * k * 0.25f;
+}
+inline float3 Turn(float3 p, float yaw, float pitch) {
+    const float c = cos(yaw); const float s = sin(yaw); const float d = cos(pitch); const float e = sin(pitch);
+    const float3 q = float3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
+    return float3(q.x, d * q.y - e * q.z, e * q.y + d * q.z);
+}
+inline float Ball(float3 p, float3 r) {
+    const float3 a = p / r;
+    const float3 b = a / r;
+    const float k = length(a);
+    return k * (k - 1.0f) / max(1e-4f, length(b));
+}
+/* Between two points, thicker at one of them. */
+inline float Rod(float3 p, float3 a, float3 b, float ra, float rb) {
+    const float3 ab = b - a; const float3 ap = p - a;
+    const float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0f, 1.0f);
+    return length(ap - ab * t) - lerp(ra, rb, t);
+}
+/* With flat ends that are a bit round. */
+inline float Pipe(float3 p, float3 a, float3 b, float r, float bend) {
+    const float3 ab = b - a; const float3 ap = p - a;
+    const float size = length(ab); const float along = dot(ap, ab) / size;
+    const float x = length(ap - ab * (along / size)) - r + bend;
+    const float y = abs(along - size / 2.0f) - size / 2.0f + bend;
+    return min(max(x, y), 0.0f) + hypot2(max(x, 0.0f), max(y, 0.0f)) - bend;
+}
+/* An oblong with round corners, and how far it is from its edge. */
+inline float Oblong(float x, float y, float w, float h, float corner) {
+    const float dx = abs(x) - w + corner; const float dy = abs(y) - h + corner;
+    return hypot2(max(dx, 0.0f), max(dy, 0.0f)) + min(max(dx, dy), 0.0f) - corner;
+}
+/* That with a thickness, and with an edge that bends over it. */
+inline float Pillow(float flat, float off, float thick, float bend) {
+    const float a = flat + bend; const float b = abs(off) - thick + bend;
+    return hypot2(max(a, 0.0f), max(b, 0.0f)) + min(max(a, b), 0.0f) - bend;
 }
 
-struct Scene {
-    airpods::Shape shape;
-    What what;
-
-    float Size() const {  // Half of what's in the picture, in millimeters.
-        if (what == What::kCase) return shape == airpods::Shape::kLong ? 30.0f : 33.0f;
-        return shape == airpods::Shape::kMax || shape == airpods::Shape::kOther ? 102.0f : shape == airpods::Shape::kLong ? 25.0f : 25.5f;
-    }
-
-    // One of the two, the one on the right in the picture. Its tip looks to the middle.
-    Hit Pod(V p) const {
-        using airpods::Shape;
-        const bool tips = shape == Shape::kPro, longer = shape == Shape::kLong;
-        p = Turn(p - V{tips ? 14.8f : 13.0f, longer ? 11.0f : 7.6f, 0}, -0.16f, 0.10f);
-        const V head = tips ? V{8.3f, 7.3f, 7.4f} : V{8.0f, 7.6f, 7.6f};
-        const V into = Unit(tips ? V{-0.62f, -0.16f, 0.76f} : V{-0.60f, -0.04f, 0.80f});
-        float body = Ball(p, head);
-        body = Melt(body, Rod(p, into * 2, into * (tips ? 7.4f : 8.4f), 6.4f, tips ? 4.4f : 4.9f), 3.0f);
-        const V top{3.6f, 0.5f, -1.6f}, end{4.4f, longer ? -31.0f : -21.5f, -1.0f};
-        body = Melt(body, Pipe(p, top, end, longer ? 2.9f : 3.15f, 1.1f), 3.6f);
-        Hit hit{body, kWhite};
-        // Where the sound of outside comes in, and what's at the end of the stem.
-        const V vent = Unit(V{0.42f, 0.70f, 0.56f});
-        const float around = Length((p - V{vent.x * head.x, vent.y * head.y, vent.z * head.z}) - V{});
-        if (around < (tips ? 2.5f : 1.9f) && body < 0.3f) {
-            hit = {body - 0.02f, kDark};
-        }
-        if (p.y < end.y + 1.5f && body < 0.3f) {
-            hit = {body - 0.02f, kMetal};
-        }
-        if (tips) {
-            // Soft, and wider than what it sits on.
-            const float ring = Pipe(p, into * 9.4f, into * 11.0f, 4.5f, 0.5f);
-            Add(hit, ring, kDark);
-            const float dome = std::max(Ball(p - into * 12.6f, {6.3f, 5.8f, 6.3f}), 10.6f - Dot(p, into));
-            const float hole = Rod(p, into * 15, into * 24, 2.3f, 2.3f);
-            Add(hit, std::max(dome, -hole), kTip);
-            Add(hit, Pipe(p, into * 11, into * 16.6f, 2.5f, 0.3f), kDark);
-        } else {
-            const V mouth = p - into * 13.0f;
-            if (Length({mouth.x * 1.0f, mouth.y * 0.75f, mouth.z}) < 3.1f && body < 0.3f) {
-                hit = {body - 0.02f, kDark};
-            }
-        }
-        return hit;
-    }
-
-    // An oblong with round corners, and how far it is from its edge.
-    static float Oblong(float x, float y, float w, float h, float corner) {
-        const float dx = std::fabs(x) - w + corner, dy = std::fabs(y) - h + corner;
-        return std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - corner;
-    }
-    // That with a thickness, and with an edge that bends over it.
-    static float Pillow(float flat, float off, float half, float bend) {
-        const float a = flat + bend, b = std::fabs(off) - half + bend;
-        return std::hypot(std::max(a, 0.0f), std::max(b, 0.0f)) + std::min(std::max(a, b), 0.0f) - bend;
-    }
-
-    Hit Headphones(V p) const {
-        p = Turn(p, 0.66f, 0.13f);
-        p.y += 1.5f;
-        const V m{std::fabs(p.x), p.y, p.z};
-        Hit hit{1e3f, kWhite};
-        // The arch. Its frame is one tube on each side, that splits in two around the net.
-        constexpr float kLow = 22, kWide = 63, kHigh = 72;
-        {
-            const float x = m.x / kWide, y = std::max(p.y - kLow, 0.0f) / kHigh;
-            const float r = std::pow(std::pow(x, 2.35f) + std::pow(y, 2.35f), 1 / 2.35f);
-            const float gx = std::pow(x, 1.35f) / kWide, gy = std::pow(y, 1.35f) / kHigh;
-            const float slope = std::hypot(gx, gy) / std::pow(std::max(r, 0.05f), 1.35f);
-            const float arch = std::clamp((r - 1) / std::max(slope, 0.008f), -40.0f, 200.0f), below = std::max(kLow - p.y, 0.0f);
-            const float wide = 18.5f * Step(30, 74, p.y);
-            Add(hit, Length({arch, below, std::fabs(p.z) - wide}) - 3.5f, kFrame);
-            if (p.y > 40) {
-                Add(hit, std::hypot(std::max(std::fabs(p.z) - wide, 0.0f), arch + 1.4f) - 1.3f, kNet);
-            }
-        }
-        Add(hit, Pipe(m, {63, 23, 0}, {65.5f, 2, 0}, 2.5f, 0.4f), kMetal);
-        // The cups lean in a little, like on a head.
-        V c = m - V{66.5f, -38, 0};
-        c = {c.x * 0.996f + c.y * 0.087f, c.y * 0.996f - c.x * 0.087f, c.z};
-        const float bulge = (c.y * c.y / (47 * 47) + c.z * c.z / (39 * 39)) * 4.0f;
-        Add(hit, Pillow(Oblong(c.z, c.y, 39, 47, 33.5f), c.x + bulge - 1, 10.5f, 9.0f), kShell);
-        const float ring = Oblong(c.z, c.y, 36, 44, 31);
-        Add(hit, Pillow(ring + 2.0f, c.x + 10.5f, 2.6f, 1.0f), kDark);
-        const float soft = Pillow(ring, c.x + 21, 9.5f, 9.0f), hole = std::max(Oblong(c.z, c.y, 17, 25, 16), c.x + 19);
-        const float in = std::min(std::max(-hole, soft) + 0.0f, 1e3f);
-        // The way into the hole is round as well.
-        const float h = std::max(4.0f - std::fabs(soft + hole), 0.0f) / 4.0f;
-        Add(hit, in + h * h * 1.0f, kNet);
-        Add(hit, std::max(Oblong(c.z, c.y, 17.5f, 25.5f, 16), std::fabs(c.x + 18) - 1.0f), kInner);
-        if (p.x > 0) {
-            Add(hit, Pipe(c, {-1.5f, 44, 17}, {-1.5f, 49.5f, 19}, 4.3f, 0.7f), kMetal);  // The crown, and a button.
-            const V b = c - V{-1.5f, 46.2f, -15};
-            Add(hit, Rod(b, {0, 0, -5}, {0, 0.6f, 5}, 2.2f, 2.2f), kShell);
-        }
-        return hit;
-    }
-
-    Hit Box(V p) const {
-        using airpods::Shape;
-        p = Turn(p, -0.10f, 0.16f);
-        const V half = shape == Shape::kLong ? V{22.2f, 26.8f, 10.7f} : shape == Shape::kStem ? V{25.5f, 23.2f, 10.7f} : V{30.3f, 22.6f, 10.9f};
-        // Seen from the front the corners are wide, and it gets thinner to its edges.
-        const float corner = shape == Shape::kLong ? 16.0f : 20.0f, bend = 10.2f;
-        const float dx = std::fabs(p.x) - half.x + corner, dy = std::fabs(p.y) - half.y + corner;
-        const float flat = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - corner;
-        const float bulge = (p.x * p.x / (half.x * half.x) + p.y * p.y / (half.y * half.y)) * 2.0f;
-        float body = Pillow(flat, std::fabs(p.z) + bulge, half.z + 0.6f, bend) * 0.9f;
-        const float seam = half.y - (shape == Shape::kLong ? 17.5f : 14.6f);
-        body += 0.34f * std::exp(-(p.y - seam) * (p.y - seam) / 0.07f);  // The gap below the lid.
-        Hit hit{body, kWhite};
-        if (std::hypot(p.x, p.y - seam + 7.0f) < 0.80f && p.z > 0 && body < 0.3f) {
-            hit = {body - 0.02f, kLight};
-        }
-        return hit;
-    }
-
-    Hit At(V p) const {
-        if (what == What::kCase) {
-            return Box(p);
-        }
-        if (shape == airpods::Shape::kMax || shape == airpods::Shape::kOther) {
-            return Headphones(p);
-        }
-        p.x = std::fabs(p.x);
-        return Pod(p);
-    }
-};
-
-// What's around it, as it's seen in something shiny: a large lamp above on the left,
-// a dimmer one on the right, and a dark floor.
-inline float Room(V d) {
-    const float up = Mix(0.42f, 0.86f, Step(-0.5f, 0.8f, d.y));
-    const float lamp = Step(0.35f, 1.0f, Dot(d, Unit({-0.45f, 0.72f, 0.55f}))), side = Step(0.60f, 1.0f, Dot(d, Unit({0.88f, 0.15f, 0.30f})));
-    return up + 1.1f * lamp + 0.45f * side;
+/* Half of what is in the picture. */
+inline float Reach(int kind) {
+    return kind == kMax ? 100.0f : kind == kPro ? 26.5f : kind == kStem ? 25.5f : kind == kLong ? 25.0f : kind == kLongCase ? 30.0f : 33.0f;
 }
+
+/* One of the two, the one on the right in the picture. Its tip looks to the middle. */
+inline Hit Pod(float3 at, int kind) {
+    const bool tips = kind == kPro; const bool longer = kind == kLong;
+    const float3 p = Turn(at - float3(tips ? 14.8f : 13.0f, longer ? 11.0f : 7.6f, 0.0f), -0.16f, 0.10f);
+    const float3 head = tips ? float3(8.3f, 7.3f, 7.4f) : float3(8.0f, 7.6f, 7.6f);
+    const float3 into = normalize(tips ? float3(-0.62f, -0.16f, 0.76f) : float3(-0.60f, -0.04f, 0.80f));
+    float body = Ball(p, head);
+    body = Melt(body, Rod(p, into * 2.0f, into * (tips ? 7.4f : 8.4f), 6.4f, tips ? 4.4f : 4.9f), 3.0f);
+    const float3 low = float3(4.4f, longer ? -31.0f : -21.5f, -1.0f);
+    body = Melt(body, Pipe(p, float3(3.6f, 0.5f, -1.6f), low, longer ? 2.9f : 3.15f, 1.1f), 3.6f);
+    Hit hit;
+    hit.away = body;
+    hit.stuff = kWhite;
+    /* Where the sound of outside comes in, and what is at the end of the stem. */
+    const float3 vent = normalize(float3(0.42f, 0.70f, 0.56f));
+    if (body < 0.3f && (length(p - vent * head) < (tips ? 2.5f : 1.9f))) {
+        hit.stuff = kDark;
+    }
+    if (body < 0.3f && p.y < low.y + 1.5f) {
+        hit.stuff = kMetal;
+    }
+    if (tips) {
+        /* Soft, and wider than what it sits on. */
+        hit = Add(hit, Pipe(p, into * 9.4f, into * 11.0f, 4.5f, 0.5f), kDark);
+        const float dome = max(Ball(p - into * 12.6f, float3(6.3f, 5.8f, 6.3f)), 10.6f - dot(p, into));
+        hit = Add(hit, max(dome, 0.0f - Rod(p, into * 15.0f, into * 24.0f, 2.3f, 2.3f)), kTip);
+        hit = Add(hit, Pipe(p, into * 11.0f, into * 16.6f, 2.5f, 0.3f), kDark);
+    } else {
+        const float3 mouth = p - into * 13.0f;
+        if (body < 0.3f && length(float3(mouth.x, mouth.y * 0.75f, mouth.z)) < 3.1f) {
+            hit.stuff = kDark;
+        }
+    }
+    return hit;
+}
+
+inline Hit Headphones(float3 p) {
+    const float3 m = float3(abs(p.x), p.y, p.z);
+    Hit hit;
+    hit.away = 1000.0f;
+    hit.stuff = kWhite;
+    /* The arch. Its frame is one tube on each side, that splits in two around the net. */
+    const float low = 6.0f; const float wide = 75.5f; const float high = 82.0f; const float n = 2.12f;
+    const float x = m.x / wide; const float y = max(p.y - low, 0.0f) / high;
+    const float r = max(pow(max(pow(x, n) + pow(y, n), 1e-6f), 1.0f / n), 0.05f);
+    const float slope = hypot2(pow(x, n - 1.0f) / wide, pow(y, n - 1.0f) / high) / pow(r, n - 1.0f);
+    const float arch = clamp((r - 1.0f) / max(slope, 0.008f), -40.0f, 200.0f);
+    const float apart = 18.5f * smoothstep(26.0f, 74.0f, p.y);
+    hit = Add(hit, length(float3(arch, max(low - p.y, 0.0f), abs(p.z) - apart)) - 3.6f, kFrame);
+    if (p.y > 34.0f) {
+        hit = Add(hit, hypot2(max(abs(p.z) - apart, 0.0f), arch + 1.6f) - 1.4f, kNet);
+    }
+    hit = Add(hit, Pipe(m, float3(75.5f, 8.0f, 0.0f), float3(75.0f, -10.0f, 0.0f), 2.4f, 0.4f), kMetal);
+    /* The cups hang, and lean in with what is below. */
+    const float3 o = m - float3(56.0f, -52.0f, 0.0f);
+    const float3 c = float3(o.x * 0.891f - o.y * 0.454f, o.x * 0.454f + o.y * 0.891f, o.z);
+    const float bulge = (c.y * c.y / 2209.0f + c.z * c.z / 1521.0f) * 4.0f;
+    hit = Add(hit, Pillow(Oblong(c.z, c.y, 39.0f, 47.0f, 33.5f), c.x + bulge - 1.0f, 10.5f, 9.0f), kShell);
+    const float ring = Oblong(c.z, c.y, 36.0f, 44.0f, 31.0f);
+    hit = Add(hit, Pillow(ring + 2.0f, c.x + 10.5f, 2.6f, 1.0f), kDark);
+    const float soft = Pillow(ring, c.x + 21.0f, 9.5f, 9.0f);
+    const float hole = max(Oblong(c.z, c.y, 17.0f, 25.0f, 16.0f), c.x + 19.0f);
+    /* The way into the hole is round as well. */
+    const float h = max(4.0f - abs(soft + hole), 0.0f) / 4.0f;
+    hit = Add(hit, max(0.0f - hole, soft) + h * h, kNet);
+    hit = Add(hit, max(Oblong(c.z, c.y, 17.5f, 25.5f, 16.0f), abs(c.x + 18.0f) - 1.0f), kInner);
+    if (p.x > 0.0f) {
+        /* The crown, and a button. */
+        hit = Add(hit, Pipe(c, float3(-1.5f, 44.0f, 17.0f), float3(-1.5f, 49.5f, 19.0f), 4.3f, 0.7f), kMetal);
+        hit = Add(hit, Rod(c, float3(-1.5f, 46.2f, -20.0f), float3(-1.5f, 46.8f, -10.0f), 2.2f, 2.2f), kShell);
+    }
+    return hit;
+}
+
+inline Hit Box(float3 p, int kind) {
+    const float w = kind == kLongCase ? 22.2f : kind == kStemCase ? 25.5f : 30.3f;
+    const float h = kind == kLongCase ? 26.8f : kind == kStemCase ? 23.2f : 22.6f;
+    const float bulge = (p.x * p.x / (w * w) + p.y * p.y / (h * h)) * 2.0f;
+    float body = Pillow(Oblong(p.x, p.y, w, h, kind == kLongCase ? 16.0f : 20.0f), abs(p.z) + bulge, 11.4f, 10.2f) * 0.9f;
+    const float seam = p.y - h + (kind == kLongCase ? 17.5f : 14.6f);
+    Hit hit;
+    hit.stuff = kWhite;
+    if (body < 0.6f) {
+        body += 0.34f * exp(0.0f - seam * seam / 0.07f); /* The gap below the lid. */
+        if (p.z > 0.0f && hypot2(p.x, seam + 7.0f) < 0.80f) {
+            hit.stuff = kLight;
+        }
+        if (p.z < 0.0f) {
+            /* The hinge, and the button for finding a computer. */
+            if (Oblong(p.x, seam + 0.4f, 9.5f, 1.9f, 0.8f) < 0.0f) {
+                hit.stuff = kMetal;
+            }
+            const float knob = hypot2(p.x, seam + 11.0f) - 3.6f;
+            body += 0.16f * exp(0.0f - knob * knob / 0.05f);
+        }
+    }
+    hit.away = body;
+    return hit;
+}
+
+/* The whole of it, turned by `spin` around what is up, and seen from a bit above. */
+inline Hit Scene(float3 at, int kind, float spin) {
+    const float tilt = kind == kMax ? 0.13f : kind < kMax ? 0.05f : 0.14f;
+    const float3 p = Turn(Turn(at, 0.0f, tilt), spin, 0.0f);
+    if (kind == kMax) {
+        return Headphones(p);
+    }
+    if (kind > kMax) {
+        return Box(p, kind);
+    }
+    return Pod(float3(abs(p.x), p.y, p.z), kind);
+}
+
+/* What is around it, as it is seen in something shiny: a large lamp above on the left, */
+/* a dimmer one on the right, and a dark floor. */
+inline float Room(float3 d) {
+    return lerp(0.42f, 0.86f, smoothstep(-0.5f, 0.8f, d.y)) + 1.1f * smoothstep(0.35f, 1.0f, dot(d, normalize(float3(-0.45f, 0.72f, 0.55f)))) +
+           0.45f * smoothstep(0.60f, 1.0f, dot(d, normalize(float3(0.88f, 0.15f, 0.30f))));
+}
+inline float3 Tint(int stuff) {
+    return stuff == kWhite ? float3(0.955f, 0.960f, 0.975f) : stuff == kTip ? float3(0.92f, 0.925f, 0.94f) : stuff == kShell ? float3(0.74f, 0.745f, 0.76f) :
+           stuff == kFrame ? float3(0.95f, 0.955f, 0.965f) : stuff == kNet ? float3(0.80f, 0.81f, 0.83f) : stuff == kInner ? float3(0.20f, 0.21f, 0.23f) :
+           stuff == kLight ? float3(0.36f, 0.93f, 0.55f) : stuff == kMetal ? float3(0.62f, 0.63f, 0.66f) : float3(0.075f, 0.080f, 0.090f);
+}
+inline float Gloss(int stuff) {
+    return stuff == kWhite ? 0.9f : stuff == kShell ? 1.1f : stuff == kFrame ? 0.5f : stuff == kTip ? 0.3f : stuff == kDark ? 0.7f : 0.12f;
+}
+/* `n` is where its surface looks to, `open` is how much light gets there. */
+inline float3 Lit(int stuff, float3 n, float open) {
+    const float facing = clamp(n.z, 0.0f, 1.0f);
+    const float shine = Room(float3(2.0f * n.z * n.x, 2.0f * n.z * n.y, 2.0f * n.z * n.z - 1.0f));
+    if (stuff == kLight) {
+        return Tint(stuff);
+    }
+    if (stuff == kMetal) {
+        return Tint(stuff) * (shine * open);
+    }
+    const float lit = max(0.0f, dot(n, normalize(float3(-0.50f, 0.78f, 0.62f))) * 0.60f + 0.40f) * 0.46f + max(0.0f, dot(n, normalize(float3(0.75f, 0.10f, 0.55f)))) * 0.17f + 0.46f + 0.05f * n.y;
+    const float over = Gloss(stuff) * ((stuff == kShell ? 0.19f : 0.05f) + 0.55f * pow(1.0f - facing, 4.0f)) * shine * open;
+    return Tint(stuff) * (lit * open) + float3(over, over, over);
+}
+)
+#undef AIRPODS_ART
+
+inline int KindOf(airpods::Shape shape, What what) {
+    using airpods::Shape;
+    const bool box = what == What::kCase;
+    return shape == Shape::kMax || shape == Shape::kOther ? kMax : shape == Shape::kLong ? (box ? kLongCase : kLong) : shape == Shape::kStem ? (box ? kStemCase : kStem) : box ? kProCase : kPro;
+}
+// How they're turned when they don't turn: so that there's something to see of each part.
+inline float Pose(int kind) { return kind == kMax ? 0.42f : kind > kMax ? -0.10f : 0; }
 
 // `size` is its width and height in pixels.
-inline Image Draw(airpods::Shape shape, What what, int size) {
-    const Scene scene{shape, what};
-    const float half = scene.Size(), deep = half * 1.6f;
+inline Image Draw(airpods::Shape shape, What what, int size, float turn = 0) {
+    const int kind = KindOf(shape, what);
+    const float half = Reach(kind), deep = half * 1.6f, spin = Pose(kind) + turn;
     Image image{size, size, std::vector<uint32_t>((size_t)size * size)};
-    struct Light {
-        float r = 0, g = 0, b = 0, a = 0;
-    };
-    const V key = Unit({-0.50f, 0.78f, 0.62f}), fill = Unit({0.75f, 0.10f, 0.55f});
-    auto look = [&](float x, float y) -> Light {
-        V p{x, y, deep};
-        const V ray{0, 0, -1};
-        float z = 0;
+    auto away = [&](float3 q) { return Scene(q, kind, spin).away; };
+    auto look = [&](float x, float y, float3& c) {
+        float3 p{x, y, deep};
         Hit hit{};
         int steps = 0;
         for (; steps < 110; steps++) {
-            p.z = deep - z;
-            hit = scene.At(p);
-            if (hit.away < 0.02f * half / 30) {
+            hit = Scene(p, kind, spin);
+            if (hit.away < 0.0007f * half) {
                 break;
             }
-            z += hit.away * 0.82f;
-            if (z > 2 * deep) {
-                return {};
+            p.z -= hit.away * 0.82f;
+            if (p.z < -deep) {
+                return false;
             }
         }
         if (steps == 110 && hit.away > 0.5f) {
-            return {};
+            return false;
         }
-        const float e = 0.02f * half / 10;
-        auto away = [&](V q) { return scene.At(q).away; };
-        const V n = Unit({away(p + V{e, 0, 0}) - away(p - V{e, 0, 0}), away(p + V{0, e, 0}) - away(p - V{0, e, 0}), away(p + V{0, 0, e}) - away(p - V{0, 0, e})});
+        const float e = 0.002f * half;
+        const float3 n = normalize({away(p + float3{e, 0, 0}) - away(p - float3{e, 0, 0}), away(p + float3{0, e, 0}) - away(p - float3{0, e, 0}), away(p + float3{0, 0, e}) - away(p - float3{0, 0, e})});
         // Darker where it's near to something else.
         float open = 1;
         for (int i = 1; i <= 4; i++) {
             const float reach = i * half * 0.045f;
-            open -= std::max(0.0f, reach - away(p + n * reach)) / reach * 0.20f;
+            open -= max(0, reach - away(p + n * reach)) / reach * 0.20f;
         }
-        open = std::clamp(open, 0.35f, 1.0f);
-        const float facing = std::clamp(-Dot(n, ray), 0.0f, 1.0f), rim = std::pow(1 - facing, 4.0f);
-        const V back = ray - n * (2 * Dot(ray, n));
-        const float lit = std::max(0.0f, Dot(n, key) * 0.60f + 0.40f) * 0.46f + std::max(0.0f, Dot(n, fill)) * 0.17f + 0.46f + 0.05f * n.y;
-        const float shine = Room(back);
-        Light c;
-        auto tone = [&](float r, float g, float b, float gloss) {
-            const float base = lit * open, over = gloss * (0.05f + 0.55f * rim) * shine * open;
-            c = {r * base + over, g * base + over, b * base + over, 1};
-        };
-        switch (hit.stuff) {
-            case kWhite: tone(0.955f, 0.960f, 0.975f, 0.9f); break;
-            case kTip: tone(0.92f, 0.925f, 0.94f, 0.30f); break;
-            case kShell: tone(0.90f, 0.91f, 0.93f, 1.5f); break;
-            case kFrame: tone(0.95f, 0.955f, 0.965f, 0.5f); break;
-            case kNet: tone(0.80f, 0.81f, 0.83f, 0.12f); break;
-            case kInner: tone(0.20f, 0.21f, 0.23f, 0.1f); break;
-            case kDark: tone(0.075f, 0.080f, 0.090f, 0.7f); break;
-            case kLight: c = {0.36f, 0.93f, 0.55f, 1}; break;
-            case kMetal: c = {0.62f * shine * open, 0.63f * shine * open, 0.66f * shine * open, 1}; break;
-        }
-        return c;
+        c = Lit(hit.stuff, n, clamp(open, 0.35f, 1));
+        return true;
     };
     constexpr float kAt[4][2] = {{-0.125f, -0.375f}, {0.375f, -0.125f}, {-0.375f, 0.125f}, {0.125f, 0.375f}};
     for (int j = 0; j < size; j++) {
         for (int i = 0; i < size; i++) {
-            Light sum;
+            float3 sum;
+            float solid = 0;
             for (auto& at : kAt) {
-                const Light c = look(((i + 0.5f + at[0]) / size * 2 - 1) * half, (1 - (j + 0.5f + at[1]) / size * 2) * half);
-                sum.r += std::min(c.r, 1.0f), sum.g += std::min(c.g, 1.0f), sum.b += std::min(c.b, 1.0f), sum.a += c.a;
+                if (float3 c; look(((i + 0.5f + at[0]) / size * 2 - 1) * half, (1 - (j + 0.5f + at[1]) / size * 2) * half, c)) {
+                    sum = sum + float3{min(c.x, 1), min(c.y, 1), min(c.z, 1)};
+                    solid++;
+                }
             }
             auto byte = [](float v) { return (uint32_t)std::lround(std::clamp(v / 4, 0.0f, 1.0f) * 255); };
-            const uint32_t a = byte(sum.a);
-            image.pixels[(size_t)j * size + i] = a << 24 | std::min(byte(sum.r), a) << 16 | std::min(byte(sum.g), a) << 8 | std::min(byte(sum.b), a);
+            const uint32_t a = byte(solid);
+            image.pixels[(size_t)j * size + i] = a << 24 | std::min(byte(sum.x), a) << 16 | std::min(byte(sum.y), a) << 8 | std::min(byte(sum.z), a);
         }
     }
     return image;

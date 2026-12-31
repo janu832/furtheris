@@ -6,6 +6,7 @@
 
 #include "../core/bluetooth.h"
 #include "airpods_art.h"
+#include "airpods_turn.h"
 #include "icon_set.h"
 #include "island_cards.h"
 #include "panel.h"
@@ -147,7 +148,7 @@ class AirPodsCard : public Panel {
         m_screen = screen, m_top = top;
         m_hot = m_down = kNone;
         m_over = false;
-        m_since = Seconds();
+        m_since = m_opened = Seconds();
         m_leaveAt = 0;
         Take();
         const float w = kWidth * scale;
@@ -171,7 +172,65 @@ class AirPodsCard : public Panel {
     bool KeepsOpen() const override { return true; }
     float Radius() const override { return 28; }
     bool OnGlass(float, float) const override { return true; }
-    void Hidden() override { PodsArt::Clear(100); }
+    void Hidden() override {
+        PodsArt::Clear(100);
+        m_turn.Clear();
+        m_views = {};
+        m_turns = 0;
+    }
+    void PicturesLost() override {
+        m_turn.Clear();
+        m_views = {};
+    }
+
+    // ---- They turn, both around the same way ----
+
+    // Where they are in the picture: the middle and the size.
+    struct Spot {
+        airpods_art::What what;
+        float x, y, size;
+    };
+    std::vector<Spot> Spots() const {
+        const D2D_RECT_F in = Inside();
+        const float s = m_scale, middle = (in.left + in.right) / 2;
+        if (!airpods::HasCase(m_shape)) {
+            return {{airpods_art::What::kPods, middle, in.top + 82 * s, 124}};
+        }
+        return {{airpods_art::What::kPods, middle - 62 * s, in.top + 84 * s, 108}, {airpods_art::What::kCase, middle + 62 * s, in.top + 80 * s, 104}};
+    }
+    D2D_RECT_F At(const Spot& spot) const {
+        const float half = spot.size / 2 * m_scale, x = std::round(spot.x - half), y = std::round(spot.y - half), size = (float)std::lround(spot.size * m_scale);
+        return {x, y, x + size, y + size};
+    }
+    // Usually they turn from the start. The flat ones only come if that takes a while,
+    // like the very first time.
+    static constexpr double kPatience = 0.25;
+    float Live() const { return !m_turns ? 0 : m_turns - m_opened < kPatience ? 1 : (float)std::clamp((Seconds() - m_turns) / 0.35, 0.0, 1.0); }
+    void Prepare(Compositor& c) override {
+        m_drawnAt = Seconds();
+        // Starts slowly, from the front. Once around takes seven seconds.
+        const double t = m_turns ? m_drawnAt - m_turns : 0;
+        const float spin = (float)std::fmod((t - (1 - std::exp(-1.6 * t)) / 1.6) * 2 * glyphs::kPi / 7, 2 * glyphs::kPi);
+        m_views = {};
+        bool all = true;
+        for (const Spot& spot : Spots()) {
+            const int kind = airpods_art::KindOf(m_shape, spot.what);
+            m_views.push_back(m_turn.Draw(c.Device(), c.Context(), kind, (int)std::lround(spot.size * m_scale), airpods_art::Pose(kind) + spin));
+            all &= m_views.back() != nullptr;
+        }
+        if (all && !m_turns) {
+            m_turns = m_drawnAt;
+        } else if (!all) {
+            m_turns = 0;
+        }
+    }
+    void Pictures(GlassPainter& painter, float slide, float opacity) override {
+        const auto spots = Spots();
+        for (size_t i = 0; m_turns && i < std::min(spots.size(), m_views.size()); i++) {
+            const D2D_RECT_F r = At(spots[i]);
+            painter.Picture({r.left, r.top + slide, r.right, r.bottom + slide}, m_views[i], opacity * Live());
+        }
+    }
 
     void Take() {
         m_serial = bluetooth->Serial();
@@ -214,8 +273,11 @@ class AirPodsCard : public Panel {
             m_artSerial = PodsArt::Serial();
             m_artAt = now;
         }
-        if (now - m_artAt < 0.4 || (Busy() && now - m_paintedAt > 0.03)) {
+        if (now - m_artAt < 0.4 || now - m_opened < 0.7 || (m_turns && now - m_turns < 0.45) || (Busy() && now - m_paintedAt > 0.03)) {
             Repaint();  // They come in softly, and the wheel turns.
+        }
+        if (now - m_drawnAt > 0.015) {
+            Invalidate();
         }
         const bool stays = m_over || m_down != kNone || Busy();
         if (stays) {
@@ -253,25 +315,20 @@ class AirPodsCard : public Panel {
         auto tone = [&](float a) { return Color{ink.r, ink.g, ink.b, ink.a * a}; };
 
         using airpods_art::What;
-        const bool box = airpods::HasCase(m_shape);
         const float shown = (float)std::clamp((m_paintedAt - m_artAt) / 0.35, 0.0, 1.0);
-        auto picture = [&](What what, float x, float y, float size) {
-            const float half = size / 2 * s;
-            const PodsArt::Picture art = PodsArt::Get(m_shape, what, (int)std::lround(size * s));
+        for (const Spot& spot : Spots()) {
+            const float half = spot.size / 2 * s, x = spot.x;
+            const PodsArt::Picture art = PodsArt::Get(m_shape, spot.what, (int)std::lround(spot.size * s));
             // A soft shadow, so that they stand out from bright glass.
-            const float under = y + half * (what == What::kPods ? 0.80f : 0.74f);
+            const float under = spot.y + half * (spot.what == What::kPods ? 0.80f : 0.74f);
             for (int i = 0; art && i < 9; i++) {
                 const float w = half * (0.92f - 0.055f * i), h = (0.8f + 0.62f * i) * s;
                 pen.Fill({x - w, under - h, x + w, under + h}, h, {0, 0, 0, (dark ? 0.045f : 0.020f) * shown});
             }
-            const D2D_RECT_F to{std::round(x - half), std::round(y - half), std::round(x - half) + 2 * half, std::round(y - half) + 2 * half};
-            PodsArt::Paint(pen, art, to, shown);
-        };
-        if (box) {
-            picture(What::kPods, middle - 62 * s, in.top + 84 * s, 108);
-            picture(What::kCase, middle + 62 * s, in.top + 80 * s, 104);
-        } else {
-            picture(What::kPods, middle, in.top + 82 * s, 124);
+            // Until the ones that turn are there.
+            if (const float live = Live(); live < 1 && m_paintedAt - m_opened >= kPatience) {
+                PodsArt::Paint(pen, art, At(spot), shown * (1 - live));
+            }
         }
 
         pen.Text(m_name, {in.left + 18 * s, in.top + 146 * s, in.right - 18 * s, in.top + 172 * s}, 17 * s, ink, true, Ui::Center);
@@ -375,6 +432,9 @@ class AirPodsCard : public Panel {
         }
     }
 
+    PodsTurn m_turn;
+    std::vector<ID3D11ShaderResourceView*> m_views;  // Of m_turn.
+    double m_turns = 0, m_drawnAt = 0, m_opened = 0;                 // Since when they turn.
     bluetooth::State m_state;
     std::wstring m_name;
     airpods::Shape m_shape = airpods::Shape::kPro;

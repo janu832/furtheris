@@ -142,7 +142,7 @@ int wmain(int argc, WCHAR** argv) {
                     card.Open(screen, 40, s);
                     card.m_over = at == 0;
                     for (int i = 0; i < 100 && (!PodsArt::Get(card.m_shape, airpods_art::What::kPods, (int)(108 * s)) || !PodsArt::Get(card.m_shape, airpods_art::What::kPods, (int)(124 * s)) || !PodsArt::Get(card.m_shape, airpods_art::What::kCase, (int)(104 * s))); i++) Sleep(50);
-                    card.m_artAt = 0;
+                    card.m_artAt = card.m_opened = 0;
                     pen.t->SetTransform(D2D1::Matrix3x2F::Translation((float)(at % 4) * (w - 100), (float)(at / 4) * (h - 60)));
                     D2D_RECT_F in = card.Inside(); in.bottom = in.top + card.High();
                     pen.Fill(in, 28 * s, back);
