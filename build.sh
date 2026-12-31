@@ -21,5 +21,5 @@ python3 -m ziglang c++ -target x86_64-windows.win11_zn-gnu -std=c++23 -O2 -g0 -s
   -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-unknown-pragmas \
   $FILM src/main.cpp build/furtheris.res -o build/Furtheris.exe -Wl,--subsystem,windows \
   -ldwmapi -ld3d11 -ldxgi -ld3dcompiler_47 -ld2d1 -ldwrite -lshell32 -lshlwapi \
-  -lole32 -loleaut32 -luuid -lpropsys -lwindowscodecs -lversion -liphlpapi -limm32 -lwbemuuid -lpsapi -lcomdlg32 -lgdi32 -luser32 -ladvapi32 -lshcore -ldcomp -lwinhttp -lbcrypt -lwtsapi32
+  -lole32 -loleaut32 -luuid -lpropsys -lwindowscodecs -lversion -liphlpapi -limm32 -lwbemuuid -lpsapi -lcomdlg32 -lgdi32 -luser32 -ladvapi32 -lshcore -ldcomp -lwinhttp -lbcrypt -lwtsapi32 -lws2_32
 ls -l build/Furtheris.exe

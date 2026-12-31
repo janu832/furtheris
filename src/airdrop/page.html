@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-title" content="AirDrop">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>AirDrop</title>
+<style>
+:root { --back: #f2f2f7; --card: #fff; --ink: #000; --faint: #8a8a8e; --line: rgba(60,60,67,.18); --fill: rgba(118,118,128,.14); --blue: #007aff; --round: #e3e3e8; --bad: #d70015; }
+@media (prefers-color-scheme: dark) { :root { --back: #000; --card: #1c1c1e; --ink: #fff; --faint: #98989f; --line: rgba(84,84,88,.6); --fill: rgba(118,118,128,.28); --blue: #0a84ff; --round: #2c2c2e; --bad: #ff6961; } }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--back); color: var(--ink); font: 17px/1.3 -apple-system, "SF Pro Text", Roboto, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; min-height: 100dvh; display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 14px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 20px) max(16px, env(safe-area-inset-left)); }
+main { width: 100%; max-width: 480px; margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
+h1 { font-size: 34px; line-height: 1.2; letter-spacing: -.4px; margin: 6px 0 0; }
+button, .button { font: inherit; font-weight: 600; border: 0; border-radius: 14px; min-height: 50px; padding: 12px 18px; background: var(--fill); color: var(--blue); display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; cursor: pointer; text-align: center; }
+button:active, .button:active { opacity: .6; }
+button:focus-visible, .button:focus-within, a:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.strong { background: var(--blue); color: #fff; }
+#place { flex: 1; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px 0; }
+#ring { position: relative; width: 132px; height: 132px; }
+#ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ring .track { fill: none; stroke: var(--line); stroke-width: 4; opacity: 0; }
+#ring .done { fill: none; stroke: var(--blue); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 383.3; stroke-dashoffset: 383.3; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .3s; opacity: 0; }
+#ring.moves .track, #ring.moves .done { opacity: 1; }
+#ring .disc { fill: var(--round); }
+#ring .sign { fill: none; stroke: var(--faint); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#name { font-size: 20px; font-weight: 600; margin-top: 14px; overflow-wrap: anywhere; }
+#what { color: var(--faint); font-size: 15px; margin-top: 4px; min-height: 40px; max-width: 320px; white-space: pre-line; overflow-wrap: anywhere; }
+#what.bad { color: var(--bad); }
+#buttons { display: grid; gap: 10px; }
+.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#received { margin-top: 26px; }
+h2 { font-size: 13px; font-weight: 400; color: var(--faint); margin: 0 16px 7px; }
+.list { background: var(--card); border-radius: 14px; overflow: hidden; }
+.item { padding: 12px 16px; }
+.item + .item { border-top: 1px solid var(--line); }
+.item img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 8px; margin-bottom: 10px; -webkit-touch-callout: default; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row div { flex: 1; min-width: 0; }
+.row b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row small { color: var(--faint); font-size: 13px; }
+.row a { color: var(--blue); font-weight: 600; text-decoration: none; padding: 10px 0 10px 10px; }
+.note { font-size: 13px; color: var(--faint); margin: 8px 16px 0; }
+#who { margin: 24px 0 0; font-size: 13px; color: var(--faint); display: flex; justify-content: center; align-items: center; gap: 6px; }
+#who input { font: inherit; font-size: 16px; color: var(--ink); background: var(--fill); border: 0; border-radius: 8px; padding: 7px 10px; width: 150px; }
+#shade { position: fixed; inset: 0; background: rgba(0,0,0,.42); display: flex; align-items: center; justify-content: center; padding: 24px; }
+#ask { background: var(--card); border-radius: 26px; width: 100%; max-width: 340px; padding: 22px 18px 18px; text-align: center; }
+#ask h3 { font-size: 19px; margin: 0 0 6px; }
+#ask p { margin: 0 0 16px; color: var(--faint); font-size: 15px; overflow-wrap: anywhere; }
+#ask canvas { width: 148px; height: 148px; border-radius: 16px; display: block; margin: 0 auto 16px; }
+#ask .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#ask button { border-radius: 25px; padding: 12px 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>AirDrop</h1>
+  <div id="place">
+    <div id="ring">
+      <svg viewBox="0 0 132 132" aria-hidden="true">
+        <circle class="disc" cx="66" cy="66" r="54"/>
+        <circle class="track" cx="66" cy="66" r="61"/><circle class="done" cx="66" cy="66" r="61"/>
+        <path class="sign" d="M42 46h48a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H42a4 4 0 0 1-4-4V50a4 4 0 0 1 4-4zM56 92h20"/>
+      </svg>
+    </div>
+    <div id="name"></div>
+    <div id="what" role="status"></div>
+  </div>
+  <div id="buttons">
+    <label class="button strong" id="photos"><input type="file" id="fromPhotos" accept="image/*,video/*" multiple><span></span></label>
+    <label class="button" id="files"><input type="file" id="fromFiles" multiple><span></span></label>
+    <button id="cancel" hidden></button>
+  </div>
+  <section id="received" hidden><h2></h2><div class="list"></div><p class="note"></p></section>
+  <label id="who"><span></span><input id="own" maxlength="32" autocomplete="off" enterkeyhint="done"></label>
+</main>
+<div id="shade" hidden><div id="ask" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText">
+  <h3 id="askTitle">AirDrop</h3><p id="askText"></p><canvas width="96" height="96" hidden></canvas>
+  <div class="two"><button id="no"></button><button id="yes" class="strong"></button></div>
+</div></div>
+<script>
+'use strict';
+const polish = (navigator.language || '').toLowerCase().startsWith('pl');
+const say = (pl, en) => polish ? pl : en;
+const $ = id => document.getElementById(id);
+document.documentElement.lang = polish ? 'pl' : 'en';
+
+// ---- ChaCha20-Poly1305. A browser has it only for pages over HTTPS, which an address at home can't have. ----
+
+function chacha(key, nonce, counter, data) {
+  const s = new Uint32Array(16), v = new DataView(key.buffer, key.byteOffset, 32), n = new DataView(nonce.buffer, nonce.byteOffset, 12);
+  s.set([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574]);
+  for (let i = 0; i < 8; i++) s[4 + i] = v.getUint32(4 * i, true);
+  s[12] = counter;
+  for (let i = 0; i < 3; i++) s[13 + i] = n.getUint32(4 * i, true);
+  const block = new Uint32Array(16), bytes = new Uint8Array(block.buffer);
+  const s0 = s[0], s1 = s[1], s2 = s[2], s3 = s[3], s4 = s[4], s5 = s[5], s6 = s[6], s7 = s[7], s8 = s[8], s9 = s[9], s10 = s[10], s11 = s[11], s13 = s[13], s14 = s[14], s15 = s[15];
+  for (let at = 0; at < data.length; at += 64, s[12]++) {
+    const s12 = s[12];
+    let a0 = s0 | 0, a1 = s1 | 0, a2 = s2 | 0, a3 = s3 | 0, b0 = s4 | 0, b1 = s5 | 0, b2 = s6 | 0, b3 = s7 | 0, c0 = s8 | 0, c1 = s9 | 0, c2 = s10 | 0, c3 = s11 | 0, d0 = s12 | 0, d1 = s13 | 0, d2 = s14 | 0, d3 = s15 | 0, t;
+    for (let i = 0; i < 10; i++) {
+      a0 = a0 + b0 | 0; t = d0 ^ a0; d0 = t << 16 | t >>> 16; c0 = c0 + d0 | 0; t = b0 ^ c0; b0 = t << 12 | t >>> 20; a0 = a0 + b0 | 0; t = d0 ^ a0; d0 = t << 8 | t >>> 24; c0 = c0 + d0 | 0; t = b0 ^ c0; b0 = t << 7 | t >>> 25;
+      a1 = a1 + b1 | 0; t = d1 ^ a1; d1 = t << 16 | t >>> 16; c1 = c1 + d1 | 0; t = b1 ^ c1; b1 = t << 12 | t >>> 20; a1 = a1 + b1 | 0; t = d1 ^ a1; d1 = t << 8 | t >>> 24; c1 = c1 + d1 | 0; t = b1 ^ c1; b1 = t << 7 | t >>> 25;
+      a2 = a2 + b2 | 0; t = d2 ^ a2; d2 = t << 16 | t >>> 16; c2 = c2 + d2 | 0; t = b2 ^ c2; b2 = t << 12 | t >>> 20; a2 = a2 + b2 | 0; t = d2 ^ a2; d2 = t << 8 | t >>> 24; c2 = c2 + d2 | 0; t = b2 ^ c2; b2 = t << 7 | t >>> 25;
+      a3 = a3 + b3 | 0; t = d3 ^ a3; d3 = t << 16 | t >>> 16; c3 = c3 + d3 | 0; t = b3 ^ c3; b3 = t << 12 | t >>> 20; a3 = a3 + b3 | 0; t = d3 ^ a3; d3 = t << 8 | t >>> 24; c3 = c3 + d3 | 0; t = b3 ^ c3; b3 = t << 7 | t >>> 25;
+      a0 = a0 + b1 | 0; t = d3 ^ a0; d3 = t << 16 | t >>> 16; c2 = c2 + d3 | 0; t = b1 ^ c2; b1 = t << 12 | t >>> 20; a0 = a0 + b1 | 0; t = d3 ^ a0; d3 = t << 8 | t >>> 24; c2 = c2 + d3 | 0; t = b1 ^ c2; b1 = t << 7 | t >>> 25;
+      a1 = a1 + b2 | 0; t = d0 ^ a1; d0 = t << 16 | t >>> 16; c3 = c3 + d0 | 0; t = b2 ^ c3; b2 = t << 12 | t >>> 20; a1 = a1 + b2 | 0; t = d0 ^ a1; d0 = t << 8 | t >>> 24; c3 = c3 + d0 | 0; t = b2 ^ c3; b2 = t << 7 | t >>> 25;
+      a2 = a2 + b3 | 0; t = d1 ^ a2; d1 = t << 16 | t >>> 16; c0 = c0 + d1 | 0; t = b3 ^ c0; b3 = t << 12 | t >>> 20; a2 = a2 + b3 | 0; t = d1 ^ a2; d1 = t << 8 | t >>> 24; c0 = c0 + d1 | 0; t = b3 ^ c0; b3 = t << 7 | t >>> 25;
+      a3 = a3 + b0 | 0; t = d2 ^ a3; d2 = t << 16 | t >>> 16; c1 = c1 + d2 | 0; t = b0 ^ c1; b0 = t << 12 | t >>> 20; a3 = a3 + b0 | 0; t = d2 ^ a3; d2 = t << 8 | t >>> 24; c1 = c1 + d2 | 0; t = b0 ^ c1; b0 = t << 7 | t >>> 25;
+    }
+    block[0] = a0 + s0; block[1] = a1 + s1; block[2] = a2 + s2; block[3] = a3 + s3; block[4] = b0 + s4; block[5] = b1 + s5; block[6] = b2 + s6; block[7] = b3 + s7;
+    block[8] = c0 + s8; block[9] = c1 + s9; block[10] = c2 + s10; block[11] = c3 + s11; block[12] = d0 + s12; block[13] = d1 + s13; block[14] = d2 + s14; block[15] = d3 + s15;
+    for (let i = 0, n = Math.min(64, data.length - at); i < n; i++) data[at + i] ^= bytes[i];
+  }
+}
+// In six parts of 22 bits, so that nothing gets bigger than what a number can hold.
+function poly(key, data) {
+  const cut = (p, o, high) => {
+    const w = i => (p[o + i] | p[o + i + 1] << 8 | p[o + i + 2] << 16 | p[o + i + 3] << 24) >>> 0, a = w(0), b = w(4), c = w(8), d = w(12), m = 0x3fffff;
+    return [a & m, (a >>> 22 | b << 10) & m, (b >>> 12 | c << 20) & m, c >>> 2 & m, (c >>> 24 | d << 8) & m, d >>> 14 | high << 18];
+  };
+  const k = key.slice(0, 16);
+  for (const i of [3, 7, 11, 15]) k[i] &= 15;
+  for (const i of [4, 8, 12]) k[i] &= 252;
+  const [r0, r1, r2, r3, r4, r5] = cut(k, 0, 0), q1 = 20 * r1, q2 = 20 * r2, q3 = 20 * r3, q4 = 20 * r4, q5 = 20 * r5, B = 4194304, I = 1 / B;
+  let h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0, h5 = 0;
+  const m = 0x3fffff, sizes = new Uint8Array(16);
+  new DataView(sizes.buffer).setUint32(8, data.length, true);
+  const tail = new Uint8Array(16), whole = data.length & ~15;
+  tail.set(data.subarray(whole));
+  const eat = (p, end) => {
+    for (let o = 0; o < end; o += 16) {
+      const a = p[o] | p[o + 1] << 8 | p[o + 2] << 16 | p[o + 3] << 24, b = p[o + 4] | p[o + 5] << 8 | p[o + 6] << 16 | p[o + 7] << 24, e = p[o + 8] | p[o + 9] << 8 | p[o + 10] << 16 | p[o + 11] << 24, d = p[o + 12] | p[o + 13] << 8 | p[o + 14] << 16 | p[o + 15] << 24;
+      h0 += a & m; h1 += (a >>> 22 | b << 10) & m; h2 += (b >>> 12 | e << 20) & m; h3 += e >>> 2 & m; h4 += (e >>> 24 | d << 8) & m; h5 += d >>> 14 | 262144;
+      let x0 = h0 * r0 + h1 * q5 + h2 * q4 + h3 * q3 + h4 * q2 + h5 * q1, x1 = h0 * r1 + h1 * r0 + h2 * q5 + h3 * q4 + h4 * q3 + h5 * q2, x2 = h0 * r2 + h1 * r1 + h2 * r0 + h3 * q5 + h4 * q4 + h5 * q3;
+      let x3 = h0 * r3 + h1 * r2 + h2 * r1 + h3 * r0 + h4 * q5 + h5 * q4, x4 = h0 * r4 + h1 * r3 + h2 * r2 + h3 * r1 + h4 * r0 + h5 * q5, x5 = h0 * r5 + h1 * r4 + h2 * r3 + h3 * r2 + h4 * r1 + h5 * r0, c;
+      c = Math.floor(x0 * I); h0 = x0 - c * B; x1 += c; c = Math.floor(x1 * I); h1 = x1 - c * B; x2 += c; c = Math.floor(x2 * I); h2 = x2 - c * B; x3 += c;
+      c = Math.floor(x3 * I); h3 = x3 - c * B; x4 += c; c = Math.floor(x4 * I); h4 = x4 - c * B; x5 += c; c = Math.floor(x5 * I); h5 = x5 - c * B;
+      h0 += c * 20; c = Math.floor(h0 * I); h0 -= c * B; h1 += c;
+    }
+  };
+  eat(data, whole);
+  if (data.length > whole) eat(tail, 16);
+  eat(sizes, 16);
+  // The end is rare enough to be done with big numbers.
+  let h = 0n;
+  for (const part of [h5, h4, h3, h2, h1, h0]) h = (h << 22n) + BigInt(part);
+  h %= (1n << 130n) - 5n;
+  for (let i = 0; i < 16; i++) h += BigInt(key[16 + i]) << BigInt(8 * i);
+  const tag = new Uint8Array(16);
+  for (let i = 0; i < 16; i++, h >>= 8n) tag[i] = Number(h & 255n);
+  return tag;
+}
+function tagOf(key, nonce, data) {
+  const own = new Uint8Array(32);
+  chacha(key, nonce, 0, own);
+  return poly(own, data);
+}
+function seal(key, nonce, plain) {
+  const out = new Uint8Array(28 + plain.length), body = out.subarray(12, 12 + plain.length);
+  out.set(nonce);
+  body.set(plain);
+  chacha(key, nonce, 1, body);
+  out.set(tagOf(key, nonce, body), 12 + plain.length);
+  return out;
+}
+function open(key, all) {
+  if (all.length < 28) throw new Error('short');
+  const nonce = all.slice(0, 12), body = all.slice(12, all.length - 16), tag = tagOf(key, nonce, body);
+  let other = 0;
+  for (let i = 0; i < 16; i++) other |= tag[i] ^ all[all.length - 16 + i];
+  if (other) throw new Error('tag');
+  chacha(key, nonce, 1, body);
+  return body;
+}
+
+// ---- Talking to the computer ----
+
+const text = new TextEncoder(), words = new TextDecoder();
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+const unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
+const random = n => crypto.getRandomValues(new Uint8Array(n));
+const keep = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
+
+function keyFrom(letters) {
+  if (!/^[\w-]{43}$/.test(letters)) return null;
+  try { return Uint8Array.from(atob(letters.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0)); } catch { return null; }
+}
+let letters = location.hash.slice(1);
+if (keyFrom(letters)) keep.set('key', letters); else letters = keep.get('key');
+const main = keyFrom(letters);
+let id = keep.get('id');
+if (!/^[0-9a-f]{32}$/.test(id)) keep.set('id', id = hex(random(16)));
+
+const agent = navigator.userAgent;
+const kind = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(agent) ? 'Android' : say('Przeglądarka', 'Browser');
+const model = (/Android[^;)]*; ([^;)]+)/.exec(agent) || [])[1];
+let own = keep.get('name') || (model && model.length > 2 ? model.replace(/ Build.*/, '') : kind);
+
+let session = null, count = 0, greeting = null;
+async function post(path, body) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+  try {
+    const answer = await fetch(path, { method: 'POST', body, signal: stop.signal, cache: 'no-store', headers: { 'Content-Type': 'application/octet-stream' } });
+    if (answer.status === 403) throw Object.assign(new Error('no'), { refused: true });
+    if (!answer.ok) throw new Error('status');
+    return new Uint8Array(await answer.arrayBuffer());
+  } finally { clearTimeout(timer); }
+}
+function hello() {
+  return greeting ||= (async () => {
+    try {
+      const said = JSON.parse(words.decode(open(main, await post('/hello', seal(main, random(12), text.encode(JSON.stringify({ id, name: own, kind })))))));
+      session = { path: '/s/' + said.s, key: unhex(said.k) };
+      count = 0;
+    } finally { greeting = null; }
+  })();
+}
+// Gives what was said, and the bytes that came with it.
+async function ask(what, bytes) {
+  for (let again = true; ; again = false) {
+    if (!session) await hello();
+    const mine = session, head = text.encode(JSON.stringify(what) + '\n'), plain = new Uint8Array(head.length + (bytes ? bytes.length : 0)), nonce = new Uint8Array(12);
+    plain.set(head);
+    if (bytes) plain.set(bytes, head.length);
+    nonce[0] = 1;
+    new DataView(nonce.buffer).setUint32(4, ++count, true);
+    try {
+      const answer = open(mine.key, await post(mine.path, seal(mine.key, nonce, plain)));
+      let line = answer.indexOf(10);
+      if (line < 0) line = answer.length;
+      return { said: JSON.parse(words.decode(answer.subarray(0, line))), bytes: answer.subarray(line + 1) };
+    } catch (e) {
+      if (!e.refused || !again) throw e;
+      if (session === mine) session = null;  // The computer has started anew.
+    }
+  }
+}
+// A network at home has its moments.
+async function surely(what, bytes) {
+  for (let i = 0; ; i++) {
+    try { return await ask(what, bytes); } catch (e) {
+      if (e.refused || i >= 6) throw e;
+      await new Promise(done => setTimeout(done, 300 * 2 ** Math.min(i, 4)));
+    }
+  }
+}
+
+// ---- What's seen ----
+
+const PIECE = 2 << 20;
+let seen = null, lost = '', sending = null, getting = null, asked = 0, note = '', bad = false, noteUntil = 0;
+const received = [];
+
+const size = n => {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1000 && i < 4) n /= 1024, i++;
+  const t = i === 0 || n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2);
+  return (polish ? t.replace('.', ',') : t) + ' ' + units[i];
+};
+const many = n => {
+  if (!polish) return n === 1 ? '1 file' : n + ' files';
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return n === 1 ? '1 plik' : n + (few ? ' pliki' : ' plików');
+};
+const isPicture = name => /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(name);
+function tell(words, isBad) { note = words; bad = !!isBad; noteUntil = Date.now() + 6000; paint(); }
+
+function paint() {
+  const job = sending || getting, ring = $('ring'), part = job && job.going ? (job.total ? job.done / job.total : 1) : 0;
+  $('name').textContent = seen ? seen.computer : '';
+  ring.classList.toggle('moves', !!(job && job.going));
+  ring.querySelector('.done').style.strokeDashoffset = 383.3 * (1 - part);
+  let what = '', isBad = false;
+  if (lost) what = lost, isBad = true;
+  else if (!seen) what = say('Łączę…', 'Connecting…');
+  else if (job && !job.going) what = say('Czekam na zgodę na komputerze…', 'Waiting for the computer to accept…');
+  else if (job) what = (sending ? say('Wysyłanie…', 'Sending…') : say('Odbieranie…', 'Receiving…')) + ' ' + Math.floor(part * 100) + '%\n' + say('Nie blokuj telefonu, dopóki się nie skończy.', 'Keep the phone unlocked until it’s done.');
+  else if (Date.now() < noteUntil) what = note, isBad = bad;
+  else what = say('Połączono. Wybierz, co wysłać.', 'Connected. Choose what to send.');
+  $('what').textContent = what;
+  $('what').classList.toggle('bad', isBad);
+  const free = seen && !lost && !job;
+  $('photos').hidden = $('files').hidden = !free;
+  $('cancel').hidden = !job;
+}
+
+function show(name, blob) {
+  received.unshift({ name, blob });
+  $('received').hidden = false;
+  const item = document.createElement('div'), row = document.createElement('div'), about = document.createElement('div'), title = document.createElement('b'), small = document.createElement('small'), link = document.createElement('a'), url = URL.createObjectURL(blob);
+  item.className = 'item', row.className = 'row';
+  if (isPicture(name)) {
+    const picture = document.createElement('img');
+    picture.alt = name;
+    picture.onerror = () => picture.remove();
+    picture.src = url;
+    item.append(picture);
+  }
+  title.textContent = name, small.textContent = size(blob.size);
+  link.textContent = say('Zapisz', 'Save'), link.href = url, link.download = name;
+  about.append(title, small), row.append(about, link), item.append(row);
+  $('received').querySelector('.list').prepend(item);
+  $('received').querySelector('.note').hidden = !received.some(one => isPicture(one.name));
+}
+
+// ---- To the computer ----
+
+// 96 x 96 plain pixels of the first picture, for the question.
+async function small(file) {
+  if (!file || !file.type.startsWith('image/') || file.size > 60e6) return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const picture = new Image();
+    await new Promise((yes, no) => { picture.onload = yes; picture.onerror = no; picture.src = url; setTimeout(no, 5000); });
+    const canvas = document.createElement('canvas'), n = 96, w = picture.naturalWidth, h = picture.naturalHeight, k = Math.min(w, h);
+    canvas.width = canvas.height = n;
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = '#fff', pen.fillRect(0, 0, n, n);
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(picture, (w - k) / 2, (h - k) / 2, k, k, 0, 0, n, n);
+    const from = pen.getImageData(0, 0, n, n).data, to = new Uint8Array(n * n * 3);
+    for (let i = 0; i < n * n; i++) to[3 * i] = from[4 * i], to[3 * i + 1] = from[4 * i + 1], to[3 * i + 2] = from[4 * i + 2];
+    return to;
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
+async function send(list) {
+  const files = Array.from(list);
+  if (!files.length || sending || getting) return;
+  if (files.length > 500) return tell(say('Najwyżej 500 plików naraz.', 'At most 500 files at a time.'), true);
+  const job = sending = { files, total: files.reduce((all, f) => all + f.size, 0), done: 0, going: false };
+  paint();
+  try {
+    const { said } = await surely({ do: 'offer', files: files.map(f => ({ name: f.name, size: f.size })) }, await small(files.find(f => f.type.startsWith('image/'))));
+    if (!said.id) throw Object.assign(new Error('offer'), { busy: said.error === 'busy' });
+    job.id = said.id;
+    if (job.stop) await surely({ do: 'stop', id: job.id });
+    look();
+  } catch (e) {
+    sending = null;
+    tell(e.busy ? say('Poprzednie wysyłanie jeszcze trwa.', 'The last one is still going.') : say('Nie udało się wysłać.', 'Couldn’t send.'), true);
+  }
+}
+async function push(job) {
+  let file = 0, at = 0;
+  try {
+    while (file < job.files.length) {
+      const from = job.files[file], bytes = new Uint8Array(await from.slice(at, at + PIECE).arrayBuffer());
+      const { said } = await surely({ do: 'put', id: job.id, file, at }, bytes);
+      if (said.over || sending !== job) return;  // The next look tells why.
+      file = said.file, at = said.at;
+      job.done = job.files.slice(0, file).reduce((all, f) => all + f.size, 0) + at;
+      paint();
+    }
+  } catch (e) {
+    if (sending !== job) return;
+    ask({ do: 'stop', id: job.id }).catch(() => { });
+    sending = null;
+    tell(say('Wysyłanie przerwane.', 'Sending was interrupted.'), true);
+  }
+}
+
+// ---- To the phone ----
+
+async function pull(job) {
+  try {
+    for (let file = 0; file < job.files.length; file++) {
+      const one = job.files[file], parts = [];
+      for (let at = 0; at < one.size;) {
+        const { said, bytes } = await surely({ do: 'get', id: job.id, file, at });
+        if (said.over || getting !== job) return;
+        if (!bytes.length) throw new Error('empty');
+        parts.push(new Blob([bytes]));  // Not one big thing in memory.
+        at += bytes.length, job.done += bytes.length;
+        paint();
+      }
+      const type = isPicture(one.name) ? 'image/' + one.name.split('.').pop().toLowerCase().replace('jpg', 'jpeg') : 'application/octet-stream';
+      show(one.name, new Blob(parts, { type }));
+    }
+    await surely({ do: 'got', id: job.id });
+    if (getting === job) getting = null, tell(say('Odebrano.', 'Received.'));
+  } catch (e) {
+    if (getting !== job) return;
+    ask({ do: 'stop', id: job.id }).catch(() => { });
+    getting = null;
+    tell(say('Odbieranie przerwane.', 'Receiving was interrupted.'), true);
+  }
+}
+async function question(job) {
+  if (asked === job.id) return;
+  asked = job.id;
+  const all = job.files.reduce((n, f) => n + f.size, 0), one = job.files.length === 1;
+  $('askText').textContent = seen.computer + ' ' + (one ? say('chce udostępnić: ', 'would like to share: ') + job.files[0].name + ' (' + size(all) + ')' : say('chce udostępnić ', 'would like to share ') + many(job.files.length) + ' (' + size(all) + ')');
+  const canvas = $('ask').querySelector('canvas');
+  canvas.hidden = true;
+  $('shade').hidden = false;
+  if (job.thumb) try {
+    const { bytes } = await ask({ do: 'thumb', id: job.id });
+    if (bytes.length === 96 * 96 * 3) {
+      const pen = canvas.getContext('2d'), picture = pen.createImageData(96, 96);
+      for (let i = 0; i < 96 * 96; i++) picture.data.set([bytes[3 * i], bytes[3 * i + 1], bytes[3 * i + 2], 255], 4 * i);
+      pen.putImageData(picture, 0, 0);
+      canvas.hidden = false;
+    }
+  } catch { }
+}
+async function answer(yes) {
+  const job = seen && seen.all.find(t => t.id === asked);
+  $('shade').hidden = true;
+  if (!job) return;
+  try {
+    if (yes) getting = { id: job.id, files: job.files, total: job.total, done: 0, going: true };
+    paint();
+    await surely({ do: 'answer', id: job.id, yes });
+    if (yes) pull(getting);
+  } catch { getting = null, tell(say('Nie udało się połączyć.', 'Couldn’t connect.'), true); }
+}
+
+// ---- Every second ----
+
+let looking = false;
+async function look() {
+  if (looking || !main) return;
+  looking = true;
+  try {
+    const { said } = await ask({ do: 'look' });
+    seen = said, lost = '';
+    if (sending && sending.id) {
+      const now = said.all.find(t => t.id === sending.id), state = now ? now.state : 'failed', job = sending;
+      if (state === 'going' && !job.going) job.going = true, push(job);
+      else if (state !== 'asking' && state !== 'going') {
+        sending = null;
+        tell(state === 'done' ? say('Wysłano.', 'Sent.') : state === 'declined' ? say('Odrzucono na komputerze.', 'Declined on the computer.') : state === 'stopped' ? say('Anulowano.', 'Cancelled.') : say('Nie udało się wysłać.', 'Couldn’t send.'), state !== 'done');
+      }
+    }
+    if (getting) {
+      const now = said.all.find(t => t.id === getting.id);
+      if (!now || now.state === 'stopped' || now.state === 'failed') getting = null, tell(now && now.state === 'stopped' ? say('Anulowano na komputerze.', 'Cancelled on the computer.') : say('Odbieranie przerwane.', 'Receiving was interrupted.'), true);
+    }
+    const next = said.all.find(t => !t.in && t.state === 'asking');
+    if (next && !getting && !sending) question(next);
+    else if (!next) $('shade').hidden = true;
+  } catch (e) {
+    lost = e.refused ? say('Ten kod już nie działa.\nZeskanuj nowy na komputerze.', 'This code no longer works.\nScan a new one on the computer.') : say('Nie widzę komputera.\nOtwórz na nim AirDrop i bądź w tej samej sieci Wi-Fi.', 'Can’t see the computer.\nOpen AirDrop on it, and use the same Wi-Fi.');
+  }
+  looking = false;
+  paint();
+}
+
+$('photos').querySelector('span').textContent = say('Zdjęcia i filmy', 'Photos and videos');
+$('files').querySelector('span').textContent = say('Pliki', 'Files');
+$('cancel').textContent = say('Anuluj', 'Cancel');
+$('no').textContent = say('Odrzuć', 'Decline');
+$('yes').textContent = say('Przyjmij', 'Accept');
+$('received').querySelector('h2').textContent = say('Odebrane', 'Received');
+$('received').querySelector('.note').textContent = say('Przytrzymaj zdjęcie, aby zapisać je w Zdjęciach.', 'Touch and hold a picture to save it to Photos.');
+$('who').querySelector('span').textContent = say('Ten telefon:', 'This phone:');
+$('own').value = own;
+$('own').onchange = () => { own = $('own').value.trim() || kind; $('own').value = own; keep.set('name', own); session = null; };
+for (const input of [$('fromPhotos'), $('fromFiles')]) input.onchange = () => { const list = Array.from(input.files); input.value = ''; send(list); };
+$('cancel').onclick = () => {
+  const job = sending || getting;
+  if (!job) return;
+  if (job.id) surely({ do: 'stop', id: job.id }).catch(() => { }); else job.stop = true;
+  if (job === getting || job.id) sending = getting = null, tell(say('Anulowano.', 'Cancelled.'));
+};
+$('yes').onclick = () => answer(true);
+$('no').onclick = () => answer(false);
+addEventListener('pagehide', () => { if (session && !sending && !getting) ask({ do: 'bye' }).catch(() => { }); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+
+if (main) {
+  paint();
+  look();
+  setInterval(() => { if (!document.hidden) look(); }, 1000);
+} else {
+  lost = say('Zeskanuj aparatem kod, który widać na komputerze w oknie AirDrop.', 'Scan the code that’s shown in the AirDrop window on the computer.');
+  $('who').hidden = true;
+  paint();
+}
+</script>
+</body>
+</html>

@@ -11,7 +11,7 @@ namespace own {
 
 inline constexpr PCWSTR kNotes = L"furtheris:notes", kFiles = L"furtheris:files", kShell = L"furtheris:shell", kSystem = L"furtheris:system", kAll = L"furtheris:apps",
                         kViewer = L"furtheris:viewer", kCalculator = L"furtheris:calculator", kClock = L"furtheris:clock", kActivity = L"furtheris:activity",
-                        kReminders = L"furtheris:reminders", kWeather = L"furtheris:weather", kCalendar = L"furtheris:calendar";
+                        kReminders = L"furtheris:reminders", kWeather = L"furtheris:weather", kCalendar = L"furtheris:calendar", kAirDrop = L"furtheris:airdrop";
 
 struct App {
     PCWSTR key, windowClass, name;
@@ -32,6 +32,7 @@ inline const std::vector<App>& All() {
         {kCalculator, L"FurtherisCalculator", L"Kalkulator", L"--calculator", L"Microsoft.WindowsCalculator_|\\calc.exe", L"Calculator", L"calculator kalkulator liczenie"},
         {kActivity, L"FurtherisActivity", L"Monitor aktywności", L"--activity", L"\\Taskmgr.exe", L"Activity Monitor", L"activity monitor task manager menedzer zadan procesy ram cpu"},
         {kSystem, L"FurtherisSystem", L"Ustawienia", L"--system", L"windows.immersivecontrolpanel_", L"Settings", L"settings ustawienia preferences preferencje system"},
+        {kAirDrop, L"FurtherisAirDrop", L"AirDrop", L"--airdrop", L"", L"AirDrop", L"airdrop telefon phone iphone android qr wyslij pliki send files share"},
         {kShell, L"FurtherisSettings", L"Furtheris", L"", L"", L"Furtheris", L"ustawienia furtheris settings"},
         {kAll, L"", L"Aplikacje", L"", L"", L"Apps", L""},
     };
@@ -192,6 +193,14 @@ inline void PaintIcon(Pen& pen, const std::wstring& key) {
         SYSTEMTIME t;
         GetLocalTime(&t);
         pen.Text(Format(L"%d", t.wDay), {0, 76, 256, 244}, 122, {0.14f, 0.15f, 0.18f}, false, Ui::Center);
+    } else if (key == kAirDrop) {
+        Background(pen, {0.36f, 0.76f, 1.0f}, {0.10f, 0.44f, 0.96f});
+        // Waves that go out from a point, with something that goes up through them.
+        for (int i = 0; i < 3; i++) {
+            pen.Arc(128, 140, 34 + i * 28.0f, 2.42f, 7.0f, {1, 1, 1, 1 - i * 0.22f}, 13);
+        }
+        pen.Path({{128, 142}, {92, 206}, {164, 206}}, true, white, 0);
+        pen.Path({{128, 142}, {92, 206}, {164, 206}}, true, white, 14);
     } else if (key == kActivity) {
         Background(pen, {0.20f, 0.24f, 0.28f}, {0.06f, 0.08f, 0.10f});
         pen.Fill({44, 62, 212, 194}, 22, {1, 1, 1, 0.10f});

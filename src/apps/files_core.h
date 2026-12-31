@@ -5,6 +5,7 @@
 
 #include <deque>
 
+#include "../airdrop/open.h"
 #include "../shell/own_apps.h"
 #include "archives.h"
 #include "../core/lang.h"
@@ -17,7 +18,7 @@
 #include "system_dialog.h"
 #include "thumbs.h"
 
-inline constexpr WCHAR kFilesClass[] = L"FurtherisFiles", kSelect[] = L"/select ", kPickMark[] = L"FurtherisPick";
+inline constexpr WCHAR kFilesClass[] = L"FurtherisFiles", kSelect[] = L"/select ", kPickMark[] = L"FurtherisPick", kAirDropPlace[] = L"furtheris:airdrop";
 
 inline void OpenFilesWindow(const std::wstring& path);
 
@@ -342,6 +343,9 @@ class FileBrowser : public AppWindow {
             }
             CoTaskMemFree(path);
         };
+        if (!m_pick) {
+            m_places.push_back({kAirDropPlace, L"AirDrop", glyphs::Place::AirDrop});  // First, like in the Finder.
+        }
         known(FOLDERID_Desktop, T(L"Pulpit"), glyphs::Place::Desktop);
         known(FOLDERID_Downloads, T(L"Pobrane"), glyphs::Place::Downloads);
         known(FOLDERID_Documents, T(L"Dokumenty"), glyphs::Place::Documents);
@@ -1329,6 +1333,9 @@ class FileBrowser : public AppWindow {
                 }
                 pack.text = T(L"Spakuj do ZIP");
                 pack.action = [this, paths] { Pack(paths, false); };
+                m.push_back(pack);
+                pack.text = L"AirDrop...";
+                pack.action = [paths] { airdrop::OpenWindow(paths); };
                 m.push_back(pack);
             }
             m.push_back(MenuEntry::Line());

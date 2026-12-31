@@ -4,7 +4,7 @@
 
 namespace glyphs {
 
-enum class Place { Desktop, Documents, Downloads, Pictures, Music, Videos, Computer, Drive, Bin, Folder, Cloud };
+enum class Place { Desktop, Documents, Downloads, Pictures, Music, Videos, Computer, Drive, Bin, Folder, Cloud, AirDrop };
 
 inline void Folder(Pen& p, const D2D_RECT_F& r, float opacity = 1) {
     const float w = r.right - r.left, u = w / 64;
@@ -92,6 +92,12 @@ inline void PlaceIcon(Pen& p, Place place, float x, float y, float s, Color c) {
         case Place::Videos:
             p.Stroke({x - 6.4f * u, y - 5 * u, x + 6.4f * u, y + 5 * u}, 2 * u, c, w);
             p.Path({{x - 1.8f * u, y - 2.6f * u}, {x + 2.8f * u, y}, {x - 1.8f * u, y + 2.6f * u}}, true, c, 0);
+            break;
+        case Place::AirDrop:
+            for (int i = 0; i < 2; i++) {
+                p.Arc(x, y + 0.6f * u, (3.4f + 3.2f * i) * u, 2.5f, 6.92f, c, w);
+            }
+            p.Path({{x, y + 1.6f * u}, {x - 2.8f * u, y + 6 * u}, {x + 2.8f * u, y + 6 * u}}, true, c, 0);
             break;
         case Place::Drive:
             p.Stroke({x - 6.4f * u, y - 3.6f * u, x + 6.4f * u, y + 3.6f * u}, 2 * u, c, w);

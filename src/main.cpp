@@ -2,6 +2,8 @@
 #include "core/base.h"
 #include "core/autostart.h"
 
+#include "airdrop/network.h"
+#include "airdrop/open.h"
 #include "apps/apps.h"
 #include "cursor/host.h"
 #include "frames/test_window.h"
@@ -134,6 +136,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             dialogs::UnhideAll();
         }
         return 0;
+    }
+    if (mode == L"--airdrop") {
+        std::vector<std::wstring> paths;
+        for (int i = 2; i < argc; i++) {
+            WCHAR full[2048] = L"";
+            if (GetFullPathNameW(argv[i], ARRAYSIZE(full), full, nullptr)) {
+                paths.push_back(full);
+            }
+        }
+        return airdrop::OpenWindow(paths) ? 0 : 1;
+    }
+    if (mode == L"--airdrop-allow") {
+        // As an administrator, see airdrop::firewall::Ask.
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        const HRESULT hr = airdrop::firewall::Allow();
+        if (SUCCEEDED(com)) {
+            CoUninitialize();
+        }
+        return FAILED(hr);
     }
     if (mode == L"--cursor" && argc > 2) {
         g_settings.Load();

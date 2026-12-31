@@ -71,6 +71,7 @@ struct Settings {
     int minimize = 1;         // How windows go into the dock: like in Windows, pulled in, made smaller.
     bool minis = true;        // And stay next to the bin as small pictures.
     bool side = false;        // Only the app that's used is there, the others wait on the side.
+    int airdrop = 0;          // From phones: 0 = while its window is open, 1 = always from those that have scanned the code.
     bool overview = true;     // Win+Tab shows all windows.
     int tabs = 1;             // Alt+Tab: 0 = the one of Windows, 1 = apps, 2 = windows.
     bool clips = true;        // Keeps what was copied, for Win+V and the search.
@@ -154,6 +155,7 @@ struct Settings {
         f(L"minimize", s.minimize, 0, 2);
         f(L"minis", s.minis, 0, 1);
         f(L"side", s.side, 0, 1);
+        f(L"airdrop", s.airdrop, 0, 1);
         f(L"overview", s.overview, 0, 1);
         f(L"tabs", s.tabs, 0, 2);
         f(L"clips", s.clips, 0, 1);

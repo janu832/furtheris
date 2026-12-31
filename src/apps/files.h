@@ -1280,7 +1280,9 @@ class Files : public FileBrowser, private IDropTarget {
             case sMore: OpenMenu(MainMenu(), m_moreRect.right, m_moreRect.bottom + 6 * s, Ui::Right); break;
             case sClear: StopSearch(); break;
             case sPlace:
-                if (KeyDown(VK_CONTROL)) {
+                if (m_places[spot.index].path == kAirDropPlace) {
+                    airdrop::OpenWindow({});
+                } else if (KeyDown(VK_CONTROL)) {
                     OpenFilesWindow(m_places[spot.index].path);
                 } else if (m_searching || !ops::SamePath(Folder(), m_places[spot.index].path)) {
                     const std::wstring path = m_places[spot.index].path;
@@ -1345,6 +1347,9 @@ class Files : public FileBrowser, private IDropTarget {
                 return;  // Its disk was just taken out.
             }
             const PlaceItem place = m_places[spot.index];
+            if (place.path == kAirDropPlace) {
+                return;
+            }
             MenuEntries m;
             MenuEntry window;
             window.text = T(L"Otwórz w nowym oknie");

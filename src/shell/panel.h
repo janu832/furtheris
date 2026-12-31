@@ -226,6 +226,12 @@ class Panel {
         }
         Repaint();
     }
+    // Somewhere else on the screen.
+    void Shift(LONG x, LONG y) {
+        m_origin.x += x, m_origin.y += y;
+        SetWindowPos(m_window, nullptr, m_origin.x, m_origin.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        m_dirty = true;
+    }
     void Grow(float height) {
         if (height != m_height) {
             m_height = height;
