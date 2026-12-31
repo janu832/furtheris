@@ -1,19 +1,28 @@
 // Settings of Windows, arranged like on a Mac: everything there is at the left,
 // one part of it at the right. It changes Windows itself. What only Windows can
-// change has a button that opens the right page there.
+// change has an arrow that leads out, and opens the right page there.
 #pragma once
 #include "../shell/controls.h"
 #include "../widgets/clock_face.h"
 #include "app_window.h"
+#include "file_glyphs.h"
 #include "../shell/glass_icons.h"
-#include "system_backend.h"
+#include "../core/bluetooth.h"
+#include "../core/displays.h"
+#include "../core/focus.h"
+#include "../core/night_light.h"
+#include "../shell/mixer.h"
+#include "settings_backend.h"
 #include "thumbs.h"
 
 class System : public AppWindow {
    public:
     enum Page { kNetwork, kBluetooth, kNotifications, kSound, kPower, kAbout, kEase, kLook, kDesktop, kDisplays, kWallpaper, kMouse, kKeyboard,
-                kTime, kApps, kStart, kDisk, kUpdate, kPrivacy, kAccount, kFurtheris, kPages };
-    static_assert(kDisplays == 9 && kAccount == 19, "settings_links.h has these numbers too");
+                kTime, kApps, kStart, kDisk, kUpdate, kPrivacy, kAccount, kFurtheris,
+                kWifi, kGeneral, kFocus, kLock, kUsers, kTouchpad, kPrinters, kLanguage, kPages,
+                // Behind another one. Some are about one thing only, like an app.
+                kNotifier, kAccess, kVpn, kProxy, kHotspot, kFonts, kStartMenu, kDefaults, kLayouts, kTyping, kCaptions, kHistory, kNight, kWindows, kGames, kAll };
+    static_assert(kDisplays == 9 && kAccount == 19 && kWifi == 21 && kLanguage == 28 && kNotifier == 30 && kGames == 44, "settings_links.h has these numbers too");
 
     bool Start(const std::wstring& page) {
         m_barTop = 10 * m_scale;
@@ -24,27 +33,40 @@ class System : public AppWindow {
         m_about = sys::AboutThis();
         m_controls.Start(MonitorFromWindow(m_window, MONITOR_DEFAULTTOPRIMARY));
         m_thumbs.Start(m_window, kThumbs);
-        const int wanted = _wtoi(page.c_str());
-        Go(page.empty() ? kLook : (Page)std::clamp(wanted, 0, kPages - 1));
+        m_hasPad = sys::ReadTouchpad(m_pad);
+        const Page asked = page.empty() ? kLook : Asked(page);
+        Go(asked, m_what);
         SetTimer(m_window, kBlink, 530, nullptr);
         SetTimer(m_window, kLive, 1000, nullptr);
         return true;
     }
     void Again(const std::wstring& page) {
         if (!page.empty()) {
-            Go((Page)std::clamp(_wtoi(page.c_str()), 0, kPages - 1));
+            const Page asked = Asked(page);
+            Go(asked, m_what);
         }
         ShowWindow(m_window, IsIconic(m_window) ? SW_RESTORE : SW_SHOW);
         SetForegroundWindow(m_window);
     }
 
    private:
+    // "12", or "31 webcam" for one that is about something.
+    Page Asked(const std::wstring& text) {
+        const int page = _wtoi(text.c_str());
+        const size_t space = text.find(L' ');
+        m_what = space == std::wstring::npos ? L"" : text.substr(space + 1);
+        const bool needs = page == kNotifier || page == kAccess;
+        return page < 0 || page >= kAll || page == kPages || (needs && m_what.empty()) ? kLook : (Page)page;
+    }
     static constexpr UINT_PTR kBlink = 1, kLive = 2, kCount = 3;
-    static constexpr UINT kThumbs = WM_APP + 1, kLoaded = WM_APP + 2;
+    static constexpr UINT kThumbs = WM_APP + 1, kLoaded = WM_APP + 2, kDone = WM_APP + 3;
     static constexpr float kSide = 255, kMost = 640;
 
+    // Signs of things that aren't pages.
+    enum Sign { kSignPin = 100, kSignCamera, kSignMicrophone, kSignScreen, kSignFiles, kSignContacts, kSignCalendar, kSignShield };
+
     struct Row {
-        enum Kind { Toggle, Slider, Menu, Info, Link, Button, Check, Title, Note, Wall, Bar, Hero, Screens, Theme, Head } kind = Info;
+        enum Kind { Toggle, Slider, Menu, Info, Link, Button, Check, Title, Note, Wall, Bar, Hero, Screens, Theme, Head, Dots, Space } kind = Info;
         std::wstring name, hint, value;
         std::function<bool()> on;
         std::function<void(bool)> turn;
@@ -57,6 +79,10 @@ class System : public AppWindow {
         std::function<void()> action;
         float part = 0;
         int icon = -1;
+        std::function<void()> done;     // Of a slider, when it's let go.
+        std::wstring picture;           // Before the name: of an app or a file.
+        int sign = -1;                  // Or one that is ours.
+        bool out = false;               // Leads to a window of Windows.
         bool first = false, last = false;  // Of a card.
         float top = 0, bottom = 0;
         Spring knob;
@@ -65,13 +91,15 @@ class System : public AppWindow {
     // ---- All there is ----
 
     static const std::vector<Page>& Order() {
-        static const std::vector<Page> order{kNetwork, kBluetooth, kPages, kNotifications, kSound, kPower, kPages, kLook, kDesktop, kWallpaper, kDisplays, kEase,
-                                             kPages, kMouse, kKeyboard, kTime, kPages, kApps, kStart, kDisk, kPages, kUpdate, kPrivacy, kAccount, kAbout, kPages, kFurtheris};
+        // Like on a Mac.
+        static const std::vector<Page> order{kWifi, kBluetooth, kNetwork, kPower, kPages, kGeneral, kEase, kLook, kDesktop, kDisplays, kWallpaper, kPages,
+                                             kNotifications, kSound, kFocus, kPages, kLock, kPrivacy, kAccount, kUsers, kPages,
+                                             kKeyboard, kMouse, kTouchpad, kPrinters, kPages, kFurtheris};
         return order;
     }
     static PCWSTR NameOf(int page) {
         switch (page) {
-            case kNetwork: return T(L"Sieć i Wi-Fi");
+            case kNetwork: return T(L"Sieć");
             case kBluetooth: return L"Bluetooth";
             case kNotifications: return T(L"Powiadomienia");
             case kSound: return T(L"Dźwięk");
@@ -86,19 +114,74 @@ class System : public AppWindow {
             case kKeyboard: return T(L"Klawiatura");
             case kTime: return T(L"Data i godzina");
             case kApps: return T(L"Aplikacje");
-            case kStart: return T(L"Otwierane przy starcie");
+            case kStart: return T(L"Rzeczy otwierane");
             case kDisk: return T(L"Miejsce na dysku");
-            case kUpdate: return T(L"Aktualizacje");
+            case kUpdate: return T(L"Uaktualnienia");
             case kPrivacy: return T(L"Prywatność i ochrona");
-            case kAccount: return T(L"Konto i hasło");
+            case kAccount: return T(L"Hasło i logowanie");
+            case kWifi: return L"Wi-Fi";
+            case kGeneral: return T(L"Ogólne");
+            case kFocus: return T(L"Skupienie");
+            case kLock: return T(L"Ekran blokady");
+            case kUsers: return T(L"Użytkownicy");
+            case kTouchpad: return T(L"Gładzik");
+            case kPrinters: return T(L"Drukarki i skanery");
+            case kLanguage: return T(L"Język i region");
+            case kNotifier: return T(L"Powiadomienia");
+            case kAccess: return T(L"Prywatność i ochrona");
+            case kVpn: return L"VPN";
+            case kProxy: return T(L"Serwer proxy");
+            case kHotspot: return T(L"Hotspot");
+            case kFonts: return T(L"Czcionki");
+            case kStartMenu: return T(L"Menu Start");
+            case kDefaults: return T(L"Aplikacje domyślne");
+            case kLayouts: return T(L"Dodaj układ klawiatury");
+            case kTyping: return T(L"Pisanie");
+            case kCaptions: return T(L"Napisy");
+            case kHistory: return T(L"Historia uaktualnień");
+            case kNight: return T(L"Światło nocne");
+            case kWindows: return T(L"Okna");
+            case kGames: return T(L"Gry");
             default: return L"Furtheris";
         }
     }
     // Those without it have a picture there.
-    static bool HasHead(int page) { return page != kAbout && page != kWallpaper && page != kFurtheris; }
+    static bool HasHead(int page) { return page != kWallpaper && page != kFurtheris && page < kPages && ParentOf(page) < 0; }
+    // Behind which other one it is, or -1.
+    static int ParentOf(int page) {
+        switch (page) {
+            case kAbout: case kUpdate: case kDisk: case kStart: case kTime: case kLanguage: case kApps: return kGeneral;
+            case kNotifier: return kNotifications;
+            case kAccess: return kPrivacy;
+            case kVpn: case kProxy: case kHotspot: return kNetwork;
+            case kFonts: case kStartMenu: return kLook;
+            case kDefaults: return kApps;
+            case kLayouts: case kTyping: return kKeyboard;
+            case kCaptions: return kEase;
+            case kHistory: return kUpdate;
+            case kNight: return kDisplays;
+            case kWindows: case kGames: return kDesktop;
+            default: return -1;
+        }
+    }
+    // The one in the list at the side.
+    static int SideOf(int page) {
+        while (ParentOf(page) >= 0) {
+            page = ParentOf(page);
+        }
+        return page;
+    }
+    std::wstring Title() const;
     static PCWSTR About(int page) {
         switch (page) {
-            case kNetwork: return T(L"Połączenie z internetem i sieci w pobliżu.");
+            case kNetwork: return T(L"Połączenie z internetem, VPN i udostępnianie.");
+            case kWifi: return T(L"Sieci bezprzewodowe w pobliżu.");
+            case kGeneral: return T(L"Najważniejsze ustawienia komputera: uaktualnienia, miejsce, język i inne.");
+            case kFocus: return T(L"Wycisza powiadomienia, gdy chcesz się skupić.");
+            case kLock: return T(L"Co się dzieje, gdy odchodzisz od komputera.");
+            case kUsers: return T(L"Osoby, które korzystają z tego komputera.");
+            case kTouchpad: return T(L"Stukanie, przewijanie i gesty.");
+            case kPrinters: return T(L"Drukarki, ich kolejki i to, która jest domyślna.");
             case kBluetooth: return T(L"Słuchawki, myszy i inne urządzenia bez kabla.");
             case kNotifications: return T(L"Co i kiedy może Ci przerywać.");
             case kSound: return T(L"Głośność oraz to, skąd i dokąd idzie dźwięk.");
@@ -115,7 +198,7 @@ class System : public AppWindow {
             case kDisk: return T(L"Co zajmuje miejsce i ile go zostało.");
             case kUpdate: return T(L"Wersja systemu i nowe poprawki.");
             case kPrivacy: return T(L"Do czego programy mają dostęp i co chroni komputer.");
-            case kAccount: return T(L"Jak się logujesz i kto korzysta z komputera.");
+            case kAccount: return T(L"Jak się logujesz do komputera.");
             default: return L"";
         }
     }
@@ -125,14 +208,14 @@ class System : public AppWindow {
         static const Color blue{0.22f, 0.52f, 0.96f}, teal{0.16f, 0.66f, 0.72f}, red{0.93f, 0.36f, 0.42f}, pink{0.92f, 0.36f, 0.58f}, green{0.26f, 0.72f, 0.48f},
             grey{0.47f, 0.50f, 0.56f}, violet{0.52f, 0.40f, 0.95f}, orange{0.98f, 0.56f, 0.22f}, dark{0.22f, 0.24f, 0.30f};
         switch (page) {
-            case kNetwork: case kBluetooth: case kPrivacy: case kEase: return blue;
-            case kNotifications: return red;
+            case kNetwork: case kBluetooth: case kPrivacy: case kEase: case kWifi: case kLanguage: case kVpn: case kUsers: case kSignPin: case kSignFiles: case kSignScreen: case kSignShield: return blue;
+            case kNotifications: case kSignCalendar: return red;
             case kSound: return pink;
-            case kPower: return green;
-            case kLook: case kAccount: return violet;
-            case kDesktop: case kFurtheris: return dark;
+            case kPower: case kHotspot: case kSignCamera: return green;
+            case kLook: case kAccount: case kFocus: case kGames: return violet;
+            case kDesktop: case kFurtheris: case kLock: case kFonts: case kCaptions: return dark;
             case kDisplays: case kWallpaper: return teal;
-            case kStart: case kDisk: return orange;
+            case kStart: case kDisk: case kNight: case kSignMicrophone: case kSignContacts: return orange;
             default: return grey;
         }
     }
@@ -142,7 +225,12 @@ class System : public AppWindow {
         auto picked = [&](std::initializer_list<PCWSTR> names) { return m_art.Paint(pen, names, r, look); };
         bool there = false;
         switch (page) {
-            case kNetwork: there = picked({L"Wi-Fi", L"Network"}); break;
+            case kNetwork: there = picked({L"Network"}); break;
+            case kWifi: there = picked({L"Wi-Fi"}); break;
+            case kGeneral: there = picked({L"Settings"}); break;
+            case kTime: there = picked({L"Date and Time", L"Clock"}); break;
+            case kSignCalendar: there = picked({L"Calendar"}); break;
+            case kSignFiles: there = picked({L"Folder"}); break;
             case kBluetooth: there = picked({L"Bluetooth"}); break;
             case kNotifications: there = picked({L"Notifications"}); break;
             case kSound: there = picked({L"Sound"}); break;
@@ -155,7 +243,6 @@ class System : public AppWindow {
             case kWallpaper: there = picked({L"Wallpaper"}); break;
             case kMouse: there = picked({L"Mouse"}); break;
             case kKeyboard: there = picked({L"Keyboard"}); break;
-            case kTime: there = picked({L"Date and Time", L"Clock"}); break;
             case kApps: there = picked({L"Apps"}); break;
             case kStart: there = picked({L"Startup", L"Launchpad"}); break;
             case kDisk: there = picked({L"Storage", L"Disk"}); break;
@@ -167,16 +254,18 @@ class System : public AppWindow {
             const float size = r.right - r.left;
             const Color color = ColorOf(page);
             glass_tile::Back(pen, r, look, &color);
-            PaintGlyph(pen, page, (r.left + r.right) / 2, (r.top + r.bottom) / 2, size * 0.655f, look.Ink(color));
+            PaintSign(pen, page, (r.left + r.right) / 2, (r.top + r.bottom) / 2, size * 0.655f, look.Ink(color));
             glass_tile::Shine(pen, r, look);
         }
     }
+    static void PaintSign(Pen& pen, int page, float x, float y, float s, Color c);
     static void PaintGlyph(Pen& pen, int page, float x, float y, float s, Color c) {
         const float u = s / 16, w = 1.4f * u;
         auto line = [&](float a, float b, float d, float e) { pen.Line(x + a * u, y + b * u, x + d * u, y + e * u, c, w); };
         auto box = [&](float a, float b, float d, float e, float r) { pen.Stroke({x + a * u, y + b * u, x + d * u, y + e * u}, r * u, c, w); };
         switch (page) {
-            case kNetwork: glyphs::Wifi(pen, x, y, s, c, false); break;
+            case kWifi: glyphs::Wifi(pen, x, y, s, c, false); break;
+            case kNetwork: case kLanguage: glyphs::Globe(pen, x, y, s, c); break;
             case kBluetooth: glyphs::Bluetooth(pen, x, y, s, c); break;
             case kNotifications:
                 pen.Path({{x - 5 * u, y + 3 * u}, {x - 3.6f * u, y + 1.2f * u}, {x - 3.4f * u, y - 2.4f * u}, {x, y - 5.6f * u}, {x + 3.4f * u, y - 2.4f * u},
@@ -228,14 +317,18 @@ class System : public AppWindow {
 
     // What one may look for, and where it is.
     static std::vector<std::pair<PCWSTR, int>> Words() {
-        return {{T(L"Tryb ciemny"), kLook}, {T(L"Przezroczystość"), kLook}, {T(L"Paski przewijania"), kLook}, {T(L"Kolor akcentu"), kLook},
-                {T(L"Rozdzielczość"), kDisplays}, {T(L"Skala"), kDisplays}, {T(L"Odświeżanie"), kDisplays}, {T(L"Jasność"), kDisplays}, {T(L"Światło nocne"), kDisplays},
-                {T(L"Głośność"), kSound}, {T(L"Głośniki i słuchawki"), kSound}, {T(L"Mikrofon"), kSound},
-                {T(L"Szybkość wskaźnika"), kMouse}, {T(L"Przewijanie"), kMouse}, {T(L"Przyciski myszy"), kMouse},
-                {T(L"Powtarzanie klawiszy"), kKeyboard}, {T(L"Układ klawiatury"), kKeyboard}, {T(L"Uśpienie"), kPower}, {T(L"Wyłączanie ekranu"), kPower},
-                {T(L"Hasło Wi-Fi"), kNetwork}, {T(L"Adres IP"), kNetwork}, {T(L"VPN"), kNetwork}, {T(L"Zegar 24-godzinny"), kTime}, {T(L"Strefa czasowa"), kTime},
-                {T(L"Odinstaluj"), kApps}, {T(L"Aplikacje domyślne"), kApps}, {T(L"Opróżnij kosz"), kDisk}, {T(L"Rozmiar doku"), kDesktop}, {T(L"Animacje"), kEase},
-                {T(L"Lupa"), kEase}, {T(L"Nazwa komputera"), kAbout}, {T(L"Procesor i pamięć"), kAbout}, {T(L"Kamera i mikrofon"), kPrivacy}, {T(L"Zapora"), kPrivacy}};
+        return {{T(L"Tryb ciemny"), kLook}, {T(L"Przezroczystość"), kLook}, {T(L"Paski przewijania"), kLook}, {T(L"Kolor akcentu"), kLook}, {T(L"Czcionki"), kFonts}, {T(L"Menu Start"), kStartMenu},
+                {T(L"Rozdzielczość"), kDisplays}, {T(L"Skala"), kDisplays}, {T(L"Odświeżanie"), kDisplays}, {T(L"Jasność"), kDisplays}, {T(L"Światło nocne"), kNight}, {T(L"Obrót"), kDisplays}, {L"HDR", kDisplays},
+                {T(L"Głośność"), kSound}, {T(L"Głośniki i słuchawki"), kSound}, {T(L"Mikrofon"), kSound}, {T(L"Balans"), kSound}, {T(L"Dźwięk ostrzeżeń"), kSound},
+                {T(L"Szybkość wskaźnika"), kMouse}, {T(L"Przewijanie"), kMouse}, {T(L"Przyciski myszy"), kMouse}, {T(L"Rozmiar wskaźnika"), kEase},
+                {T(L"Powtarzanie klawiszy"), kKeyboard}, {T(L"Układ klawiatury"), kKeyboard}, {T(L"Autokorekta"), kTyping}, {T(L"Historia schowka"), kTyping}, {T(L"Uśpienie"), kPower}, {T(L"Wyłączanie ekranu"), kLock},
+                {T(L"Tryb zasilania"), kPower}, {T(L"Hasło Wi-Fi"), kWifi}, {T(L"Adres IP"), kNetwork}, {L"DNS", kNetwork}, {L"VPN", kVpn}, {T(L"Serwer proxy"), kProxy}, {T(L"Hotspot"), kHotspot},
+                {T(L"Zegar 24-godzinny"), kTime}, {T(L"Strefa czasowa"), kTime}, {T(L"Data i godzina"), kTime}, {T(L"Język i region"), kLanguage}, {T(L"Zapis daty"), kLanguage},
+                {T(L"Aplikacje"), kApps}, {T(L"Odinstaluj"), kApps}, {T(L"Aplikacje domyślne"), kDefaults}, {T(L"Przeglądarka"), kDefaults}, {T(L"Rzeczy otwierane"), kStart},
+                {T(L"Miejsce na dysku"), kDisk}, {T(L"Opróżnij kosz"), kDisk}, {T(L"Pliki tymczasowe"), kDisk}, {T(L"Uaktualnienia"), kUpdate},
+                {T(L"Rozmiar doku"), kDesktop}, {T(L"Okna obok siebie"), kWindows}, {T(L"Tryb gry"), kGames}, {T(L"Animacje"), kEase}, {T(L"Lupa"), kEase}, {T(L"Filtry kolorów"), kEase}, {T(L"Napisy"), kCaptions},
+                {T(L"Nie przeszkadzać"), kFocus}, {T(L"Wygaszacz"), kLock}, {T(L"Ten komputer"), kAbout}, {T(L"Nazwa komputera"), kAbout}, {T(L"Procesor i pamięć"), kAbout},
+                {T(L"Kamera i mikrofon"), kPrivacy}, {T(L"Lokalizacja"), kPrivacy}, {T(L"Zapora"), kPrivacy}};
     }
 
     // ---- What a part consists of ----
@@ -278,9 +371,27 @@ class System : public AppWindow {
     // A page that only Windows has.
     Row& Windows(std::wstring name, PCWSTR page, bool newCard = false) {
         Row& row = Add(Row::Link, std::move(name), newCard);
+        row.out = true;
         row.action = [page] { ShellExecuteW(nullptr, nullptr, page, nullptr, nullptr, SW_SHOWNORMAL); };
         return row;
     }
+    // Another page of ours.
+    Row& Leads(std::wstring name, Page page, std::wstring what = L"", bool newCard = false) {
+        Row& row = Add(Row::Link, std::move(name), newCard);
+        row.action = [this, page, what] { Go(page, what); };
+        return row;
+    }
+    Row& Push(std::wstring name, std::wstring button, std::function<void()> action, bool newCard = false) {
+        Row& row = Add(Row::Button, std::move(name), newCard);
+        row.value = std::move(button), row.action = std::move(action);
+        return row;
+    }
+    // For numbers of the registry that are only on or off.
+    Row& Flag(std::wstring name, PCWSTR key, PCWSTR value, bool otherwise = true, bool newCard = false, bool reversed = false) {
+        return Toggle(std::move(name), [=] { return (sys::Number(HKEY_CURRENT_USER, key, value, otherwise != reversed) != 0) != reversed; },
+                      [=](bool on) { sys::SetNumber(HKEY_CURRENT_USER, key, value, on != reversed); }, newCard);
+    }
+    void Say(std::wstring text) { Add(Row::Note, std::move(text)); }
     void Heading(std::wstring text) { Add(Row::Title, std::move(text)); }
 
     void Build() {
@@ -292,7 +403,8 @@ class System : public AppWindow {
         }
         m_rows.clear();
         if (HasHead(m_page)) {
-            Add(Row::Head, NameOf(m_page)).hint = About(m_page);
+            Row& head = Add(Row::Head, NameOf(m_page));
+            head.hint = About(m_page);
         }
         switch (m_page) {
             case kLook: BuildLook(); break;
@@ -300,16 +412,8 @@ class System : public AppWindow {
             case kDisplays: BuildDisplays(); break;
             case kWallpaper: BuildWallpaper(); break;
             case kSound: BuildSound(); break;
-            case kNetwork: BuildNetwork(); break;
+            case kNetwork: case kWifi: BuildNetwork(); break;
             case kBluetooth: BuildBluetooth(); break;
-            case kNotifications: {
-                constexpr PCWSTR key = L"Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications";
-                Toggle(T(L"Powiadomienia aplikacji"), [] { return sys::Number(HKEY_CURRENT_USER, key, L"ToastEnabled", 1) != 0; },
-                       [](bool on) { sys::SetNumber(HKEY_CURRENT_USER, key, L"ToastEnabled", on); });
-                Windows(T(L"Powiadomienia każdej aplikacji"), L"ms-settings:notifications", true);
-                Windows(T(L"Nie przeszkadzać i skupienie"), L"ms-settings:quiethours");
-                break;
-            }
             case kPower: BuildPower(); break;
             case kMouse: BuildMouse(); break;
             case kKeyboard: BuildKeyboard(); break;
@@ -318,32 +422,14 @@ class System : public AppWindow {
             case kStart: BuildStart(); break;
             case kDisk: BuildDisk(); break;
             case kEase: BuildEase(); break;
-            case kUpdate:
-                Info(T(L"Zainstalowana wersja"), m_about.windows);
-                Info(T(L"Kompilacja"), m_about.build);
-                Windows(T(L"Sprawdź aktualizacje"), L"ms-settings:windowsupdate-action", true);
-                Windows(T(L"Historia aktualizacji"), L"ms-settings:windowsupdate-history");
-                Windows(T(L"Godziny pracy i wstrzymywanie"), L"ms-settings:windowsupdate");
-                break;
-            case kPrivacy:
-                Windows(T(L"Lokalizacja"), L"ms-settings:privacy-location");
-                Windows(T(L"Kamera"), L"ms-settings:privacy-webcam");
-                Windows(T(L"Mikrofon"), L"ms-settings:privacy-microphone");
-                Windows(T(L"Dostęp do plików"), L"ms-settings:privacy-broadfilesystemaccess");
-                Windows(T(L"Zabezpieczenia Windows i zapora"), L"windowsdefender:", true);
-                Windows(T(L"Szyfrowanie urządzenia"), L"ms-settings:deviceencryption");
-                Windows(T(L"Wszystkie uprawnienia"), L"ms-settings:privacy");
-                break;
-            case kAccount:
-                Info(T(L"Zalogowano jako"), m_about.user);
-                Windows(T(L"Hasło, PIN i odcisk palca"), L"ms-settings:signinoptions", true);
-                Windows(T(L"Twoje dane"), L"ms-settings:yourinfo");
-                Windows(T(L"Poczta i konta"), L"ms-settings:emailandaccounts");
-                Windows(T(L"Rodzina i inni użytkownicy"), L"ms-settings:otherusers");
-                Windows(T(L"Kopia zapasowa"), L"ms-settings:backup");
-                break;
             case kAbout: BuildAbout(); break;
-            default: break;
+            default: BuildMore(); break;
+        }
+        // A heading with nothing under it, as this computer has no such thing.
+        for (size_t i = m_rows.size(); i-- > 0;) {
+            if (m_rows[i].kind == Row::Title && (i + 1 == m_rows.size() || m_rows[i + 1].kind == Row::Title)) {
+                m_rows.erase(m_rows.begin() + i);
+            }
         }
         if (!m_rows.empty()) {
             m_rows.back().last = true;
@@ -360,13 +446,13 @@ class System : public AppWindow {
 
     void BuildLook() {
         Add(Row::Theme, L"");
+        g_settings.Load();
+        Add(Row::Dots, T(L"Kolor akcentu"), true);
         Toggle(T(L"Przezroczystość"), sys::IsClear, sys::SetClear);
         Toggle(T(L"Zawsze pokazuj paski przewijania"), [] { return sys::Number(HKEY_CURRENT_USER, L"Control Panel\\Accessibility", L"DynamicScrollbars", 1) == 0; },
                [](bool on) { sys::SetNumber(HKEY_CURRENT_USER, L"Control Panel\\Accessibility", L"DynamicScrollbars", !on); });
-        Windows(T(L"Kolor akcentu"), L"ms-settings:colors", true);
-        Windows(T(L"Czcionki"), L"ms-settings:fonts");
-        Windows(T(L"Ekran blokady"), L"ms-settings:lockscreen");
-        Windows(T(L"Menu Start"), L"ms-settings:personalization-start");
+        Leads(T(L"Czcionki"), kFonts, L"", true);
+        Leads(T(L"Menu Start"), kStartMenu);
     }
 
     // The dock and the clock are Furtheris's, which reads them from its file.
@@ -409,8 +495,14 @@ class System : public AppWindow {
                 PostMessageW(view, WM_COMMAND, 0x7402, 0);
             }
         });
-        Row& more = Add(Row::Link, T(L"Wygląd widżetów"), true);
+        Row& more = Add(Row::Link, T(L"Wygląd widżetów"));
         more.action = [this] { OpenFurtheris(3); };
+        Heading(T(L"Okna i aplikacje"));
+        OwnToggle(T(L"Okna z boku"), &Settings::side);
+        Leads(T(L"Okna obok siebie"), kWindows);
+        std::wstring browser = sys::OpenedBy(L"http");
+        Leads(T(L"Domyślna przeglądarka"), kDefaults).value = browser;
+        Leads(T(L"Gry"), kGames);
     }
     void OpenFurtheris(int page) {
         if (HWND dock = FindWindowW(L"FurtherisDock", nullptr)) {
@@ -457,6 +549,7 @@ class System : public AppWindow {
             }
             Menu(T(L"Rozdzielczość"), sizes, size, [this, d, bySize](int i) { TryMode(d, bySize[i]); });
             Menu(T(L"Odświeżanie"), rates, rate, [this, d, byRate](int i) { TryMode(d, byRate[i]); });
+            BuildScreen(d, displays.size() > 1);
             for (int one : d.scales) {
                 if (one == d.scale) {
                     scale = (int)scales.size();
@@ -470,14 +563,14 @@ class System : public AppWindow {
                 });
             }
         }
-        Windows(T(L"Światło nocne"), L"ms-settings:nightlight", true);
-        Windows(T(L"Układ ekranów i HDR"), L"ms-settings:display");
+        BuildScreens(displays);
     }
     // Back by itself if one can't see anything then.
     void TryMode(const sys::Display& d, const sys::Mode& mode) {
         if (mode == d.now || !sys::SetMode(d.device, mode)) {
             return;
         }
+        m_turned = -1;
         m_asking = Ask::Mode;
         m_before = d.now, m_beforeOn = d.device;
         m_seconds = 12;
@@ -502,9 +595,10 @@ class System : public AppWindow {
                 w->SetPosition(positions[i]);
             }
         });
+        BuildSlides();
         Heading(T(L"Z Windows"));
         Add(Row::Wall, L"");
-        Windows(T(L"Pokaz slajdów i zdjęcie dnia"), L"ms-settings:personalization-background", true);
+
     }
     static ComPtr<IDesktopWallpaper> Wall() {
         ComPtr<IDesktopWallpaper> wall;
@@ -560,7 +654,7 @@ class System : public AppWindow {
             }
         };
         ReadVolumes();
-        Heading(T(L"Odtwarzanie"));
+        Heading(T(L"Wyjście"));
         if (!out.empty()) {
             volume(eRender, T(L"Głośność"));
             Toggle(T(L"Wycisz"), [this] { return m_muted; }, [this](bool on) {
@@ -571,13 +665,12 @@ class System : public AppWindow {
             });
         }
         list(out);
-        Heading(T(L"Nagrywanie"));
+        Heading(T(L"Wejście"));
         if (!in.empty()) {
             volume(eCapture, T(L"Czułość mikrofonu"));
         }
         list(in);
-        Windows(T(L"Głośność każdej aplikacji"), L"ms-settings:apps-volume", true);
-        Windows(T(L"Dźwięki systemu"), L"ms-settings:sound");
+        BuildSounds();
     }
     void ReadVolumes() {
         for (EDataFlow flow : {eRender, eCapture}) {
@@ -598,6 +691,10 @@ class System : public AppWindow {
             net = m_data->network;
         }
         const int wifi = m_controls.Get().wifi;
+        if (m_page == kNetwork) {
+            BuildNetworkMore(net);
+            return;
+        }
         if (net.hasWifi || wifi >= 0) {
             Toggle(L"Wi-Fi", [this] { return m_controls.Get().wifi == 1; }, [this](bool) {
                 m_controls.Do(Controls::kWifi);
@@ -621,26 +718,14 @@ class System : public AppWindow {
                 row.action = [this, n] { Join(n); };
             }
             if (net.denied) {
-                Row& row = Windows(T(L"Windows pokaże sieci po włączeniu lokalizacji"), L"ms-settings:privacy-location", true);
+                Row& row = Leads(T(L"Windows pokaże sieci po włączeniu lokalizacji"), kAccess, L"location", true);
                 row.hint = L"";
             }
         }
-        for (auto& a : net.adapters) {
-            Heading(a.wifi ? T(L"Połączenie Wi-Fi") : L"Ethernet");
-            Info(T(L"Karta"), a.name);
-            Info(T(L"Adres IP"), a.address);
-            Info(T(L"Router"), a.router);
-            if (!a.dns.empty()) {
-                Info(L"DNS", a.dns);
-            }
-            Info(T(L"Prędkość łącza"), a.speed >= 1000000000 ? Format(L"%.1f Gb/s", a.speed / 1e9) : Format(L"%.0f Mb/s", a.speed / 1e6));
+        if (!net.hasWifi && wifi < 0 && m_data->loaded) {
+            Info(T(L"Ten komputer nie ma Wi-Fi"), L"", true);
         }
-        if (net.adapters.empty() && m_data->loaded) {
-            Info(T(L"Brak połączenia z siecią"), L"", true);
-        }
-        Windows(T(L"Zaawansowane ustawienia sieci"), L"ms-settings:network-advancedsettings", true);
-        Windows(L"VPN", L"ms-settings:network-vpn");
-        Windows(T(L"Hotspot"), L"ms-settings:network-mobilehotspot");
+        Leads(T(L"Szczegóły połączenia"), kNetwork, L"", true);
     }
     void Join(const sys::Network& n) {
         if (n.connected) {
@@ -662,25 +747,8 @@ class System : public AppWindow {
         }
     }
 
-    void BuildBluetooth() {
-        if (m_controls.Get().bluetooth >= 0) {
-            Toggle(L"Bluetooth", [this] { return m_controls.Get().bluetooth == 1; }, [this](bool) { m_controls.Do(Controls::kBluetooth); });
-        } else if (m_data->loaded) {
-            Info(T(L"Ten komputer nie ma Bluetootha"), L"");
-        }
-        std::vector<sys::NearDevice> devices;
-        {
-            std::lock_guard lock(m_data->mutex);
-            devices = m_data->devices;
-        }
-        if (!devices.empty()) {
-            Heading(T(L"Moje urządzenia"));
-            for (auto& d : devices) {
-                Info(d.name, d.connected ? T(L"Połączono") : T(L"Niepołączone"));
-            }
-        }
-        Windows(T(L"Dodaj urządzenie"), L"ms-settings:bluetooth", true);
-    }
+    void BuildBluetooth();
+    void LookNearby();
 
     void PowerMenu(PCWSTR name, const GUID& group, const GUID& what, bool battery, bool newCard = false) {
         static const int minutes[] = {1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 120, 180, 300, 0};
@@ -722,7 +790,7 @@ class System : public AppWindow {
         }
         PowerMenu(T(L"Wyłącz ekran po"), sys::kVideo, sys::kVideoOff, false);
         PowerMenu(T(L"Uśpij komputer po"), sys::kSleep, sys::kStandby, false);
-        Windows(T(L"Tryb zasilania i oszczędzanie"), L"ms-settings:powersleep", true);
+        BuildPowerMore(battery);
     }
 
     void BuildMouse() {
@@ -747,8 +815,12 @@ class System : public AppWindow {
                [] { return files::Count(std::clamp(sys::Parameter<int>(SPI_GETWHEELSCROLLLINES, 3), 1, 20), T(L"wiersz"), T(L"wiersze"), T(L"wierszy")); });
         Row& cursor = Add(Row::Link, T(L"Szklany kursor Furtheris"), true);
         cursor.action = [this] { OpenFurtheris(2); };
-        Windows(T(L"Touchpad"), L"ms-settings:devices-touchpad");
-        Windows(T(L"Wielkość i kolor kursora Windows"), L"ms-settings:easeofaccess-mousepointer");
+        Leads(T(L"Rozmiar wskaźnika Windows"), kEase);
+        if (m_hasPad) {
+            Leads(T(L"Gładzik"), kTouchpad);
+        } else {
+            Windows(T(L"Gładzik"), L"ms-settings:devices-touchpad");
+        }
     }
 
     void BuildKeyboard() {
@@ -766,15 +838,7 @@ class System : public AppWindow {
             RegSetKeyValueW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"CursorBlinkRate", REG_SZ, text.c_str(), (DWORD)(text.size() + 1) * sizeof(WCHAR));
         });
         Heading(T(L"Układy klawiatury"));
-        HKL layouts[32];
-        const int count = GetKeyboardLayoutList(32, layouts);
-        for (int i = 0; i < count; i++) {
-            WCHAR name[128] = L"";
-            GetLocaleInfoW(MAKELCID(LOWORD((ULONG_PTR)layouts[i]), SORT_DEFAULT), LOCALE_SLOCALIZEDDISPLAYNAME, name, ARRAYSIZE(name));
-            Info(name, L"");
-        }
-        Windows(T(L"Języki i układy"), L"ms-settings:regionlanguage", true);
-        Windows(T(L"Pisanie i podpowiedzi"), L"ms-settings:typing");
+        BuildLayoutsInUse();
     }
 
     void BuildTime() {
@@ -786,7 +850,8 @@ class System : public AppWindow {
         Info(T(L"Data"), clock_face::DateText(now, L"dddd, d MMMM yyyy"));
         TIME_ZONE_INFORMATION zone{};
         const DWORD part = GetTimeZoneInformation(&zone);
-        Info(T(L"Strefa czasowa"), part == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightName : zone.StandardName);
+        const std::wstring zoneName = part == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightName : zone.StandardName;
+        BuildZone(zoneName);
         auto format = [] {
             WCHAR t[80] = L"";
             GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTTIME, t, ARRAYSIZE(t));
@@ -797,21 +862,7 @@ class System : public AppWindow {
             SetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_STIMEFORMAT, on ? L"HH:mm:ss" : L"h:mm:ss tt");
             sys::Tell(L"intl");
         }, true);
-        int first = 0;
-        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK | LOCALE_RETURN_NUMBER, (PWSTR)&first, sizeof(first) / sizeof(WCHAR));
-        std::vector<std::wstring> days;
-        for (int i = 0; i < 7; i++) {
-            WCHAR day[64] = L"";
-            GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SDAYNAME1 + i, day, ARRAYSIZE(day));
-            days.push_back(day);
-        }
-        Menu(T(L"Pierwszy dzień tygodnia"), days, std::clamp(first, 0, 6), [this](int i) {
-            SetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK, Format(L"%d", i).c_str());
-            sys::Tell(L"intl");
-            Build();
-        });
-        Windows(T(L"Zmień datę, godzinę lub strefę"), L"ms-settings:dateandtime", true);
-        Windows(T(L"Region i formaty"), L"ms-settings:regionformatting");
+        BuildTimeMore();
     }
 
     void BuildApps() {
@@ -820,8 +871,8 @@ class System : public AppWindow {
             std::lock_guard lock(m_data->mutex);
             apps = m_data->apps;
         }
-        Windows(T(L"Aplikacje domyślne"), L"ms-settings:defaultapps");
-        Windows(T(L"Aplikacje ze Sklepu"), L"ms-settings:appsfeatures");
+        Leads(T(L"Aplikacje domyślne"), kDefaults).sign = kApps;
+        Leads(T(L"Rzeczy otwierane"), kStart).sign = kStart;
         if (!apps.empty()) {
             Heading(files::Count(apps.size(), T(L"program"), T(L"programy"), T(L"programów")));
         }
@@ -830,12 +881,12 @@ class System : public AppWindow {
             row.hint = app.publisher + (app.size ? (app.publisher.empty() ? L"" : L"  ·  ") + files::FormatSize(app.size) : L"");
             row.value = T(L"Odinstaluj...");
             row.action = [this, app] {
-                const std::wstring question = Format(T(L"Odinstalować „%s”?"), app.name.c_str());
-                if (MessageBoxW(m_window, question.c_str(), T(L"Ustawienia"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES && !sys::Uninstall(app)) {
-                    MessageBoxW(m_window, T(L"Nie udało się uruchomić deinstalatora."), T(L"Ustawienia"), MB_ICONWARNING);
-                }
+                Question(Format(T(L"Odinstalować „%s”?"), app.name.c_str()), T(L"Otworzy się deinstalator tego programu."), T(L"Odinstaluj"), [app] {
+                    return std::wstring(sys::Uninstall(app) ? L"" : T(L"Nie udało się uruchomić deinstalatora."));
+                });
             };
         }
+        BuildStoreApps();
     }
 
     void BuildStart() {
@@ -854,7 +905,7 @@ class System : public AppWindow {
         if (all.empty()) {
             Info(T(L"Nic nie otwiera się samo"), L"");
         }
-        Windows(T(L"Aplikacje dla wszystkich użytkowników"), L"ms-settings:startupapps", true);
+        BuildSharedStart();
     }
 
     void BuildDisk() {
@@ -877,8 +928,7 @@ class System : public AppWindow {
                 Build();
             };
         }
-        Windows(T(L"Co zajmuje miejsce"), L"ms-settings:storagesense", true);
-        Windows(T(L"Pliki tymczasowe"), L"ms-settings:storagerecommendations");
+        BuildDiskMore();
     }
 
     void BuildEase() {
@@ -899,11 +949,7 @@ class System : public AppWindow {
             keys.dwFlags = on ? keys.dwFlags | SKF_HOTKEYACTIVE : keys.dwFlags & ~SKF_HOTKEYACTIVE;
             sys::Keep(SPI_SETSTICKYKEYS, sizeof(keys), &keys);
         }, true);
-        Windows(T(L"Rozmiar tekstu"), L"ms-settings:easeofaccess-display", true);
-        Windows(T(L"Lupa"), L"ms-settings:easeofaccess-magnifier");
-        Windows(T(L"Narrator"), L"ms-settings:easeofaccess-narrator");
-        Windows(T(L"Napisy"), L"ms-settings:easeofaccess-closedcaptioning");
-        Windows(T(L"Filtry kolorów"), L"ms-settings:easeofaccess-colorfilter");
+        BuildEaseMore();
     }
 
     void BuildAbout() {
@@ -916,10 +962,63 @@ class System : public AppWindow {
         const ULONGLONG minutes = GetTickCount64() / 60000;
         Info(T(L"Włączony od"), minutes >= 1440 ? Format(T(L"%d dni %d godz."), (int)(minutes / 1440), (int)(minutes / 60 % 24))
                                                 : Format(T(L"%d godz. %d min"), (int)(minutes / 60), (int)(minutes % 60)));
-        Windows(T(L"Zmień nazwę komputera"), L"ms-settings:about", true);
+        BuildAboutMore();
         Windows(T(L"Odzyskiwanie i przywracanie"), L"ms-settings:recovery");
-        Windows(T(L"Rozwiązywanie problemów"), L"ms-settings:troubleshoot");
     }
+
+    // The rest is in settings_pages.h.
+    struct Access {
+        std::wstring what, name;
+        int sign;
+    };
+    static std::vector<Access> Accesses();
+    static std::wstring AccessName(const std::wstring& what);
+    void BuildMore();
+    void BuildScreens(const std::vector<sys::Display>& displays);
+    void BuildScreen(const sys::Display& d, bool several);
+    void BuildSlides();
+    void BuildSounds();
+    void BuildNetworkMore(const sys::NetworkState& net);
+    void BuildPowerMore(bool battery);
+    void BuildLayoutsInUse();
+    void BuildZone(const std::wstring& name);
+    void BuildTimeMore();
+    void BuildStoreApps();
+    void BuildSharedStart();
+    void BuildDiskMore();
+    void BuildEaseMore();
+    void BuildAboutMore();
+    void BuildGeneral();
+    void BuildNotifications();
+    void BuildNotifier();
+    void BuildFocus();
+    void BuildLock();
+    void BuildUsers();
+    void BuildAccount();
+    void BuildTouchpad();
+    void BuildPrinters();
+    void BuildLanguage();
+    void BuildPrivacy();
+    void BuildAccess();
+    void BuildVpn();
+    void BuildProxy();
+    void BuildHotspot();
+    void BuildFonts();
+    void BuildStartMenu();
+    void BuildDefaults();
+    void BuildLayouts();
+    void BuildTyping();
+    void BuildCaptions();
+    void BuildUpdate();
+    void BuildHistory();
+    void BuildNight();
+    void BuildWindows();
+    void BuildGames();
+    void Later(std::function<std::wstring()> work);
+    void ForAll(const std::wstring& what, const std::wstring& value, const std::wstring& more = L"");
+    void PickLockPicture();
+    void PickFont();
+    void PickSlides();
 
     // ---- Slow answers, from another thread ----
 
@@ -928,19 +1027,41 @@ class System : public AppWindow {
         std::vector<sys::SoundDevice> speakers, microphones;
         std::vector<sys::Display> displays;
         std::vector<sys::Installed> apps;
-        std::vector<sys::NearDevice> devices;
+        std::vector<bluetooth::Device> devices, nearby;
+        std::atomic<bool> searching = false;
         std::vector<std::wstring> walls;
         sys::NetworkState network;
+        std::vector<sys::Notifier> notifiers;
+        std::vector<sys::Allowed> allowed;
+        sys::Safety safety;
+        std::vector<sys::Vpn> vpns;
+        std::vector<sys::AdapterDns> dns;
+        sys::Hotspot hotspot;
+        std::vector<sys::FontFamily> fonts;
+        std::vector<sys::StoreApp> store;
+        std::vector<sys::StoreStarter> storeStarters;
+        std::vector<sys::Layout> layouts;
+        std::vector<sys::Zone> zones;
+        std::vector<sys::Region> regions;
+        std::vector<sys::Printer> printers;
+        std::vector<sys::Person> people;
+        sys::Updates updates;
+        sys::Space space;
+        std::vector<std::wstring> said;  // By what was done meanwhile.
+        std::atomic<bool> looking = false, counting = false, gone = false;
+        std::atomic<int> working = 0;
         std::atomic<bool> loaded = false;
         std::atomic<int> running = 0;
     };
     void Load() {
         const Page page = m_page;
-        if (page != kSound && page != kDisplays && page != kApps && page != kBluetooth && page != kNetwork && page != kWallpaper) {
+        static const std::set<int> slow{kSound, kDisplays, kApps, kBluetooth, kNetwork, kWifi, kWallpaper, kNotifications, kAccess, kPrivacy, kVpn, kHotspot, kFonts, kStart,
+                                        kLayouts, kTime, kLanguage, kPrinters, kUsers, kHistory};
+        if (!slow.contains(page)) {
             return;
         }
         m_data->running++;
-        std::thread([data = m_data, page, window = m_window, first = !m_scanned] {
+        std::thread([data = m_data, page, window = m_window, first = !m_scanned, what = m_what] {
             const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             auto put = [&](auto Data::*where, auto&& what) {
                 std::lock_guard lock(data->mutex);
@@ -953,9 +1074,16 @@ class System : public AppWindow {
                 put(&Data::displays, sys::Displays());
             } else if (page == kApps) {
                 put(&Data::apps, sys::InstalledApps());
+                put(&Data::store, sys::StoreApps());
             } else if (page == kBluetooth) {
-                put(&Data::devices, sys::PairedDevices());
-            } else if (page == kNetwork) {
+                put(&Data::devices, bluetooth::Paired());
+            } else if (LoadMore(*data, page, what)) {
+                // Done.
+            } else if (page == kNetwork || page == kWifi) {
+                if (page == kNetwork) {
+                    put(&Data::dns, sys::AdaptersDns());
+                    put(&Data::vpns, sys::Vpns());
+                }
                 sys::NetworkState net;
                 sys::Wlan wlan;
                 net.adapters = sys::Adapters();
@@ -994,6 +1122,8 @@ class System : public AppWindow {
         }).detach();
     }
 
+    static bool LoadMore(Data& data, int page, const std::wstring& what);
+
     // ---- Where everything is ----
 
     static bool In(const D2D_RECT_F& r, float x, float y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
@@ -1004,6 +1134,9 @@ class System : public AppWindow {
         left = l + extra, right = r - extra;
     }
     int WallsInRow() const { return 3; }
+    float NoteHeight(const std::wstring& text, float width) const;
+    D2D_RECT_F Dot(int i, const Row& row, float right) const;
+    void PaintSpace(Pen& pen, const Palette& c, const Row& row, float left, float top, float right);
     float WallHeight() const {
         float left, right;
         Cards(left, right);
@@ -1022,8 +1155,11 @@ class System : public AppWindow {
             switch (row.kind) {
                 case Row::Title: high = 26; break;
                 case Row::Bar: high = 66; break;
+                case Row::Space: high = 118; break;
+                case Row::Dots: high = 54; break;
+                case Row::Note: high = NoteHeight(row.name, right - left) / s; break;
                 case Row::Theme: high = 150; break;
-                case Row::Screens: high = 120; break;
+                case Row::Screens: high = 190; break;
                 case Row::Head: high = 160; break;
                 case Row::Hero: high = m_page == kWallpaper ? 236.0f : 150.0f; break;
                 case Row::Wall: {
@@ -1075,14 +1211,14 @@ class System : public AppWindow {
             for (int page : Order()) {
                 if (page == kPages) {
                     y += 12 * s;
-                } else {
+                } else if (page != kTouchpad || m_hasPad) {
                     entry(page, NameOf(page), L"", 34);
                 }
             }
         } else {
             std::vector<int> there;
             for (int page : Order()) {
-                if (page != kPages && files::MatchesName(NameOf(page), m_search.text)) {
+                if (page != kPages && (page != kTouchpad || m_hasPad) && files::MatchesName(NameOf(page), m_search.text)) {
                     entry(page, NameOf(page), L"", 34);
                     there.push_back(page);
                 }
@@ -1098,7 +1234,7 @@ class System : public AppWindow {
             // The part that is open is always in sight.
             m_reveal = false;
             for (auto& e : m_entries) {
-                if (e.page == m_page && !e.user) {
+                if (e.page == SideOf(m_page) && !e.user) {
                     m_sideScroll = std::clamp(m_sideScroll, e.r.bottom - m_sideRect.bottom + 24 * s, std::max(0.0f, e.r.top - m_searchRect.bottom - 24 * s));
                 }
             }
@@ -1131,7 +1267,7 @@ class System : public AppWindow {
         Cards(left, right);
         for (size_t i = 0; i < m_rows.size(); i++) {
             const Row& row = m_rows[i];
-            if (row.kind == Row::Title || row.kind == Row::Wall || !row.first) {
+            if (row.kind == Row::Title || row.kind == Row::Wall || row.kind == Row::Note || !row.first) {
                 continue;
             }
             size_t end = i;
@@ -1163,7 +1299,13 @@ class System : public AppWindow {
         const float s = m_scale, y = (top + bottom) / 2, in = left + 13 * s;
         const bool focus = m_showFocus && m_focus == index, hot = m_hotRow == index;
         const Color ring = theme::Ring();
+        const bool leads = row.picture.size() || row.sign >= 0;
+        if (leads && row.kind != Row::Head) {
+            const D2D_RECT_F at{in, std::round(y - 13 * s), in + 26 * s, std::round(y - 13 * s) + 26 * s};
+            row.sign >= 0 ? PaintPageIcon(pen, row.sign, at) : Picture(row.picture, at, 64);
+        }
         auto name = [&](float from, float until) {
+            from += leads ? 38 * s : 0;
             if (row.hint.empty()) {
                 pen.Text(row.name, {from, top, until, bottom}, 14 * s, c.Ink(0.94f));
             } else {
@@ -1182,8 +1324,24 @@ class System : public AppWindow {
             case Row::Title:
                 pen.Text(row.name, {left + 4 * s, top - 4 * s, right, bottom - 10 * s}, 13 * s, c.Ink(0.62f), true);
                 break;
+            case Row::Note:
+                pen.Text(row.name, {left + 4 * s, top, right - 4 * s, bottom}, 12 * s, c.Ink(0.55f), false, Ui::Left, true);
+                break;
+            case Row::Dots:
+                name(in, right - 250 * s);
+                for (int i = 0; i < theme::kLookCount; i++) {
+                    const D2D_RECT_F dot = Dot(i, row, right);
+                    const float x = (dot.left + dot.right) / 2, at = (dot.top + dot.bottom) / 2 - m_scroll.x;
+                    pen.Dot(x, at, 9 * s, theme::kLooks[i].vivid);
+                    if (i == g_settings.accent) {
+                        pen.Dot(x, at, 3.4f * s, {1, 1, 1});
+                        pen.Arc(x, at, 12 * s, 0, 2 * glyphs::kPi, focus ? ring : c.Ink(0.35f), 1.6f * s);
+                    }
+                }
+                break;
+            case Row::Space: PaintSpace(pen, c, row, left, top, right); break;
             case Row::Info: {
-                const float width = std::min(Ui::Width(row.name, 13.5f * s) + 20 * s, (right - left) * 0.6f);
+                const float width = std::min(Ui::Width(row.name, 14 * s) + (leads ? 58 : 20) * s, (right - left) * (row.value.empty() ? 1 : 0.6f));
                 name(in, in + width);
                 pen.Text(row.value, {in + width, top, right - 14 * s, bottom}, 13 * s, c.Ink(0.56f), false, Ui::Right);
                 break;
@@ -1242,12 +1400,19 @@ class System : public AppWindow {
                 break;
             }
             case Row::Link:
-                name(in, right - 36 * s);
-                // An arrow that leads out, as it opens a window of Windows.
+                name(in, right - 36 * s - (row.value.empty() ? 0 : 200 * s));
+                pen.Text(row.value, {right - 230 * s, top, right - 36 * s, bottom}, 13 * s, c.Ink(0.56f), false, Ui::Right);
                 if (hot || focus) {
                     pen.Fill({left + 5 * s, top + 4 * s, right - 5 * s, bottom - 4 * s}, 9 * s, c.Ink(0.05f));
                 }
-                glyphs::Chevron(pen, right - 20 * s, y, 14 * s, c.Ink(0.4f), false);
+                if (row.out) {
+                    // An arrow that leads out, as it opens a window of Windows.
+                    const float x = right - 21 * s, k = 3.6f * s;
+                    pen.Line(x - k, y + k, x + k, y - k, c.Ink(0.4f), 1.4f * s);
+                    pen.Path({{x - k * 0.6f, y - k}, {x + k, y - k}, {x + k, y + k * 0.6f}}, false, c.Ink(0.4f), 1.4f * s);
+                } else {
+                    glyphs::Chevron(pen, right - 20 * s, y, 14 * s, c.Ink(0.4f), false);
+                }
                 break;
             case Row::Check: {
                 if (hot || focus) {
@@ -1328,35 +1493,21 @@ class System : public AppWindow {
         }
     }
 
-    // How the screens stand next to each other.
-    void PaintScreens(Pen& pen, const Palette& c, float left, float top, float right, float bottom) {
-        const float s = m_scale;
-        std::vector<sys::Display> displays;
-        {
-            std::lock_guard lock(m_data->mutex);
-            displays = m_data->displays;
-        }
-        std::vector<RECT> rects;
-        RECT all{};
-        for (auto& d : displays) {
-            DEVMODEW mode{};
-            mode.dmSize = sizeof(mode);
-            EnumDisplaySettingsExW(d.device.c_str(), ENUM_CURRENT_SETTINGS, &mode, 0);
-            RECT r{mode.dmPosition.x, mode.dmPosition.y, mode.dmPosition.x + (LONG)mode.dmPelsWidth, mode.dmPosition.y + (LONG)mode.dmPelsHeight};
-            rects.push_back(r);
-            UnionRect(&all, &all, &r);
-        }
-        if (IsRectEmpty(&all)) {
-            return;
-        }
-        const float k = std::min((right - left - 40 * s) / (all.right - all.left), (bottom - top - 28 * s) / (all.bottom - all.top));
-        const float x0 = (left + right) / 2 - (all.left + all.right) / 2.0f * k, y0 = (top + bottom) / 2 - (all.top + all.bottom) / 2.0f * k;
-        for (size_t i = 0; i < rects.size(); i++) {
-            const D2D_RECT_F r{x0 + rects[i].left * k + 2 * s, y0 + rects[i].top * k + 2 * s, x0 + rects[i].right * k - 2 * s, y0 + rects[i].bottom * k - 2 * s};
-            pen.Fill(r, 5 * s, displays[i].primary ? c.accent : c.Ink(0.25f));
-            pen.Text(displays[i].name, {r.left + 4 * s, r.top, r.right - 4 * s, r.bottom}, 11.5f * s, {1, 1, 1, 0.95f}, false, Ui::Center);
-        }
-    }
+    // How the screens stand next to each other. They can be dragged.
+    void PaintScreens(Pen& pen, const Palette& c, float left, float top, float right, float bottom);
+    struct Placing {
+        std::vector<sys::Place> places;
+        std::vector<std::wstring> names;
+        std::wstring main;
+        int held = -1;
+        V2 from{}, moved{};
+    } m_placing;
+    // What one pixel there is here, and where the middle of all of them is.
+    struct Plan {
+        float k = 0, x = 0, y = 0;
+    } m_plan;
+    void HoldScreen(float x, float y);
+    void DropScreen();
 
     struct Drawn {
         D2D_RECT_F r;
@@ -1411,7 +1562,7 @@ class System : public AppWindow {
         if (m_scroll.x > 12 * s) {
             pen.Fill({m_sideRect.right, 58 * s, Width(), 58 * s + std::max(1.0f, std::floor(s))}, 0, c.Ink(0.10f * std::clamp((m_scroll.x / s - 12) / 20, 0.0f, 1.0f)));
         }
-        pen.Text(NameOf(m_page), {m_navRect.right + 16 * s, m_navRect.top, Width() - 16 * s, m_navRect.bottom}, 16 * s, c.Ink(0.95f * std::clamp(NameShown() * 2 - 1, 0.0f, 1.0f)), true);
+        pen.Text(Title(), {m_navRect.right + 16 * s, m_navRect.top, Width() - 16 * s, m_navRect.bottom}, 16 * s, c.Ink(0.95f * std::clamp(NameShown() * 2 - 1, 0.0f, 1.0f)), true);
 
         PaintSearch(pen, c, m_searchRect, s);
         glyphs::Loupe(pen, m_searchRect.left + 18 * s, (m_searchRect.top + m_searchRect.bottom) / 2, 15 * s, c.Ink(0.65f));
@@ -1422,7 +1573,7 @@ class System : public AppWindow {
         for (size_t i = 0; i < m_entries.size(); i++) {
             const Entry& e = m_entries[i];
             const float y = (e.r.top + e.r.bottom) / 2;
-            const bool here = e.page == m_page && !(m_entries[0].user && i == 0) && e.under.empty();
+            const bool here = e.page == SideOf(m_page) && !(m_entries[0].user && i == 0) && e.under.empty();
             if (here) {
                 pen.Fill(e.r, 8 * s, c.Ink(c.dark ? 0.185f : 0.12f));
             } else if (m_hotEntry == (int)i) {
@@ -1453,12 +1604,51 @@ class System : public AppWindow {
 
     // ---- Questions in front of it ----
 
-    enum class Ask { Nothing, Mode, Password };
+    enum class Ask { Nothing, Mode, Password, Form };
+
+    // A question of any kind, with fields to fill in or without.
+    struct Form {
+        std::wstring title, note, yes, error;
+        struct Field {
+            std::wstring name;
+            TextField text;
+            bool secret = false;
+        };
+        std::vector<Field> fields;
+        std::function<std::wstring()> done;  // What's wrong, or nothing.
+        int at = 0;
+        float High() const { return (note.size() > 110 ? 82.0f : 74.0f) + fields.size() * 21; }
+    } m_form;
+    void Question(std::wstring title, std::wstring note, std::wstring yes, std::function<std::wstring()> done) {
+        m_form = {std::move(title), std::move(note), std::move(yes), L"", {}, std::move(done), 0};
+        m_asking = Ask::Form;
+        Invalidate();
+    }
+    void Fill(std::wstring title, std::wstring note, std::wstring yes, std::vector<std::tuple<std::wstring, std::wstring, bool>> fields, std::function<std::wstring()> done) {
+        Question(std::move(title), std::move(note), std::move(yes), std::move(done));
+        for (auto& [name, value, secret] : fields) {
+            Form::Field field;
+            field.name = name, field.secret = secret;
+            field.text.Set(value);
+            field.text.SelectAll();
+            m_form.fields.push_back(std::move(field));
+        }
+    }
+    std::wstring Written(size_t i) const { return i < m_form.fields.size() ? m_form.fields[i].text.text : L""; }
+    D2D_RECT_F FieldRect(size_t i) const {
+        const float s = m_scale;
+        const D2D_RECT_F r = SheetRect();
+        const float y = r.bottom - 60 * s - (m_form.fields.size() - i) * 42 * s;
+        return {r.left + 140 * s, y, r.right - 18 * s, y + 32 * s};
+    }
+    void PaintForm(Pen& pen, const Palette& c);
 
     D2D_RECT_F SheetRect() const {
-        const float s = m_scale, x = Width() / 2, y = Height() / 2, h = m_asking == Ask::Password ? 92 : 78;
+        const float s = m_scale, x = Width() / 2, y = Height() / 2, h = m_asking == Ask::Form ? m_form.High() : m_asking == Ask::Password ? 92.0f : 78.0f;
         return {x - 190 * s, y - h * s, x + 190 * s, y + h * s};
     }
+    // Something to read, with nothing to cancel.
+    bool OnlyYes() const { return m_asking == Ask::Form && m_form.yes == T(L"OK"); }
     D2D_RECT_F SheetButton(int i) const {
         const float s = m_scale;
         const D2D_RECT_F r = SheetRect();
@@ -1472,6 +1662,10 @@ class System : public AppWindow {
         const float s = m_scale;
         const D2D_RECT_F r = SheetRect();
         const bool mode = m_asking == Ask::Mode;
+        if (m_asking == Ask::Form) {
+            PaintForm(pen, c);
+            return;
+        }
         pen.Text(mode ? T(L"Zostawić te ustawienia ekranu?") : m_joining.name, {r.left + 20 * s, r.top + 14 * s, r.right - 20 * s, r.top + 42 * s}, 15 * s, c.Ink(0.95f), true);
         pen.Text(mode ? Format(T(L"Za %d s wrócą poprzednie."), m_seconds) : m_failed ? T(L"Nie udało się połączyć. Sprawdź hasło.") : T(L"Ta sieć wymaga hasła."),
                  {r.left + 20 * s, r.top + 42 * s, r.right - 20 * s, r.top + 66 * s}, 13 * s, c.Ink(0.65f));
@@ -1490,10 +1684,18 @@ class System : public AppWindow {
     void Answer(bool yes) {
         const Ask what = m_asking;
         KillTimer(m_window, kCount);
-        if (what == Ask::Mode) {
+        if (what == Ask::Form) {
+            const auto done = m_form.done;  // It can ask something else.
+            m_form.error = yes ? done() : L"";
+            if (m_form.error.empty() && m_asking == Ask::Form) {
+                m_asking = Ask::Nothing;
+                m_form = {};
+                Build();
+            }
+        } else if (what == Ask::Mode) {
             m_asking = Ask::Nothing;
             if (!yes) {
-                sys::SetMode(m_beforeOn, m_before);
+                m_turned >= 0 ? sys::Turn(m_beforeOn, m_turned) : sys::SetMode(m_beforeOn, m_before);
             }
             Load();
         } else if (what == Ask::Password) {
@@ -1517,17 +1719,22 @@ class System : public AppWindow {
 
     // ---- The mouse and the keyboard ----
 
-    void Go(Page page, bool remember = true) {
+    void Go(Page page, std::wstring what = L"", bool remember = true) {
         if (page == kFurtheris) {
             OpenFurtheris(0);
             return;
         }
+        const float before = m_scroll.x;
+        if (m_at >= 0 && m_at < (int)m_history.size()) {
+            m_history[m_at].scroll = before;
+        }
         m_page = page;
+        m_what = std::move(what);
         m_scroll = {}, m_scrollTo = 0;
         m_reveal = true;
         m_focus = m_hotRow = m_down = -1;
         m_sliding = m_late = false;
-        m_scanned = false;
+        m_scanned = m_looked = false;
         m_data->loaded = false;
         if (page == kWallpaper) {
             WCHAR path[MAX_PATH] = L"";
@@ -1536,20 +1743,25 @@ class System : public AppWindow {
         }
         if (remember) {
             m_history.resize(std::min(m_history.size(), (size_t)(m_at + 1)));
-            if (m_history.empty() || m_history.back() != page) {
-                m_history.push_back(page);
+            if (m_history.empty() || m_history.back().page != page || m_history.back().what != m_what) {
+                m_history.push_back({page, m_what, 0});
             }
             m_at = (int)m_history.size() - 1;
         }
-        SetTitle(NameOf(page));
+        SetTitle(Title());
         Build();
         Load();
         m_scanned = true;
     }
     void Back(int step) {
         if (m_at + step >= 0 && m_at + step < (int)m_history.size()) {
+            m_history[m_at].scroll = m_scroll.x;
             m_at += step;
-            Go(m_history[m_at], false);
+            const Been there = m_history[m_at];
+            const int at = std::exchange(m_at, -1);  // So that it doesn't write there.
+            Go(there.page, there.what, false);
+            m_at = at;
+            m_scroll = {there.scroll, 0}, m_scrollTo = there.scroll;
         }
     }
 
@@ -1584,10 +1796,16 @@ class System : public AppWindow {
     void MouseDown(float x, float y, int clicks) override {
         m_showFocus = false;
         if (m_asking != Ask::Nothing) {
-            for (int i = 0; i < 2; i++) {
+            for (int i = OnlyYes(); i < 2; i++) {
                 if (In(SheetButton(i), x, y)) {
                     Answer(i == 1);
                     return;
+                }
+            }
+            for (size_t i = 0; m_asking == Ask::Form && i < m_form.fields.size(); i++) {
+                if (In(FieldRect(i), x, y)) {
+                    m_form.at = (int)i;
+                    m_form.fields[i].text.Press(x, false);
                 }
             }
             m_password.Press(x, false);
@@ -1601,12 +1819,15 @@ class System : public AppWindow {
         } else if (In(m_backRect, x, y) || In(m_forwardRect, x, y)) {
             Back(In(m_backRect, x, y) ? -1 : 1);
         } else if (const int entry = EntryAt(x, y); entry >= 0) {
-            Go((Page)m_entries[entry].page);
+            Go((Page)m_entries[entry].page, std::wstring());
         } else if (const int row = RowAt(x, y); row >= 0) {
             float left, right, from, to;
             Cards(left, right);
             Track(right, from, to);
             m_down = row;
+            if (m_rows[row].kind == Row::Screens) {
+                HoldScreen(x, y);
+            }
             if (m_rows[row].kind == Row::Slider) {
                 m_sliding = x > from - 14 * m_scale && x < to + 14 * m_scale;
                 Slide(x);
@@ -1626,6 +1847,10 @@ class System : public AppWindow {
     }
     void MouseMove(float x, float y, bool pressed) override {
         if (pressed) {
+            if (m_placing.held >= 0) {
+                m_placing.moved = {x - m_placing.from.x, y - m_placing.from.y};
+                Invalidate();
+            }
             Slide(x);
             return;
         }
@@ -1645,6 +1870,15 @@ class System : public AppWindow {
         const bool sliding = m_sliding;
         m_down = -1;
         m_sliding = false;
+        if (m_placing.held >= 0) {
+            DropScreen();
+            return;
+        }
+        if (sliding && pressed >= 0 && pressed < (int)m_rows.size()) {
+            if (const auto done = m_rows[pressed].done) {
+                done();
+            }
+        }
         if (pressed >= 0 && !sliding && pressed == RowAt(x, y)) {
             Press(pressed, x, y);
         }
@@ -1685,6 +1919,16 @@ class System : public AppWindow {
                     }
                 }
                 break;
+            case Row::Dots:
+                for (int i = 0; i < theme::kLookCount; i++) {
+                    D2D_RECT_F dot = Dot(i, row, right);
+                    dot.top -= m_scroll.x, dot.bottom -= m_scroll.x;
+                    if (In(dot, x, y)) {
+                        ChooseAccent(i);
+                        break;
+                    }
+                }
+                break;
             case Row::Wall: {
                 std::vector<std::wstring> walls;
                 {
@@ -1704,6 +1948,7 @@ class System : public AppWindow {
         }
         Invalidate();
     }
+    void ChooseAccent(int i);
     void OpenChoices(int index) {
         float left, right;
         Cards(left, right);
@@ -1773,6 +2018,15 @@ class System : public AppWindow {
         if (m_asking != Ask::Nothing) {
             if (key == VK_RETURN || key == VK_ESCAPE) {
                 Answer(key == VK_RETURN);
+            } else if (m_asking == Ask::Form && !m_form.fields.empty()) {
+                const int n = (int)m_form.fields.size();
+                if (key == VK_TAB || key == VK_DOWN || key == VK_UP) {
+                    m_form.at = (m_form.at + (key == VK_UP || (key == VK_TAB && KeyDown(VK_SHIFT)) ? n - 1 : 1)) % n;
+                    m_form.fields[m_form.at].text.SelectAll();
+                } else {
+                    m_form.fields[m_form.at].text.Key(m_window, key);
+                }
+                Invalidate(false);
             } else if (m_asking == Ask::Password) {
                 m_password.Key(m_window, key);
                 Invalidate(false);
@@ -1809,7 +2063,7 @@ class System : public AppWindow {
         }
         auto usable = [&](int i) {
             const Row::Kind k = m_rows[i].kind;
-            return k == Row::Toggle || k == Row::Slider || k == Row::Menu || k == Row::Button || k == Row::Link || k == Row::Check;
+            return k == Row::Toggle || k == Row::Slider || k == Row::Menu || k == Row::Button || k == Row::Link || k == Row::Check || k == Row::Dots;
         };
         const int n = (int)m_rows.size(), step = key == VK_LEFT || key == VK_DOWN ? -1 : key == VK_RIGHT || key == VK_UP ? 1 : 0;
         if (key == VK_TAB) {
@@ -1828,15 +2082,22 @@ class System : public AppWindow {
             // Through the parts at the side.
             std::vector<int> pages;
             for (int page : Order()) {
-                if (page != kPages && page != kFurtheris) {
+                if (page != kPages && page != kFurtheris && (page != kTouchpad || m_hasPad)) {
                     pages.push_back(page);
                 }
             }
-            const int at = (int)(std::find(pages.begin(), pages.end(), (int)m_page) - pages.begin());
+            const int at = (int)(std::find(pages.begin(), pages.end(), SideOf(m_page)) - pages.begin());
             Go((Page)pages[std::clamp(at + (key == VK_DOWN || key == VK_RIGHT ? 1 : -1), 0, (int)pages.size() - 1)]);
+        } else if (m_focus >= 0 && step && m_rows[m_focus].kind == Row::Dots) {
+            ChooseAccent(std::clamp(g_settings.accent + step, 0, theme::kLookCount - 1));
         } else if (m_focus >= 0 && step && m_rows[m_focus].kind == Row::Slider) {
-            const auto set = m_rows[m_focus].set;
+            const auto set = m_rows[m_focus].set, done = std::function<void(float)>([after = m_rows[m_focus].done](float) {
+                if (after) {
+                    after();
+                }
+            });
             set(std::clamp(m_rows[m_focus].get() + step * 0.05f, 0.0f, 1.0f));
+            done(0);
         } else if (m_focus >= 0 && (key == VK_SPACE || key == VK_RETURN)) {
             Row& row = m_rows[m_focus];
             if (row.kind == Row::Toggle) {
@@ -1856,7 +2117,11 @@ class System : public AppWindow {
         if (KeyDown(VK_CONTROL) && !KeyDown(VK_MENU)) {
             return;
         }
-        if (m_asking == Ask::Password) {
+        if (m_asking == Ask::Form) {
+            if (!m_form.fields.empty()) {
+                m_form.fields[m_form.at].text.Char(c);
+            }
+        } else if (m_asking == Ask::Password) {
             m_password.Char(c);
         } else if (m_asking == Ask::Nothing && (m_searching || (c > 32 && m_focus < 0))) {
             m_searching = true;
@@ -1870,7 +2135,7 @@ class System : public AppWindow {
 
     void Relabel() override {
         m_search.placeholder = T(L"Szukaj");
-        SetTitle(NameOf(m_page));
+        SetTitle(Title());
         if (m_page == kWallpaper) {
             WCHAR path[MAX_PATH] = L"";
             SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, path, 0);
@@ -1886,13 +2151,15 @@ class System : public AppWindow {
             Answer(false);
         }
         m_controls.Stop();
+        m_mixer.Stop();
+        m_data->gone = true;
         return true;
     }
     LRESULT Other(UINT message, WPARAM wParam, LPARAM lParam) override {
         switch (message) {
             case WM_TIMER:
                 if (wParam == kBlink) {
-                    if (m_searching || m_asking == Ask::Password) {
+                    if (m_searching || m_asking == Ask::Password || (m_asking == Ask::Form && !m_form.fields.empty())) {
                         m_blink = g_film || !m_blink;
                         Invalidate(false);
                     }
@@ -1918,6 +2185,24 @@ class System : public AppWindow {
                     }
                 }
                 return 0;
+            case kDone: {
+                std::vector<std::wstring> said;
+                {
+                    std::lock_guard lock(m_data->mutex);
+                    said.swap(m_data->said);
+                }
+                for (auto& text : said) {
+                    if (!text.empty() && m_asking == Ask::Nothing) {
+                        Question(text, L"", T(L"OK"), [] { return std::wstring(); });
+                    }
+                }
+                Load();
+                m_late = m_down >= 0 || m_menu.IsOpen();
+                if (!m_late) {
+                    Build();
+                }
+                return 0;
+            }
             case WM_XBUTTONUP:
                 Back(GET_XBUTTON_WPARAM(wParam) == XBUTTON1 ? -1 : 1);
                 return TRUE;
@@ -1942,15 +2227,22 @@ class System : public AppWindow {
         m_ticks++;
         if (m_page == kSound) {
             ReadVolumes();
+            if (const auto apps = m_mixer.Get(); apps.size() != m_mixed.size() && m_down < 0) {
+                Build();
+            }
             Invalidate();
         } else if (m_page == kTime) {
             Build();
-        } else if ((m_page == kNetwork || m_page == kBluetooth || m_page == kDisplays) && changed) {
+        } else if ((m_page == kNetwork || m_page == kWifi || m_page == kBluetooth || m_page == kDisplays) && changed) {
             Build();
         } else if (m_page == kDisplays) {
             Invalidate();
         }
-        if ((m_page == kNetwork || m_page == kBluetooth) && m_ticks % 5 == 0 && !m_data->running) {
+        if (m_page == kBluetooth && now.bluetooth == 1 && !std::exchange(m_looked, true)) {
+            LookNearby();
+            Build();
+        }
+        if ((m_page == kWifi || m_page == kBluetooth || m_page == kVpn || m_page == kHotspot) && m_ticks % 5 == 0 && !m_data->running) {
             Load();
         }
     }
@@ -1965,7 +2257,17 @@ class System : public AppWindow {
     Page m_page = kLook;
     std::vector<Row> m_rows;
     std::vector<Entry> m_entries;
-    std::vector<Page> m_history;
+    struct Been {
+        Page page;
+        std::wstring what;
+        float scroll = 0;
+    };
+    std::vector<Been> m_history;
+    std::wstring m_what;  // What a page is about, like an app.
+    sys::Touchpad m_pad{};
+    bool m_hasPad = false;
+    Mixer m_mixer;
+    std::vector<MixerApp> m_mixed;
     int m_at = -1;
     std::shared_ptr<Data> m_data = std::make_shared<Data>();
     sys::About m_about;
@@ -1975,7 +2277,7 @@ class System : public AppWindow {
     std::vector<Drawn> m_draws;
     std::wstring m_wallpaper;
     float m_volume[3] = {0, 0, 0};
-    bool m_muted = false, m_scanned = false, m_late = false;
+    bool m_muted = false, m_scanned = false, m_looked = false, m_late = false;
     unsigned m_ticks = 0;
 
     GlassIcons m_art;
@@ -1991,5 +2293,8 @@ class System : public AppWindow {
     sys::Network m_joining;
     sys::Mode m_before;
     std::wstring m_beforeOn;
+    int m_turned = -1;  // How it was turned before, if that's what has changed.
     int m_seconds = 0;
 };
+
+#include "settings_pages.h"

@@ -348,6 +348,13 @@ class InlineMenu {
         m_shown = {};
         m_hot = -1;
         Place();
+        // In a long one, what's chosen is in sight.
+        for (int i = 0; i < (int)m_entries.size(); i++) {
+            if (const D2D_RECT_F r = Row(i); m_entries[i].checked && r.bottom > m_rect.bottom - 6 * m_s) {
+                m_scroll = std::clamp(r.top - (m_rect.top + m_rect.bottom) / 2, 0.0f, std::max(0.0f, m_full - (m_rect.bottom - m_rect.top - 12 * m_s)));
+                break;
+            }
+        }
     }
     void Close() { m_open = false; }
 

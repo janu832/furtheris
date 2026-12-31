@@ -101,6 +101,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         setup::Finish((DWORD)_wtoi(argv[2]));
         return 0;
     }
+    if (mode == admin::kMode && argc > 3) {
+        return (int)admin::Do(argv[2], argv[3], argc > 4 ? argv[4] : L"");
+    }
     if (mode == L"--installed") {
         ShellExecuteW(nullptr, nullptr, setup::Program().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return 0;

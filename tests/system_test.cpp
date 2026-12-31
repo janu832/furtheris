@@ -1,6 +1,6 @@
 #include "../src/apps/file_model.h"
 #include "../src/apps/app_window.h"
-#include "../src/apps/system_backend.h"
+#include "../src/apps/system.h"
 #include "../src/apps/system_dialog.h"
 #include "../src/shell/settings_links.h"
 #define CHECK(c) do { if (!(c)) { std::printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #c); std::exit(1); } } while (0)
@@ -52,7 +52,25 @@ int wmain() {
     using settings_links::PageOf;
     CHECK(PageOf(L"shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel") == settings_links::kAny);
     CHECK(PageOf(L"ms-settings:") == settings_links::kAny && PageOf(L"MS-Settings:Display") == 9 && PageOf(L"ms-settings:windowsupdate") == 17);
-    CHECK(PageOf(L"ms-settings:fonts") == settings_links::kNone && PageOf(L"C:\\a.exe") == settings_links::kNone && PageOf(L"") == settings_links::kNone);
+    CHECK(PageOf(L"ms-settings:fonts") == System::kFonts && PageOf(L"ms-settings:network-wifi") == System::kWifi && PageOf(L"ms-settings:nightlight") == System::kNight &&
+          PageOf(L"ms-settings:recovery") == settings_links::kNone && PageOf(L"C:\\a.exe") == settings_links::kNone && PageOf(L"") == settings_links::kNone);
+
+    // What goes to the part that runs as administrator.
+    CHECK(admin::IsComputerName(L"Dom-1") && !admin::IsComputerName(L"") && !admin::IsComputerName(L"123") && !admin::IsComputerName(L"a b") && !admin::IsComputerName(L"abcdefghijklmnop") && !admin::IsComputerName(L"żaba"));
+    CHECK(admin::AreAddresses(L"") && admin::AreAddresses(L"1.1.1.1, 8.8.8.8") && !admin::AreAddresses(L"1.1.1") && !admin::AreAddresses(L"1.1.1.300") && !admin::AreAddresses(L"1.1.1.1 & calc"));
+    SYSTEMTIME t{};
+    CHECK(admin::ReadTime(L"2026-12-31 21:15", t) && t.wYear == 2026 && t.wMonth == 12 && t.wDay == 31 && t.wHour == 21 && t.wMinute == 15);
+    CHECK(!admin::ReadTime(L"2026-02-30 21:15", t) && !admin::ReadTime(L"2026-12-31 25:00", t) && !admin::ReadTime(L"jutro", t));
+    CHECK(sys::Quoted(L"a\"b").find(L"a\"b") == std::wstring::npos);
+    // A screen that is let go stands next to another one, never over it or away from it.
+    for (const RECT from : {RECT{300, 200, 2220, 1280}, RECT{5000, 40, 6920, 1120}, RECT{100, -3000, 2020, -1920}, RECT{-1900, 1000, 20, 2080}}) {
+        const RECT other{0, 0, 1920, 1080};
+        RECT r = from, both, grown = other;
+        sys::Attach(r, {other});
+        CHECK(!IntersectRect(&both, &r, &other) && r.right - r.left == 1920 && r.bottom - r.top == 1080);
+        InflateRect(&grown, 1, 1);
+        CHECK(IntersectRect(&both, &r, &grown));
+    }
 
     std::vector<uint32_t> straight{0x80FF8040, 0xFF102030, 0x00FFFFFF}, done{0x80804020, 0xFF102030, 0};
     Premultiply(straight);

@@ -422,34 +422,6 @@ inline std::vector<Adapter> Adapters() {
     return list;
 }
 
-// ---- Bluetooth ----
-
-struct NearDevice {
-    std::wstring name;
-    bool connected = false;
-};
-inline std::vector<NearDevice> PairedDevices() {
-    std::vector<NearDevice> list;
-    auto first = Import<decltype(BluetoothFindFirstDevice)>(L"bthprops.cpl", "BluetoothFindFirstDevice");
-    auto next = Import<decltype(BluetoothFindNextDevice)>(L"bthprops.cpl", "BluetoothFindNextDevice");
-    auto close = Import<decltype(BluetoothFindDeviceClose)>(L"bthprops.cpl", "BluetoothFindDeviceClose");
-    BLUETOOTH_DEVICE_SEARCH_PARAMS search{};
-    search.dwSize = sizeof(search);
-    search.fReturnAuthenticated = search.fReturnRemembered = search.fReturnConnected = TRUE;
-    BLUETOOTH_DEVICE_INFO device{};
-    device.dwSize = sizeof(device);
-    if (HBLUETOOTH_DEVICE_FIND find = first && next && close ? first(&search, &device) : nullptr) {
-        do {
-            if (device.szName[0]) {
-                list.push_back({device.szName, device.fConnected != FALSE});
-            }
-        } while (next(find, &device));
-        close(find);
-    }
-    std::stable_sort(list.begin(), list.end(), [](const NearDevice& a, const NearDevice& b) { return a.connected > b.connected; });
-    return list;
-}
-
 // ---- Power ----
 
 // Not from the headers, which only declare them.
