@@ -78,6 +78,22 @@ class Island {
     }
     void Invalidate() { m_dirty = true; }
 
+    // What other parts want to show, see island_cards.h. Only from the thread of the shell.
+    void SetCard(IslandCard card) {
+        if (card.noDevice > 0) {
+            m_noDeviceUntil = Seconds() + card.noDevice;
+            m_movedAt = Seconds();  // The volume of the new one is no news either.
+            if (m_notice == IslandFace::kDevice) {
+                m_noticeUntil = 0;
+            }
+        }
+        m_deck.Set(std::move(card));
+        m_dirty = true;
+    }
+    void RemoveCard(const std::wstring& id) { m_dirty |= m_deck.Remove(id); }
+    bool HasCard(const std::wstring& id) const { return m_deck.Has(id); }
+    bool IsShown() const { return m_shown; }
+
     void Show(bool on) {
         if (on == m_shown) {
             return;
@@ -120,7 +136,8 @@ class Island {
         // The bubble next to it opens on its own.
         const int at = m_face.PartAt(x, y);
         const D2D_RECT_F bubble = m_face.Bubble();
-        const bool onBubble = touched && !m_pressed && bubble.right > 0 && x > bubble.left - 4, over = touched && !onBubble && at != IslandFace::kNone;
+        const bool onCard = touched && !m_pressed && at == IslandFace::kCardBubble;
+        const bool onBubble = touched && !m_pressed && !onCard && bubble.right > 0 && x > bubble.left - 4, over = touched && !onBubble && at != IslandFace::kNone;
         m_face.bubbleHovered = onBubble || (m_pressed && m_face.bubbleHovered);
         if (over != m_face.hovered) {
             m_face.hovered = over;
@@ -128,8 +145,14 @@ class Island {
             m_dirty = true;
         }
         // It opens when the cursor rests on it, and closes a moment after it left.
-        if (over && !m_open && !m_stay && now - m_overAt > kRest) {
+        LookAtCards(now, over);
+        if (m_showsCard) {
+            m_open = false;  // It's open already, and nothing opens under the cursor when it's gone.
+            m_stay = over;
+            ShowMixer(false);
+        } else if (over && !m_open && !m_stay && now - m_overAt > kRest) {
             m_open = true;
+            m_opensCard = onCard || m_face.Now() == IslandFace::kSmallCard;
         } else if (!over) {
             m_stay = false;
             if (m_open && now - m_overAt > kLeave) {
@@ -137,12 +160,16 @@ class Island {
                 ShowMixer(false);
             }
         }
-        const int hot = (over && m_open) || onBubble ? at : (int)IslandFace::kNone;
+        if (onCard != m_face.cardHovered) {
+            m_face.cardHovered = onCard;
+            m_dirty = true;
+        }
+        const int hot = (over && (m_open || m_showsCard)) || onBubble ? at : (int)IslandFace::kNone;
         if (hot != m_face.hot) {
             m_face.hot = hot;
             m_dirty = true;
         }
-        if (m_pressed && m_face.down >= IslandFace::kRowTrack) {
+        if (m_pressed && m_face.down >= IslandFace::kRowTrack && m_face.down < IslandFace::kCardButton) {
             SetRow(m_face.down - IslandFace::kRowTrack, IslandFace::VolumeAt(x));
         }
         if (m_mixing) {
@@ -155,14 +182,19 @@ class Island {
 
         const bool song = m_face.song.there && (m_face.song.playing || now - m_playedAt < kAfterPause);
         const bool timer = m_face.timer.id != 0;
-        m_face.Go(m_open ? (m_mixing ? IslandFace::kOpenMixer : m_face.song.there ? IslandFace::kOpenSong : timer ? IslandFace::kOpenTimer : IslandFace::kOpenDay)
-                  : now < m_noticeUntil ? m_notice : song ? IslandFace::kSong : timer ? IslandFace::kTimer : IslandFace::kIdle);
+        const auto* small = m_deck.Small();
+        m_opensCard &= m_open && small;
+        m_face.cardBubble = small && !m_opensCard && (song || m_open || now < m_noticeUntil);
+        m_face.Go(m_showsCard || m_opensCard ? IslandFace::kCard
+                  : m_open ? (m_mixing ? IslandFace::kOpenMixer : m_face.song.there ? IslandFace::kOpenSong : timer ? IslandFace::kOpenTimer : IslandFace::kOpenDay)
+                  : now < m_noticeUntil ? m_notice : song || !small ? song ? IslandFace::kSong : timer ? IslandFace::kTimer : IslandFace::kIdle : IslandFace::kSmallCard);
         m_moves = m_face.Step(dt);
         m_dirty |= m_moves;
 
         // The bars move with the music, and an open one shows the time.
         const bool art = m_face.Now() == IslandFace::kSong || m_face.Now() == IslandFace::kOpenSong;
-        const double every = art && m_face.song.playing ? (status->Get().onBattery ? 0.06 : 0.028) : m_face.Now() == IslandFace::kDevice ? 0.028 : timer && m_face.timer.Running() ? 0.25 : m_face.Now() == IslandFace::kOpenDay ? 1.0 : 1e9;
+        const bool clock = m_face.Card().since != 0 && (m_face.Now() == IslandFace::kCard || m_face.Now() == IslandFace::kSmallCard);
+        const double every = m_face.Now() == IslandFace::kCard && m_face.Card().moves ? 0.016 : clock || (m_face.Now() == IslandFace::kCard && m_face.Card().paint) ? 0.25 : art && m_face.song.playing ? (status->Get().onBattery ? 0.06 : 0.028) : m_face.Now() == IslandFace::kDevice ? 0.028 : timer && m_face.timer.Running() ? 0.25 : m_face.Now() == IslandFace::kOpenDay ? 1.0 : 1e9;
         if (now - m_paintedAt > every) {
             if (art) {
                 Listen(now);
@@ -205,6 +237,37 @@ class Island {
         m_notice = mode;
         m_noticeUntil = until;
         m_dirty = true;
+    }
+
+    // Which card is seen, and how long still.
+    void LookAtCards(double now, bool over) {
+        m_deck.Pass(std::clamp(now - m_cardsAt, 0.0, 0.5), m_showsCard && (over || m_pressed));
+        m_cardsAt = now;
+        const auto* open = m_deck.Open();
+        const auto* seen = open ? open : m_deck.Small();
+        m_showsCard = open != nullptr;
+        if (seen && seen->version != m_cardVersion) {
+            m_cardVersion = seen->version;
+            m_face.SetCard(seen->card);
+            m_dirty = true;
+        }
+    }
+    void PressCard(int part) {
+        const IslandCard card = m_face.Card();  // It may be replaced by what's called.
+        if (!m_deck.Has(card.id)) {
+            return;
+        }
+        if (part == IslandFace::kCardClose) {
+            m_deck.Remove(card.id);
+            m_dirty = true;
+            if (card.onClose) card.onClose();
+        } else if (part >= IslandFace::kCardButton) {
+            if (card.onButton) card.onButton(part - IslandFace::kCardButton);
+        } else if (card.onClick) {
+            card.onClick();
+        } else if (m_opensCard) {
+            m_open = false, m_stay = true;
+        }
     }
 
     void LookAtTimers() {
@@ -297,7 +360,9 @@ class Island {
         m_face.status = is;
         m_dirty = true;
         const bool moved = is.speakers != was.speakers;
-        if (moved && !is.speakers.empty() && !was.speakers.empty()) {
+        if (moved && now < m_noDeviceUntil) {
+            m_movedAt = now;  // A card says it.
+        } else if (moved && !is.speakers.empty() && !was.speakers.empty()) {
             m_face.device = is.speakers;
             m_face.deviceSince = now;
             m_movedAt = now;
@@ -367,8 +432,8 @@ class Island {
     // Clicks are only taken where it can be seen.
     void Follow() {
         const float w = m_face.Width() * m_scale, h = (m_face.Height() + m_face.Lift()) * m_scale;
-        const D2D_RECT_F b = m_face.Bubble();
-        const RECT r{m_middle - (LONG)std::lround(w / 2), m_origin.y, m_middle + (LONG)std::lround(std::max(w / 2, b.right * m_scale)), m_origin.y + (LONG)std::lround(h)};
+        const float right = std::max(m_face.Bubble().right, m_face.CardBubble().right);
+        const RECT r{m_middle - (LONG)std::lround(w / 2), m_origin.y, m_middle + (LONG)std::lround(std::max(w / 2, right * m_scale)), m_origin.y + (LONG)std::lround(h)};
         if (!EqualRect(&r, &m_area)) {
             m_area = r;
             SetWindowPos(m_touch, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOREDRAW);
@@ -395,7 +460,7 @@ class Island {
                     onPress();
                 }
                 ClientToScreen(window, &p);
-                m_face.down = m_open || m_face.bubbleHovered ? m_face.PartAt((p.x - m_middle) / m_scale, (p.y - m_origin.y) / m_scale) : (int)IslandFace::kNone;
+                m_face.down = m_open || m_showsCard || m_face.bubbleHovered ? m_face.PartAt((p.x - m_middle) / m_scale, (p.y - m_origin.y) / m_scale) : (int)IslandFace::kNone;
                 m_pressed = true;
                 m_dirty = true;
                 SetCapture(window);
@@ -410,7 +475,13 @@ class Island {
                 if (!pressed) {
                     return 0;
                 }
-                if ((down == IslandFace::kPause || down == IslandFace::kStop) && up == down) {
+                if (m_face.Now() == IslandFace::kCard) {
+                    if (up == down && down != IslandFace::kNone && down != IslandFace::kBubble) {
+                        PressCard(down);
+                    } else if (down == IslandFace::kBubble && onClock) {
+                        onClock();
+                    }
+                } else if ((down == IslandFace::kPause || down == IslandFace::kStop) && up == down) {
                     if (onTimer) {
                         onTimer(m_face.timer.id, down == IslandFace::kStop);
                     }
@@ -418,6 +489,9 @@ class Island {
                     if (onClock) onClock();
                 } else if (!m_open) {
                     m_open = true;
+                    m_opensCard = up == IslandFace::kCardBubble || m_face.Now() == IslandFace::kSmallCard;
+                } else if (down == IslandFace::kCardBubble && up == down) {
+                    m_opensCard = true;
                 } else if (down == IslandFace::kMixer && up == down) {
                     ShowMixer(true);
                 } else if (down >= IslandFace::kRowTrack) {
@@ -459,6 +533,11 @@ class Island {
     std::unique_ptr<Surface> m_surface;
     Canvas m_canvas;
     IslandFace m_face;
+    island_cards::Deck m_deck;
+    unsigned m_cardVersion = 0;
+    double m_cardsAt = 0, m_noDeviceUntil = 0;
+    bool m_showsCard = false;  // One that's open by itself.
+    bool m_opensCard = false;  // What's open is the small one.
     Music m_music;
     Mixer m_mixer;
     const std::vector<schedule::Timer> m_noTimers;

@@ -86,6 +86,72 @@ int wmain(int argc, WCHAR** argv) {
     CHECK(face.PartAt(0, 2) == F::kNone && face.PartAt(0, 20) == F::kBody && face.PartAt(58, 141 + face.Lift()) == F::kNext);
     face.pill = false;
 
+    // Cards: the buttons are where they're drawn, and all of it is inside.
+    auto settle = [&] { for (int i = 0; i < 400 && face.Step(1 / 60.0f); i++) {} };
+    auto pixels = std::make_shared<IconImage>(); pixels->size = 256; pixels->pixels.resize(256 * 256); pixels->fullBleed = true;
+    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) pixels->pixels[y * 256 + x] = 0xFF000000 | (90 - y / 5) << 16 | (100 + y / 6) << 8 | 242;
+    IslandCard call; call.id = L"call", call.title = L"Kanał głosowy", call.text = L"Discord", call.since = Seconds() - 755, call.picture = pixels, call.buttons = {{L"Wróć"}, {L"", false, IslandCard::kMicrophone}}, call.seconds = 5, call.shrinks = true, call.rank = IslandCard::kCall;
+    IslandCard ask; ask.id = L"drop", ask.title = L"Zdjęcie od Emma", ask.text = L"Sunset.jpg, 2,4 MB", ask.picture = pixels, ask.buttons = {{L"Odrzuć"}, {L"Przyjmij", true}}, ask.rank = IslandCard::kQuestion;
+    IslandCard sends = ask; sends.title = L"iPhone", sends.text = L"1 zdjęcie · 2,4 MB", sends.progress = 0.46f, sends.note = L"46% · 5 s", sends.buttons = {{L"Anuluj"}};
+    IslandCard note; note.id = L"note", note.title = L"Anna", note.text = L"Przyjdziesz dzisiaj? Zaczynamy o ósmej, będzie ciasto i dużo ludzi, których dawno nie widzieliśmy, więc naprawdę warto wpaść choć na chwilę.", note.picture = pixels, note.lines = 2, note.seconds = 5, note.onClose = [] {}, note.rank = IslandCard::kNote;
+    IslandCard plain; plain.id = L"plain", plain.title = L"AirPods Pro", plain.text = L"Połączono", plain.ring = 76, plain.artWidth = 96, plain.art = [](Pen& pen, const D2D_RECT_F& r, float a) { pen.Fill(r, 8, {1, 1, 1, 0.3f * a}); };
+    IslandCard own; own.id = L"own", own.height = 60, own.paint = [](Pen& pen, float w, float h, float a, double) { pen.Fill({-w / 2 + 10, 10, w / 2 - 10, h - 10}, 8, {0.3f, 0.6f, 1, a}); }, own.hit = [](float x, float) { return x > 0 ? 4 : -1; };
+    for (auto& one : {call, ask, sends, note, plain}) {
+        face.SetCard(one); face.Jump(F::kCard); face.hovered = false;
+        const auto& l = face.CardLayout();
+        CHECK(l.h > 70 && l.h < 160 && l.title.right > l.title.left + 60);
+        for (size_t i = 0; i < l.buttons.size(); i++) {
+            const auto& b = l.buttons[i];
+            CHECK(b.left > -l.w / 2 && b.right < l.w / 2 && b.top > 0 && b.bottom < l.h && b.right > b.left);
+            CHECK(face.PartAt((b.left + b.right) / 2, (b.top + b.bottom) / 2 + face.Lift()) == F::kCardButton + (int)i);
+        }
+    }
+    CHECK(face.PartAt(0, 30) == F::kBody);
+    face.SetCard(note); CHECK(face.CardLayout().wraps && face.CardLayout().shown.size() < note.text.size() && face.PartAt(face.CardLayout().w / 2 - 16, 16) == F::kCardClose);
+    face.SetCard(own); face.Jump(F::kCard); CHECK(face.PartAt(20, 30) == F::kCardButton + 4 && face.PartAt(-20, 30) == F::kBody && face.PartAt(20, 70) == F::kNone);
+    {
+        // The highest one first, and time only goes by for what's seen.
+        island_cards::Deck deck;
+        CHECK(!deck.Open() && !deck.Small());
+        deck.Set(call); deck.Set(note);
+        CHECK(deck.Open()->card.id == L"call" && !deck.Small());
+        for (int i = 0; i < 60; i++) deck.Pass(0.1, true);
+        CHECK(deck.Open()->card.id == L"call");  // The cursor is on it.
+        for (int i = 0; i < 52; i++) deck.Pass(0.1, false);
+        CHECK(deck.Open()->card.id == L"note" && deck.Small()->card.id == L"call");
+        deck.Set(call); CHECK(deck.Small()->card.id == L"call");
+        deck.Set(ask); CHECK(deck.Open()->card.id == L"drop");
+        for (int i = 0; i < 100; i++) deck.Pass(0.1, false);
+        CHECK(deck.Open()->card.id == L"drop" && deck.Remove(L"drop") && !deck.Remove(L"drop") && deck.Open()->card.id == L"note");
+        for (int i = 0; i < 52; i++) deck.Pass(0.1, false);
+        CHECK(!deck.Open() && !deck.Has(L"note"));
+        auto over = call; over.seconds = 9; deck.Set(over); CHECK(deck.Open() && !deck.Small());
+    }
+    // Next to the song it's a bubble, and the timer comes after it.
+    const auto had = face.timer; face.SetCard(call); face.cardBubble = true; face.bubbleHovered = false; face.Go(F::kSong); settle();
+    CHECK(face.CardBubble().left > face.Width() / 2 && face.Bubble().left > face.CardBubble().right && face.PartAt((face.CardBubble().left + face.CardBubble().right) / 2, 15) == F::kCardBubble);
+    CHECK(face.PartAt((face.Bubble().left + face.Bubble().right) / 2, 15) == F::kBubble);
+    face.Go(F::kCard); settle(); CHECK(face.CardBubble().right == 0);
+    face.cardBubble = false; face.timer = had;
+
+    if (argc > 2) {
+        const float s = 2; const int w = (int)(460 * s), h = (int)(150 * s);
+        face.timer = {};
+        CHECK(Save(argv[2], [&](Pen& pen) {
+            int n = 0;
+            auto show = [&](F::Mode mode) {
+                D2D1_MATRIX_3X2_F at{}; at._11 = at._22 = 1; at._31 = (n % 3) * w - (F::kWidth - 460) * s / 2; at._32 = (float)(n / 3) * h; n++; pen.t->SetTransform(&at);
+                const float x0 = (F::kWidth - 460) * s / 2; const D2D_RECT_F clip{x0, 0, x0 + w, (float)h}; pen.t->PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_ALIASED); face.Go(mode); settle(); face.Paint(pen, s, Seconds()); pen.t->PopAxisAlignedClip();
+            };
+            for (auto& one : {call, ask, sends, note, plain, own}) { face.hovered = &one == &note; face.SetCard(one); face.hovered = one.id == L"note"; face.pill = one.id == L"drop"; show(F::kCard); }
+            face.hovered = face.pill = false;
+            auto many = note; many.text = L"Dwa przyciski"; many.buttons = {{L"Odpowiedz"}, {L"Oznacz jako przeczytane"}}; many.below = true; face.SetCard(many); show(F::kCard);
+            auto quiet = call; quiet.buttons[1].sign = IslandCard::kMicrophoneOff; face.SetCard(quiet); show(F::kCard);
+            face.SetCard(call); show(F::kSmallCard); face.SetCard(sends); show(F::kSmallCard);
+            face.SetCard(call); face.cardBubble = true; show(F::kSong); face.timer = had; face.pill = true; show(F::kSong); face.timer = {}; face.pill = face.cardBubble = false; settle();
+        }, w * 3, h * 4));
+        face.Jump(F::kIdle); face.timer = had;
+    }
     if (argc > 1) {
         const float s = 2;
         auto cover = std::make_shared<Cover>(); cover->size = 256; cover->pixels.resize(256 * 256);

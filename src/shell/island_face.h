@@ -6,15 +6,16 @@
 #include "../widgets/cover_art.h"
 #include "glass_icons.h"
 #include "glyphs.h"
+#include "island_cards.h"
 #include "mixer.h"
 
 class IslandFace {
    public:
-    enum Mode { kIdle, kSong, kVolume, kPower, kDevice, kFocus, kTimer, kOpenSong, kOpenDay, kOpenTimer, kOpenMixer, kModes };
-    // The first ones are like in Music. The last ones are for each row of the mixer.
-    enum Part { kPrevious, kPlay, kNext, kTrack, kBody, kMixer, kPause, kStop, kBubble, kRowMute = 100, kRowTrack = 200, kNone = -1 };
+    enum Mode { kIdle, kSong, kVolume, kPower, kDevice, kFocus, kTimer, kSmallCard, kOpenSong, kOpenDay, kOpenTimer, kOpenMixer, kCard, kModes };
+    // The first ones are like in Music. The last ones are for each row of the mixer, and each button of a card.
+    enum Part { kPrevious, kPlay, kNext, kTrack, kBody, kMixer, kPause, kStop, kBubble, kCardBubble, kCardClose, kRowMute = 100, kRowTrack = 200, kCardButton = 300, kNone = -1 };
 
-    static constexpr float kWidth = 780, kHeight = 372;  // Room for the largest one with its shadow.
+    static constexpr float kWidth = 900, kHeight = 372;  // Room for the largest one with its shadow.
     static constexpr float kSongWidth = 262;             // The bar keeps this much free.
 
     struct Size {
@@ -28,6 +29,8 @@ class IslandFace {
             case kDevice: return {348, bar};
             case kFocus: return {270, bar};
             case kTimer: return {216, bar};
+            case kSmallCard: return {kSongWidth, bar};
+            case kCard: return {m_layout.w, m_layout.h};
             case kOpenTimer: return {388, 104};
             case kOpenMixer: return {388, 38 + 36.0f * std::clamp((int)apps.size(), 1, 8)};
             case kOpenSong: return {388, 170};
@@ -56,7 +59,26 @@ class IslandFace {
     std::vector<std::shared_ptr<IconImage>> icons;
     bool bubbleHovered = false;
 
-    void Lost() { m_icons.Lost(); }
+    bool cardBubble = false, cardHovered = false;
+
+    // The card for kCard, for kSmallCard and for its bubble. It's kept while it fades.
+    void SetCard(const IslandCard& next) {
+        const bool other = next.id != card.id;
+        card = next;
+        m_layout = island_cards::Layout::Of(card);
+        if (other) {
+            m_alpha[kCard] = m_alpha[kSmallCard] = 0;
+            m_since = 0;
+            m_progress = card.progress;
+        } else if (m_progress < 0 || card.progress < m_progress) {
+            m_progress = card.progress;  // Never backwards slowly.
+        }
+    }
+    const IslandCard& Card() const { return card; }
+    // For the test.
+    const island_cards::Layout& CardLayout() const { return m_layout; }
+
+    void Lost() { m_icons.Lost(), m_cardIcons.Lost(); }
     Mode Now() const { return m_mode; }
     void Go(Mode mode) {
         if (mode != m_mode) {
@@ -103,6 +125,14 @@ class IslandFace {
         if (bubble) {
             m_bubbleTimer = timer;
         }
+        step(m_cardBubble, cardBubble && m_mode != kCard && m_mode != kSmallCard ? 1.0f : 0.0f, 0.004f);
+        if (m_progress != card.progress) {
+            m_progress += (card.progress - m_progress) * std::min(1.0f, dt * 9);
+            if (std::fabs(m_progress - card.progress) < 0.0015f) {
+                m_progress = card.progress;
+            }
+            moves |= m_mode == kCard || m_mode == kSmallCard || cardBubble;
+        }
         step(m_bubble, bubble ? 1.0f : 0.0f, 0.004f);
         step(m_bubbleWide, bubble && bubbleHovered ? 1.0f : 0.0f, 0.004f);
         m_since += dt;
@@ -133,8 +163,19 @@ class IslandFace {
         if (b < 0.02f) {
             return {};
         }
-        const float left = Width() / 2 + (pill ? 7 : 7 + 2 * Shoulder()) - 26 * (1 - b), w = (62 + 118 * std::max(0.0f, m_bubbleWide.x)) * b;
+        const D2D_RECT_F card = CardBubble();
+        const float left = (card.right > 0 ? card.right + (pill ? 7 : 19) : Width() / 2 + (pill ? 7 : 7 + 2 * Shoulder())) - 26 * (1 - b), w = (62 + 118 * std::max(0.0f, m_bubbleWide.x)) * b;
         return {left, 0, left + w, bar + 8 * std::clamp(m_bubbleWide.x, 0.0f, 1.2f)};
+    }
+
+    // The one of a card, while there's a song too. It's nearer than the timer.
+    D2D_RECT_F CardBubble() const {
+        const float b = std::clamp(m_cardBubble.x, 0.0f, 1.2f);
+        if (b < 0.02f) {
+            return {};
+        }
+        const float left = Width() / 2 + (pill ? 7 : 7 + 2 * Shoulder()) - 26 * (1 - b);
+        return {left, 0, left + 38 * b, bar};
     }
 
     // From its middle at the top, in the same units as all of this. The sides
@@ -163,7 +204,10 @@ class IslandFace {
 
     // `x` is from the middle.
     int PartAt(float x, float y) const {
-        const D2D_RECT_F b = Bubble();
+        const D2D_RECT_F b = Bubble(), c = CardBubble();
+        if (c.right > 0 && x >= c.left - 5 && x < c.right + 5 && y >= 0 && y < c.bottom + (pill ? 3 : 0)) {
+            return kCardBubble;
+        }
         if (b.right > 0 && x >= b.left - 3 && x < b.right + 3 && y >= 0 && y < b.bottom + (pill ? 3 : 0)) {
             if (m_bubbleWide.x > 0.5f) {
                 const float cy = b.bottom / 2;
@@ -174,6 +218,21 @@ class IslandFace {
         y -= Lift();
         if (std::fabs(x) > Width() / 2 || y > Height() || y < 0) {
             return kNone;
+        }
+        if (m_mode == kCard) {
+            if (card.onClose && island_cards::Layout::In(m_layout.Cross(), x, y)) {
+                return kCardClose;
+            }
+            if (card.paint) {
+                const int own = card.hit ? card.hit(x, y) : -1;
+                return own >= 0 ? kCardButton + own : (int)kBody;
+            }
+            for (size_t i = 0; i < m_layout.buttons.size(); i++) {
+                if (island_cards::Layout::In(m_layout.buttons[i], x, y)) {
+                    return kCardButton + (int)i;
+                }
+            }
+            return kBody;
         }
         if (m_mode == kOpenTimer) {
             return std::hypot(x - 110, y - 52) < 23 ? kPause : std::hypot(x - 158, y - 52) < 23 ? kStop : kBody;
@@ -216,6 +275,7 @@ class IslandFace {
         pen.t->SetTransform(&at);
         const float w = Width(), h = Height(), open = std::clamp(m_open.x, 0.0f, 1.0f);
         PaintBubble(pen, now, at, s);
+        PaintCardBubble(pen, at, s);
         at._32 += Lift() * s;
         pen.t->SetTransform(&at);
         for (int i = 9; open > 0.01f && i > 0; i--) {  // A soft shadow.
@@ -250,6 +310,8 @@ class IslandFace {
         part(kDevice, [&](float a) { PaintDevice(pen, a, now); });
         part(kFocus, [&](float a) { PaintFocus(pen, a); });
         part(kTimer, [&](float a) { PaintTimer(pen, a); });
+        part(kSmallCard, [&](float a) { PaintSmallCard(pen, a, now); });
+        part(kCard, [&](float a) { PaintCard(pen, a, now); });
         part(kOpenTimer, [&](float a) { PaintOpenTimer(pen, a); });
         part(kOpenMixer, [&](float a) { PaintMixer(pen, a); });
         part(kOpenDay, [&](float a) { PaintDay(pen, a); });
@@ -442,6 +504,143 @@ class IslandFace {
         pen.t->SetTransform(&at);
     }
 
+    // ---- Cards ----
+
+    static constexpr Color kGreen{0.20f, 0.84f, 0.35f};
+    void PaintPicture(Pen& pen, const D2D_RECT_F& r, float a) {
+        if (card.art) {
+            card.art(pen, r, a);
+            return;
+        }
+        if (!card.picture) {
+            return;
+        }
+        // Only as a whole, so it comes in with what's around it.
+        ComPtr<ID2D1Layer> layer;
+        const bool fades = a < 0.996f && SUCCEEDED(pen.t->CreateLayer(nullptr, &layer));
+        if (fades) {
+            D2D1_LAYER_PARAMETERS how{};
+            how.contentBounds = {-1e6f, -1e6f, 1e6f, 1e6f};
+            how.maskTransform = {{{1, 0, 0, 1, 0, 0}}};
+            how.opacity = a;
+            pen.t->PushLayer(&how, layer.Get());
+        }
+        if (m_cardPicture != card.picture) {
+            m_cardPicture = card.picture;
+            m_cardIcons.Clear();
+        }
+        m_cardIcons.Begin();
+        m_cardIcons.Paint(pen, card.picture, r, GlassLook{icon_styles::kColor, true, {}});
+        if (fades) {
+            pen.t->PopLayer();
+        }
+    }
+    static void RingOf(Pen& pen, float x, float y, float r, float width, float part, Color c, float a) {
+        pen.Arc(x, y, r, 0, 2 * glyphs::kPi, {c.r, c.g, c.b, 0.26f * a}, width);
+        if (part > 0.004f) {
+            pen.Arc(x, y, r, -glyphs::kPi / 2, -glyphs::kPi / 2 + 2 * glyphs::kPi * std::min(part, 0.9999f), {c.r, c.g, c.b, a}, width);
+        }
+    }
+    static Color Blue() { return {0.17f, 0.44f, 0.96f}; }
+    void PaintCard(Pen& pen, float a, double now) {
+        const auto& l = m_layout;
+        if (card.paint) {
+            card.paint(pen, l.w, l.h, a, now);
+        } else {
+            PaintPicture(pen, l.picture, a);
+            const float under = card.onClose && hovered && l.buttons.empty() ? 12.0f : 0.0f;
+            pen.Text(card.title, {l.title.left, l.title.top, l.title.right - under, l.title.bottom}, 15.5f, White(0.98f * a), true);
+            std::wstring text = l.shown;
+            if (card.since != 0) {
+                text += (text.empty() ? L"" : L", ") + island_cards::Clock(now - card.since);
+            }
+            pen.Text(text, l.text, 13, White(0.62f * a), false, Ui::Left, l.wraps);
+            if (card.ring >= 0) {
+                const float x = (l.ring.left + l.ring.right) / 2, y = (l.ring.top + l.ring.bottom) / 2;
+                RingOf(pen, x, y, 14.5f, 3, card.ring / 100.0f, card.ring <= 20 ? Color{1.0f, 0.27f, 0.23f} : kGreen, a);
+                pen.Text(Format(L"%d", card.ring), {x - 16, y - 9, x + 16, y + 8.5f}, card.ring > 99 ? 9.5f : 11.0f, White(0.96f * a), true, Ui::Center);
+            }
+            if (card.progress >= 0) {
+                pen.Fill(l.bar, 2.5f, White(0.20f * a));
+                const float to = l.bar.left + (l.bar.right - l.bar.left) * std::clamp(m_progress, 0.0f, 1.0f);
+                if (m_progress > 0.002f) {
+                    pen.Fill({l.bar.left, l.bar.top, std::max(to, l.bar.left + 5), l.bar.bottom}, 2.5f, {Blue().r, Blue().g, Blue().b, a});
+                }
+                pen.Text(card.note, l.note, 13, White(0.80f * a), false, Ui::Right);
+            }
+            for (size_t i = 0; i < l.buttons.size() && i < card.buttons.size(); i++) {
+                const auto& b = card.buttons[i];
+                const int part = kCardButton + (int)i;
+                const D2D_RECT_F& r = l.buttons[i];
+                const float more = down == part ? 0.14f : hot == part ? 0.07f : 0, x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+                const Color blue = Blue(), full = b.red ? Color{0.92f, 0.23f, 0.21f, a} : Color{blue.r + more, blue.g + more, blue.b, a};
+                pen.Fill(r, kCardRound, b.accent || b.red ? full : White((0.20f + more) * a));
+                const float text = b.sign && !b.text.empty() ? 9.0f : 0.0f;
+                if (b.sign) {
+                    // Signs are of parts that overlap, so they can't be seen through.
+                    const float v = 0.96f * a;
+                    const Color ink = b.accent || b.red ? White(a) : b.sign == IslandCard::kMicrophoneOff ? Color{1.0f * a, 0.36f * a, 0.33f * a} : Color{v, v, v};
+                    island_cards::PaintSign(pen, b.sign, b.text.empty() ? x : r.left + 20, y, ink);
+                }
+                pen.Text(b.text, {r.left + 6 + 2 * text, r.top, r.right - 6, r.bottom - 1.5f}, 14, White(0.96f * a), true, Ui::Center);
+            }
+        }
+        if (card.onClose && hovered) {
+            const D2D_RECT_F r = l.Cross();
+            const float x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            pen.Dot(x, y, 8.5f, White((down == kCardClose ? 0.34f : hot == kCardClose ? 0.26f : 0.16f) * a));
+            pen.Line(x - 2.8f, y - 2.8f, x + 2.8f, y + 2.8f, White(0.85f * a), 1.4f);
+            pen.Line(x - 2.8f, y + 2.8f, x + 2.8f, y - 2.8f, White(0.85f * a), 1.4f);
+        }
+    }
+    static constexpr float kCardRound = 17;
+    void PaintSmallCard(Pen& pen, float a, double now) {
+        const float half = SizeOf(kSmallCard).w / 2, y = bar / 2;
+        float left = -half + 14;
+        if (card.picture || card.art) {
+            const float wide = card.art ? 20 * card.artWidth / island_cards::kPicture : 20;
+            PaintPicture(pen, {-half + 10, y - 10, -half + 10 + wide, y + 10}, a);
+            left = -half + 10 + wide + 8;
+        }
+        float right = half - 13;
+        if (card.progress >= 0) {
+            RingOf(pen, right - 7, y, 7, 2.4f, m_progress, Blue(), a);
+            right -= 22;
+        } else if (const std::wstring says = card.since != 0 ? island_cards::Clock(now - card.since) : card.ring >= 0 ? Format(L"%d%%", card.ring) : card.note; !says.empty()) {
+            const float room = Ui::Width(says, 13, true) + 4;
+            pen.Text(says, {right - room - 20, 0, right, bar - 1}, 13, {kGreen.r, kGreen.g, kGreen.b, a}, true, Ui::Right);
+            right -= room + 6;
+        }
+        pen.Text(card.brief.empty() ? card.title : card.brief, {left, 0, right, bar - 1}, 13, White(0.96f * a), true);
+    }
+    void PaintCardBubble(Pen& pen, const D2D1_MATRIX_3X2_F& at, float s) {
+        const D2D_RECT_F b = CardBubble();
+        const float a = std::clamp((m_cardBubble.x - 0.4f) / 0.6f, 0.0f, 1.0f), w = b.right - b.left, h = b.bottom;
+        if (w <= 0) {
+            return;
+        }
+        D2D1_MATRIX_3X2_F own = at;
+        own._31 += (b.left + w / 2) * s;
+        own._32 += (pill ? 2.5f : 0) * s;
+        pen.t->SetTransform(&own);
+        auto shape = pill ? Rounded(-w / 2, 0, w / 2, h, std::min(w, h) / 2) : Outline(w, h, 6, 13);
+        for (auto& p : shape) {
+            p.y = p.y <= 0.01f && !pill ? -2 : p.y;
+        }
+        pen.Path(shape, true, {0, 0, 0}, 0);
+        const float y = h / 2, r = cardHovered ? 11.0f : 10.0f;
+        if (a > 0.01f) {
+            if (card.progress >= 0) {
+                RingOf(pen, 0, y, 7, 2.4f, m_progress, Blue(), a);
+            } else if (card.picture || (card.art && card.artWidth <= island_cards::kPicture)) {
+                PaintPicture(pen, {-r, y - r, r, y + r}, a);
+            } else {
+                pen.Dot(0, y, 4.5f, {kGreen.r, kGreen.g, kGreen.b, a});
+            }
+        }
+        pen.t->SetTransform(&at);
+    }
+
     // ---- Focus and the mixer ----
 
     void PaintFocus(Pen& pen, float a) {
@@ -621,7 +820,12 @@ class IslandFace {
     Mode m_mode = kIdle;
     Spring m_w{184}, m_h{30}, m_open, m_wide, m_bump, m_bubble, m_bubbleWide;
     schedule::Timer m_bubbleTimer;
-    GlassIcons m_icons;
+    GlassIcons m_icons, m_cardIcons;
+    IslandCard card;  // What it shows.
+    island_cards::Layout m_layout;
+    std::shared_ptr<IconImage> m_cardPicture;
+    Spring m_cardBubble;
+    float m_progress = -1;
     float m_alpha[kModes] = {1}, m_art = 0, m_since = 1;
     std::shared_ptr<const Cover> m_coverOf;
     std::pair<UINT, std::vector<uint32_t>> m_large, m_small;
