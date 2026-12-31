@@ -1,6 +1,7 @@
 // Things done with windows of other apps.
 #pragma once
 #include "../core/away.h"
+#include "../shots/options.h"
 #include "apps.h"
 #include "settings_links.h"
 #include "taskbar.h"
@@ -136,6 +137,9 @@ inline void SetDesktopIcons(bool on) {
 
 // What cuts out a part of the screen, with its buttons.
 inline bool IsSnipping(HWND window) {
+    if (ClassOf(window) == shots::kBarClass) {
+        return true;
+    }
     DWORD pid = 0, size = 1024;
     GetWindowThreadProcessId(window, &pid);
     WCHAR path[1024] = L"";

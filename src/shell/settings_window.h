@@ -127,6 +127,7 @@ class SettingsWindow {
         toggle(kGeneral, 2, L"Powiadomienia i kalendarz pod zegarem", &Settings::notifications);
         toggle(kGeneral, 2, L"Szukanie pod Alt+Spacja", &Settings::search);
         toggle(kGeneral, 2, L"Tryb gry na pełnym ekranie", &Settings::gameMode);
+        toggle(kGeneral, 2, L"Własne zrzuty ekranu i nagrywanie", &Settings::shots);
         static const PCWSTR seen[] = {L"Nigdy", L"Zrzuty", L"Zawsze"};
         choice(kGeneral, 2, L"Widoczne na zrzutach i nagraniach", &Settings::inScreenshots, seen, 3);
         toggle(kGeneral, 3, L"Sprawdzaj aktualizacje raz dziennie", &Settings::updates);

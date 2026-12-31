@@ -5,13 +5,14 @@
 
 #include "island_face.h"
 #include "popup.h"
+#include "../shots/options.h"
 #include "tray.h"
 #include "weather_art.h"
 #include "windows.h"
 
 class MenuBar {
    public:
-    enum Part { kTray, kMic, kWeather, kSearch, kLanguage, kSound, kNetwork, kBattery, kControls, kClock, kBluetooth, kParts };
+    enum Part { kTray, kMic, kWeather, kSearch, kLanguage, kSound, kNetwork, kBattery, kControls, kClock, kBluetooth, kStop, kParts };
 
     // Opens a menu below `x`, which is a point on the screen.
     std::function<void(MenuEntries, POINT, Ui::Align)> open;
@@ -362,15 +363,16 @@ class MenuBar {
         width[kLanguage] = g_settings.keySign && !m_language.empty() ? 34 * s : 0;
         width[kWeather] = g_settings.weatherSign && report ? Ui::Width(weather::Degrees(report.temperature), 13 * s, true) + 36 * s : 0;
         width[kMic] = g_settings.micSign && !m_status.microphone.empty() ? 42 * s : 0;
+        width[kStop] = recording ? 32 * s : 0;
         float room = m_free > 0 ? m_size.cx / 2.0f - (m_free / 2 + 16) * s : m_size.cx * 0.7f;
-        for (Part part : {kClock, kControls, kTray, kMic, kBattery, kNetwork, kSound, kBluetooth, kSearch, kLanguage, kWeather}) {
-            if (width[part] > room && part != kClock && part != kControls && part != kTray) {
+        for (Part part : {kClock, kControls, kStop, kTray, kMic, kBattery, kNetwork, kSound, kBluetooth, kSearch, kLanguage, kWeather}) {
+            if (width[part] > room && part != kClock && part != kControls && part != kStop && part != kTray) {
                 width[part] = 0;
             }
             room -= width[part];
         }
         float x = m_size.cx - 8 * s;
-        for (Part part : {kClock, kControls, kBattery, kNetwork, kSound, kBluetooth, kLanguage, kSearch, kWeather, kMic, kTray}) {
+        for (Part part : {kClock, kControls, kBattery, kNetwork, kSound, kBluetooth, kLanguage, kSearch, kWeather, kMic, kTray, kStop}) {
             if (width[part] > 0) {
                 Item& item = m_items[m_titles.size() + part];
                 item.right = x;
@@ -459,6 +461,9 @@ class MenuBar {
                 glyphs::Loupe(pen, x, y, 16 * s, ink);
             } else if (part == kTray) {
                 glyphs::Tray(pen, x, y, 16 * s, ink);
+            } else if (part == kStop) {
+                pen.Arc(x, y, 7.2f * s, 0, 2 * glyphs::kPi, ink, 1.4f * s);
+                pen.Fill({x - 3.1f * s, y - 3.1f * s, x + 3.1f * s, y + 3.1f * s}, 1.1f * s, ink);
             }
         }
     }
@@ -532,6 +537,9 @@ class MenuBar {
         }
         closeMenu();
         switch (i - (int)m_titles.size()) {
+            case kStop:
+                shots::StopRecording();
+                break;
             case kTray:
                 showTray();
                 break;
@@ -621,6 +629,13 @@ class MenuBar {
     void SetWeather(const weather::Report& now) {
         report = now;
         m_layout = true;
+    }
+    bool recording = false;  // There's a button to stop it.
+    void SetRecording(bool on) {
+        if (recording != on) {
+            recording = on;
+            m_layout = true;
+        }
     }
     bool news = false;  // A dot next to the clock.
     void SetNews(bool on) {

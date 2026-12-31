@@ -3,6 +3,7 @@
 #pragma once
 #include "../core/focus.h"
 #include "../core/night_light.h"
+#include "../shots/open.h"
 #include "../widgets/cover_art.h"
 #include "controls.h"
 #include "panel.h"
@@ -650,8 +651,8 @@ class ControlCenter : public Panel {
             case kNight: openQuick(quick::kNight); return;
             case kOverview: Then([this] { openOverview ? openOverview() : windows::Keys({VK_LWIN, VK_TAB}); }); break;
             case kScreens: openQuick(quick::kScreens); return;
-            case kShot: Then([] { windows::Keys({VK_LWIN, VK_SHIFT, 'S'}); }); break;
-            case kRecord: Then([] { windows::Keys({VK_LWIN, VK_SHIFT, 'R'}); }); break;
+            case kShot: Then([] { shots::Open(L"bar"); }); break;
+            case kRecord: Then([] { shots::Open(L"record"); }); break;
             case kFocus:
                 if (m_sound.focus < 0 || !OnSign(part, x)) {
                     openQuick(quick::kFocus);

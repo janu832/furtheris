@@ -10,6 +10,7 @@
 #include "inside/host.h"
 #include "shell/render_test.h"
 #include "setup/wizard.h"
+#include "shots/shots.h"
 #include "shell/shell.h"
 
 // Ends another one, also an older version, so that a new one just works.
@@ -179,6 +180,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (apps::IsApp(mode)) {
         OleInitialize(nullptr);
         result = apps::Run(mode, std::vector<std::wstring>(argv + 2, argv + argc));
+        OleUninitialize();
+    } else if (mode == L"--capture") {
+        g_testDraw = g_studio && !g_film;
+        OleInitialize(nullptr);  // For dragging the picture into other programs.
+        result = shots::Run(argc > 2 ? argv[2] : L"bar");
         OleUninitialize();
     } else if (mode == L"--setup" || mode == L"--update" || mode == L"--uninstall") {
         g_settings.Load();

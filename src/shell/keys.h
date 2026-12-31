@@ -5,12 +5,13 @@
 #include <thread>
 
 #include "../core/join.h"
+#include "../shots/open.h"
 #include "taskbar.h"
 
 class WinKeys {
    public:
     struct Wanted {
-        bool files = false, system = false, start = false, notes = false, clips = false, windows = false, tabs = false, look = false, widgets = false;
+        bool files = false, system = false, start = false, notes = false, clips = false, windows = false, tabs = false, look = false, widgets = false, shots = false;
         bool pose = false;  // Told right before Windows takes a screenshot.
         HWND shell = nullptr;
     };
@@ -20,8 +21,8 @@ class WinKeys {
     void Set(const Wanted& w) {
         s_shell = w.shell;
         s_pose = w.pose ? w.shell : nullptr;
-        s_files = w.files, s_system = w.system, s_start = w.start, s_notes = w.notes, s_clips = w.clips, s_windows = w.windows, s_tabs = w.tabs, s_look = w.look, s_widgets = w.widgets;
-        const bool on = w.files || w.system || w.start || w.notes || w.clips || w.windows || w.tabs || w.look || w.widgets || w.pose;
+        s_files = w.files, s_system = w.system, s_start = w.start, s_notes = w.notes, s_clips = w.clips, s_windows = w.windows, s_tabs = w.tabs, s_look = w.look, s_widgets = w.widgets, s_shots = w.shots;
+        const bool on = w.files || w.system || w.start || w.notes || w.clips || w.windows || w.tabs || w.look || w.widgets || w.shots || w.pose;
         if (on == m_thread.joinable()) {
             return;
         }
@@ -36,7 +37,10 @@ class WinKeys {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
                 HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, Hook, GetModuleHandleW(nullptr), 0);
                 while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-                    if (msg.message == WM_APP) {
+                    if (msg.message == WM_APP + 1) {
+                        static constexpr PCWSTR what[] = {L"bar", L"record", L"screen", L"part"};
+                        shots::Open(what[msg.wParam & 3]);
+                    } else if (msg.message == WM_APP) {
                         taskbar::Start(msg.wParam == 'E' ? L"--files" : L"--system");
                     }
                 }
@@ -88,6 +92,23 @@ class WinKeys {
         info.cbSize = sizeof(info);
         name[0] = 0;
         return GetGUIThreadInfo(GetWindowThreadProcessId(window, nullptr), &info) && info.hwndFocus && GetClassNameW(info.hwndFocus, name, ARRAYSIZE(name)) && wcscmp(name, L"SysListView32") == 0;
+    }
+
+    // Which of the screenshots a key is for, with what's held right now: 0 the bar, 1 a
+    // recording, 2 all of the screen, 3 a part. The numbers are those of a Mac.
+    static int ShotOf(DWORD key) {
+        auto down = [](int k) { return GetAsyncKeyState(k) < 0; };
+        const bool windows = down(VK_LWIN) || down(VK_RWIN), shift = down(VK_SHIFT);
+        if (down(VK_CONTROL) || down(VK_MENU)) {
+            return -1;
+        }
+        if (key == VK_SNAPSHOT) {
+            return shift ? -1 : windows ? 2 : 0;
+        }
+        if (!windows || !shift) {
+            return -1;
+        }
+        return key == 'S' || key == '4' ? 3 : key == 'R' ? 1 : key == '3' ? 2 : key == '5' ? 0 : -1;
     }
 
     static LRESULT CALLBACK Hook(int code, WPARAM wParam, LPARAM lParam) {
@@ -147,6 +168,15 @@ class WinKeys {
             Send({{kLook, false}, {kLook, true}});
             return 1;
         }
+        if (const int shot = s_shots ? ShotOf(key->vkCode) : -1; shot >= 0 && pressed) {
+            alone = 0;
+            if (swallowed != key->vkCode) {
+                swallowed = key->vkCode;
+                PostThreadMessageW(GetCurrentThreadId(), WM_APP + 1, shot, 0);
+                Send({{0xE8, false}, {0xE8, true}});  // Or letting go of the Windows key opens Start.
+            }
+            return 1;
+        }
         if (pressed) {
             alone = 0;
             const bool cut = (key->vkCode == 'S' || key->vkCode == 'R') && down(VK_SHIFT) && (down(VK_LWIN) || down(VK_RWIN));
@@ -182,7 +212,7 @@ class WinKeys {
         return CallNextHookEx(nullptr, code, wParam, lParam);
     }
 
-    static inline std::atomic<bool> s_files = false, s_system = false;
+    static inline std::atomic<bool> s_files = false, s_system = false, s_shots = false;
     std::thread m_thread;
     std::atomic<DWORD> m_id = 0;
 };

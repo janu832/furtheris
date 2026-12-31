@@ -77,6 +77,7 @@ struct Settings {
     bool clips = true;        // Keeps what was copied, for Win+V and the search.
     int corners[4] = {};      // What the corners of the screen do, see hot_corners::Action.
     bool frames = true;    // Title bars of our own on other apps' windows.
+    bool shots = true;     // Our screenshots and recordings, with the shortcuts of those of Windows.
 
     static std::wstring Path() {
         return DataFolder() + L"\\settings.ini";
@@ -125,6 +126,7 @@ struct Settings {
         f(L"hidetaskbar", s.hideTaskbar, 0, 1);
         f(L"inscreenshots", s.inScreenshots, 0, 2);
         f(L"frames", s.frames, 0, 1);
+        f(L"shots", s.shots, 0, 1);
         f(L"language", s.language, 0, 2);
         f(L"search", s.search, 0, 1);
         f(L"explorer", s.explorer, 0, 1);
@@ -203,6 +205,12 @@ inline void Settings::Apply() const {
     g_language = language;
     g_accent = accent;
     g_dark = theme == 2 || (theme == 0 && DarkTheme());
+}
+
+// While we record the screen ourselves, what's seen in screenshots is on it too.
+inline std::atomic<bool> g_recording = false;
+inline int SeenByOthers() {
+    return g_settings.inScreenshots == 1 && g_recording ? 2 : g_settings.inScreenshots;
 }
 
 inline bool IsDark() {

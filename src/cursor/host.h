@@ -108,7 +108,7 @@ class Host {
    private:
     static void Post(UINT message) {
         if (HWND window = FindWindowW(kWindow, nullptr)) {
-            PostMessageW(window, message, 0, 0);
+            PostMessageW(window, message, g_recording, 0);
         }
     }
 

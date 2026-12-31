@@ -484,7 +484,7 @@ class Shell {
 
     void ApplyAffinity() {
         m_canCapture = true;
-        const bool seen = g_settings.inScreenshots == 2 || m_posing;
+        const bool seen = SeenByOthers() == 2 || m_posing;
         for (HWND window : Glass()) {
             // Without this, the glass would capture and refract itself. If it
             // can't be done, there's the wallpaper behind the glass.
@@ -509,7 +509,7 @@ class Shell {
             return;
         }
         std::vector<HWND> all;
-        if (g_settings.inScreenshots == 2) {
+        if (SeenByOthers() == 2) {
             for (HWND window : Glass()) {
                 if (window) {
                     all.push_back(window);
@@ -528,7 +528,7 @@ class Shell {
     // For a screenshot, our windows can be seen for a while. Meanwhile the glass
     // keeps the last picture of what's behind it.
     void Pose() {
-        if (g_settings.inScreenshots != 1) {
+        if (SeenByOthers() != 1) {
             return;
         }
         m_poseUntil = Seconds() + 3.5;
@@ -539,11 +539,44 @@ class Shell {
             DwmFlush();
         }
     }
+    // Our recording of the screen has begun, or it's over (null). Our windows are on it
+    // like in a screenshot, but for as long as it takes.
+    void SetRecording(HWND recorder) {
+        if (recorder == m_recorder) {
+            return;
+        }
+        m_recorder = recorder;
+        g_recording = recorder != nullptr;
+        m_bar.SetRecording(g_recording);
+        if (recorder) {
+            IslandCard card;
+            card.id = L"recording";
+            card.rank = IslandCard::kShot;
+            card.title = T(L"Nagrywanie ekranu");
+            card.since = Seconds();
+            card.seconds = 3;
+            card.shrinks = true;
+            card.buttons = {{L"", false, IslandCard::kStop, true}};
+            card.onButton = [](int) { shots::StopRecording(); };
+            m_island.SetCard(card);
+        } else {
+            m_island.RemoveCard(L"recording");
+        }
+        if (g_settings.inScreenshots == 1) {
+            m_posing = false;
+            ApplyAffinity();
+            TakeKeys();
+            m_glassCursor.SettingsChanged();
+        }
+    }
     void KeepPose(double now) {
+        if (m_recorder && !IsWindow(m_recorder)) {
+            SetRecording(nullptr);  // It ended without a word.
+        }
         if (now >= m_snippingAt) {
             m_snippingAt = now + 0.3;
             // Its button takes one without any key.
-            if (g_settings.inScreenshots == 1 && !m_fullscreen && windows::IsSnipping(GetForegroundWindow())) {
+            if (g_settings.inScreenshots == 1 && !m_fullscreen && windows::IsSnipping(GetForegroundWindow()) && windows::ClassOf(GetForegroundWindow()) != shots::kBarClass) {
                 Pose();
             }
         }
@@ -1622,7 +1655,7 @@ class Shell {
         // A game that has the screen for itself gets all but the Windows key as usual.
         const bool desktop = !m_fullscreen, shared = desktop || !m_alone;
         m_keys.Set({.files = s.files, .system = s.system, .start = s.launchpad, .notes = s.notifications && shared, .clips = s.clips && shared, .windows = s.overview && shared,
-                    .tabs = s.tabs && shared, .look = s.ownApps && desktop, .widgets = s.gallery && shared, .pose = s.inScreenshots == 1 && desktop && !g_testDraw, .shell = m_input});
+                    .tabs = s.tabs && shared, .look = s.ownApps && desktop, .widgets = s.gallery && shared, .shots = s.shots && shared, .pose = SeenByOthers() == 1 && desktop && !g_testDraw, .shell = m_input});
     }
 
     void InvalidateAll() {
@@ -1680,7 +1713,7 @@ class Shell {
             m_frames.corners = s.ownBars;
             m_frames.Refresh();
         }
-        if (s.ownApps != m_was.ownApps || s.clips != m_was.clips || s.overview != m_was.overview || (s.tabs != 0) != (m_was.tabs != 0) || s.launchpad != m_was.launchpad || s.notifications != m_was.notifications || s.search != m_was.search || s.files != m_was.files || s.system != m_was.system) {
+        if (s.ownApps != m_was.ownApps || s.clips != m_was.clips || s.overview != m_was.overview || (s.tabs != 0) != (m_was.tabs != 0) || s.launchpad != m_was.launchpad || s.notifications != m_was.notifications || s.search != m_was.search || s.files != m_was.files || s.system != m_was.system || s.shots != m_was.shots) {
             SetShortcuts();
         }
         if (s.cursorStyle != m_was.cursorStyle || s.cursorSize != m_was.cursorSize || s.cursorBlur != m_was.cursorBlur) {
@@ -1806,6 +1839,12 @@ class Shell {
             m_sideSpace.Forget();
             m_spaceAt = Seconds() + 1.5;
             m_trayTryAt = Seconds() + 6;  // After it has given the space.
+            return 0;
+        }
+        if (message == shots::RecordingMessage() && message) {
+            if (wParam || (HWND)lParam == m_recorder) {
+                SetRecording(wParam ? (HWND)lParam : nullptr);
+            }
             return 0;
         }
         switch (message) {
@@ -3195,7 +3234,7 @@ class Shell {
         m_smooth.Mark(Evenness::kStep);
         const bool drawClock = m_clock.Step(dt), drawMusic = m_music.Step(dt), drawIsland = m_island.Step(dt), drawCards = m_cards.Step(dt, m_ringer, m_status.Get());
 
-        m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray || drawPods || drawBluetooth || drawAir || drawTransfer;
+        m_moving = m_dirty || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawTabs || drawBanner || drawWindows || drawGallery || drawFolder || drawMessage || drawTray || drawQuick || drawPods || drawBluetooth || drawAir || drawTransfer;
         m_smooth.Mark(Evenness::kWidgets);
         KeepPose(now);
         LookPast();  // Some windows are only made when they're needed.
@@ -3345,7 +3384,7 @@ class Shell {
                 m_settingsWindow.cursorOther = m_glassCursor.other;
                 // It can't see our windows by itself when they're left out of captures.
                 m_cursorWindow = FindWindowW(L"FurtherisCursor", nullptr);  // It may have been started again.
-                const bool share = m_canCapture && !m_posing && g_settings.inScreenshots != 2 && m_glassCursor.IsRunning();
+                const bool share = m_canCapture && !m_posing && SeenByOthers() != 2 && m_glassCursor.IsRunning();
                 if (share != pictures::g_wanted) {
                     pictures::g_wanted = share;
                     InvalidateAll();
@@ -3857,6 +3896,7 @@ class Shell {
     int m_spaceTries = 0;
     double m_takeAt = 0;
     bool m_spaceTaken = false;
+    HWND m_recorder = nullptr;  // Who records the screen right now.
     double m_spaceLookAt = 0, m_poseUntil = 0, m_posedAt = 0, m_captureAt = 0, m_snippingAt = 0;
     std::wstring m_previewKey;
     double m_previewSince = 0, m_previewSeen = 0, m_previewBlockedUntil = 0;

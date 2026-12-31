@@ -663,7 +663,7 @@ class Overlay {
 
     // The glass mustn't capture and refract itself: either nobody can, or it looks past itself.
     bool Exclude() {
-        const bool seen = g_settings.inScreenshots == 2;
+        const bool seen = SeenByOthers() == 2;
         if (m_renderer) {
             for (auto& screen : m_renderer->screens) {
                 screen->LookPast(seen ? std::vector<HWND>{m_window} : std::vector<HWND>{});
@@ -691,6 +691,7 @@ class Overlay {
             case WM_NCHITTEST:
                 return HTTRANSPARENT;
             case WM_APP + 1:
+                g_recording = wParam != 0;
                 self->m_settingsChanged = true;
                 return 0;
             case WM_APP + 2:
@@ -965,7 +966,7 @@ class Overlay {
         if (!g_asleep && (visible || m_motion.opacity > 0)) {
             const RECT around = Renderer::Area(cursor, std::max(scale, m_motion.size.x));
             redraw |= m_renderer->Capture(around, GetTickCount64() - m_movedAt > 150);
-            if (g_settings.inScreenshots != 2) {
+            if (SeenByOthers() != 2) {
                 redraw |= m_renderer->FindPictures(around);
             } else {
                 m_renderer->ForgetPictures();  // It sees them itself.
@@ -1037,7 +1038,7 @@ class Overlay {
         // normal one back, so that it doesn't flash when it's shown again.
         // Over an app's own cursor they can stay empty, as none of them is shown.
         const bool foreign = known && showing && shape == Shape::Count;
-        m_systemCursor.Blank(g_settings.inScreenshots == 2 && !lens && (glass || (foreign && m_systemCursor.IsBlanked())));
+        m_systemCursor.Blank(SeenByOthers() == 2 && !lens && (glass || (foreign && m_systemCursor.IsBlanked())));
         m_systemCursor.SetHidden(glass && !lens);
     }
 
