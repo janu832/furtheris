@@ -343,32 +343,30 @@ class MenuBar {
             m_titles.push_back({T(L"Okno"), [target] { return WindowMenu(target); }});
         }
 
-        // From the right, as what's there must always fit.
+        // From the right. On a narrow screen some are left out, as they'd be under the island.
         m_items.assign(m_titles.size() + kParts + m_pins.size(), {});
+        float width[kParts]{};
+        width[kClock] = Ui::Width(m_clock, 13 * s, true) + (news ? 32 : 20) * s;
+        width[kControls] = 32 * s, width[kNetwork] = 32 * s, width[kSound] = 34 * s, width[kSearch] = 30 * s, width[kTray] = 28 * s;
+        width[kBattery] = m_status.battery >= 0 ? 34 * s : 0;
+        width[kLanguage] = g_settings.keySign && !m_language.empty() ? 34 * s : 0;
+        width[kWeather] = g_settings.weatherSign && report ? Ui::Width(weather::Degrees(report.temperature), 13 * s, true) + 36 * s : 0;
+        width[kMic] = g_settings.micSign && !m_status.microphone.empty() ? 42 * s : 0;
+        float room = m_free > 0 ? m_size.cx / 2.0f - (m_free / 2 + 16) * s : m_size.cx * 0.7f;
+        for (Part part : {kClock, kControls, kTray, kMic, kBattery, kNetwork, kSound, kSearch, kLanguage, kWeather}) {
+            if (width[part] > room && part != kClock && part != kControls && part != kTray) {
+                width[part] = 0;
+            }
+            room -= width[part];
+        }
         float x = m_size.cx - 8 * s;
-        auto put = [&](Part part, float width) {
-            Item& item = m_items[m_titles.size() + part];
-            item.right = x;
-            item.left = x -= width;
-        };
-        put(kClock, Ui::Width(m_clock, 13 * s, true) + (news ? 32 : 20) * s);
-        put(kControls, 32 * s);
-        if (m_status.battery >= 0) {
-            put(kBattery, 34 * s);
+        for (Part part : {kClock, kControls, kBattery, kNetwork, kSound, kLanguage, kSearch, kWeather, kMic, kTray}) {
+            if (width[part] > 0) {
+                Item& item = m_items[m_titles.size() + part];
+                item.right = x;
+                item.left = x -= width[part];
+            }
         }
-        put(kNetwork, 32 * s);
-        put(kSound, 34 * s);
-        if (g_settings.keySign && !m_language.empty()) {
-            put(kLanguage, 34 * s);
-        }
-        put(kSearch, 30 * s);
-        if (g_settings.weatherSign && report) {
-            put(kWeather, Ui::Width(weather::Degrees(report.temperature), 13 * s, true) + 36 * s);
-        }
-        if (g_settings.micSign && !m_status.microphone.empty()) {
-            put(kMic, 42 * s);
-        }
-        put(kTray, 28 * s);
         if (g_film) {
             SetPropW(m_window, L"Tray", (HANDLE)(INT_PTR)(x + 14 * s));  // For the mouse of the film.
             const Item& quick = m_items[m_titles.size() + kControls];

@@ -733,7 +733,7 @@ class AppWindow {
         const int h = std::min((int)(height * m_scale), (int)(work.bottom - work.top) * 9 / 10);
         // Not exactly above another window of ours.
         const int step = FindWindowW(className, nullptr) ? (int)(GetTickCount() / 1000 % 5 + 1) * (int)(22 * m_scale) : 0;
-        const int x = work.left + (work.right - work.left - w) / 2 + step, y = work.top + (work.bottom - work.top - h) / 3 + step;
+        const int x = work.left + (work.right - work.left - w) / 2 + std::min(step, (int)(work.right - work.left - w) / 2), y = work.top + (work.bottom - work.top - h) / 3 + std::min(step, (int)(work.bottom - work.top - h) / 3);
         m_window = CreateWindowExW(WS_EX_ACCEPTFILES | WS_EX_NOREDIRECTIONBITMAP, className, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, w, h, nullptr, nullptr,
                                    wc.hInstance, this);
         if (!m_window) {
@@ -1131,9 +1131,14 @@ class AppWindow {
             }
             case WM_ERASEBKGND:
                 return 1;
-            case WM_GETMINMAXINFO:
-                ((MINMAXINFO*)lParam)->ptMinTrackSize = {(LONG)(LeastSize().x * m_scale), (LONG)(LeastSize().y * m_scale)};
+            case WM_GETMINMAXINFO: {
+                // Never more than a small screen has.
+                MONITORINFO mi{};
+                mi.cbSize = sizeof(mi);
+                GetMonitorInfoW(MonitorFromWindow(m_window, MONITOR_DEFAULTTONEAREST), &mi);
+                ((MINMAXINFO*)lParam)->ptMinTrackSize = {std::min((LONG)(LeastSize().x * m_scale), mi.rcWork.right - mi.rcWork.left), std::min((LONG)(LeastSize().y * m_scale), mi.rcWork.bottom - mi.rcWork.top)};
                 return 0;
+            }
             case WM_SIZE:
                 if (wParam == SIZE_MINIMIZED && m_surface) {
                     m_surface->Sleep();

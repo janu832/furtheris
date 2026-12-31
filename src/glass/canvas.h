@@ -281,6 +281,7 @@ class Canvas {
             return false;
         }
         context->SetTarget(target.Get());
+        context->SetDpi(96, 96);  // It's shared, and the last one may have drawn in another scale.
         context->BeginDraw();
         const D2D1_MATRIX_3X2_F straight{{{1, 0, 0, 1, 0, 0}}};
         context->SetTransform(&straight);

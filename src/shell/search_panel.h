@@ -43,9 +43,9 @@ class SearchPanel : public Panel {
         m_found.clear();
         m_first = m_hot = 0;
         m_blinkAt = Seconds();
-        const float s = scale, width = std::min(640 * s, screen.right - screen.left - 40 * s);
+        const float high = (float)(screen.bottom - screen.top), s = scale * Fitting((kTop + kRows * kRow + 14) * scale, high * 0.82f - 8 * scale), width = std::min(640 * s, screen.right - screen.left - 40 * s);
         m_hovered = -1;
-        Show((screen.left + screen.right - width) / 2, screen.top + (screen.bottom - screen.top) * 0.18f, width, kTop * s, (kTop + kRows * kRow + 14) * s, s, back);
+        Show((screen.left + screen.right - width) / 2, screen.top + high * 0.18f, width, kTop * s, (kTop + kRows * kRow + 14) * s, s, back);
         if (m_filter != kAll) {
             Search();
         }

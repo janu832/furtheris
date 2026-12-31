@@ -29,12 +29,15 @@ class ControlCenter : public Panel {
         m_song = m_music.Get();
         m_serial = m_music.Serial();
         m_scale = scale;
-        const float width = kWidth * scale, right = std::min(x, screen.right - 12 * scale);
         m_hot = m_down = 0;
         m_editing = false;
         m_moving = kNone;
         m_order = ReadOrder(ReadFileText(OrderFile()));
         m_after = nullptr;
+        // All of it fits, also on a low screen.
+        scale *= Fitting(Arrange(), screen.bottom - y - 8 * scale);
+        m_scale = scale;
+        const float width = kWidth * scale, right = std::min(x, screen.right - 12 * scale);
         Show(std::max(right - width, screen.left + 12 * scale), y, width, Arrange(), 860 * scale, scale, back);
         Arrange();
         Settle(true);

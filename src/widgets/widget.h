@@ -66,8 +66,7 @@ class DesktopWidget {
     }
 
     void Place(const RECT& screen, float scale) {
-        m_screen = screen;
-        m_scale = scale;
+        SetScreen(screen, scale);
         m_moved = true;
     }
 
@@ -175,7 +174,11 @@ class DesktopWidget {
         }, true);
     }
 
-    void SetScreen(const RECT& screen, float scale) { m_screen = screen, m_scale = scale; }
+    // Smaller on a screen where little fits, or they'd lie on each other.
+    void SetScreen(const RECT& screen, float scale) {
+        m_screen = screen;
+        m_scale = scale * std::clamp(std::min((screen.bottom - screen.top) / scale / 720, (screen.right - screen.left) / scale / 960), 0.5f, 1.0f);
+    }
     // Pulled from somewhere else, with the button that's already down.
     void Grab() {
         GetCursorPos(&m_from);

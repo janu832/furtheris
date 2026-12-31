@@ -19,7 +19,8 @@ class WidgetGallery : public Panel {
     std::function<void()> onClosed;
 
     void Open(const RECT& screen, float bottom, float scale, HWND back) {
-        const float w = std::min(kWidth * scale, screen.right - screen.left - 24 * scale), h = kHeight * scale;
+        scale *= std::min(Fitting(kWidth * scale, screen.right - screen.left - 24 * scale), Fitting(kHeight * scale, bottom - screen.top - 8 * scale));
+        const float w = kWidth * scale, h = kHeight * scale;
         m_hot = m_pressed = kNone;
         Show((screen.left + screen.right - w) / 2, std::max((float)screen.top + 8 * scale, bottom - h), w, h, h, scale, back);
     }
@@ -70,7 +71,7 @@ class WidgetGallery : public Panel {
                 left += w + 18 * s;
             }
             for (int i = 0; i < cards::kThemes; i++) {
-                f(kThemes + i, D2D_RECT_F{x + (238 + i * 88) * s, y + 390 * s, x + (326 + i * 88) * s, y + 418 * s});
+                f(kThemes + i, D2D_RECT_F{x + (238 + i * 100) * s, y + 390 * s, x + (338 + i * 100) * s, y + 418 * s});
             }
         } else {
             const int across = m_chosen ? 4 : 2, count = m_chosen ? (int)music_face::kLooks : (int)clock_face::kLooks;

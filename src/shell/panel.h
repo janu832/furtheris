@@ -190,6 +190,8 @@ class Panel {
 
     // `x` and `y` are of the glass, `most` is the height that it can grow to.
     // Without `take`, it leaves the keyboard to the window that has it.
+    // How much smaller something has to be for the room that's there.
+    static float Fitting(float size, float room) { return std::clamp(room / std::max(size, 1.0f), 0.5f, 1.0f); }
     void Show(float x, float y, float width, float height, float most, float scale, HWND back, bool take = true) {
         m_scale = scale;
         if (back) {

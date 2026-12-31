@@ -53,6 +53,7 @@ class TrayPanel : public Panel {
         m_field.Set(L"");
         m_field.placeholder = T(L"Dodaj aplikację do paska");
         m_typedAt = Seconds();
+        m_most = std::clamp((int)((screen.bottom - y - 8 * scale) / scale - 74 - kField) / (int)kRow, 4, kMost);
         Fill();
         const float w = kWidth * scale;
         Show(std::clamp(x - w / 2, screen.left + 10 * scale, screen.right - w - 10 * scale), y, w, High(), (kRow * kMost + 74 + kField) * scale, scale, back);
@@ -280,7 +281,7 @@ class TrayPanel : public Panel {
         Repaint();
     }
 
-    int Count() const { return std::min((int)m_rows.size(), kMost); }
+    int Count() const { return std::min((int)m_rows.size(), m_most); }
     float High() const { return (std::max(1, Count()) * kRow + 16 + 9 + kRow + kField) * m_scale; }
     D2D_RECT_F Field() const {
         const D2D_RECT_F in = Inside();
@@ -337,5 +338,5 @@ class TrayPanel : public Panel {
     double m_typedAt = 0, m_fillAt = 0;
     bool m_onPin = false, m_downPin = false, m_blink = true;
     unsigned m_serial = 0, m_appSerial = 0;
-    int m_hot = kNone, m_down = kNone;
+    int m_hot = kNone, m_down = kNone, m_most = kMost;
 };
