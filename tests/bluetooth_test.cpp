@@ -69,6 +69,20 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(!t.Now().model);
     }
     {
+        // As it was heard on a real computer: a case is opened next to others that are worn all the time.
+        const uint8_t worn[] = {0x07, 0x19, 0x01, 0x0A, 0x20, 0x02, 0x03, 0x80, 0x05, 0x0F, 0x44}, opened[] = {0x07, 0x19, 0x01, 0x0E, 0x20, 0x75, 0xAA, 0xB3, 0x31, 0x00, 0x04};
+        Packet max, pro;
+        CHECK(Read(worn, 11, max) && Read(opened, 11, pro) && !max.open && pro.open);
+        Tracker t;
+        for (double at = 1; at < 6; at += 0.3) t.Take(max, -46, at);
+        CHECK(t.Now().model == 0x200A && t.Now().OneBattery() && t.Now().Lowest() == 30 && !t.TakeOpened());
+        t.Take(pro, -36, 6);
+        CHECK(t.Now().model == 0x200E && t.TakeOpened());
+        t.Take(max, -46, 6.3);
+        CHECK(t.Now().model == 0x200E && t.Now().open && !t.TakeOpened());
+        CHECK(t.Now().left == (Battery{100, true}) && t.Now().right == (Battery{100, true}) && t.Now().box == (Battery{30, false}));
+    }
+    {
         Tracker t;
         t.paired = {0x2014};
         const Packet mine = Of(0x2014, 0x24, 0x88, 0x05, 0x31), other = Of(0x200F, 0x24, 0x22, 0x01, 0x31);

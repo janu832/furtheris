@@ -103,6 +103,9 @@ inline bool Read(const uint8_t* data, size_t size, Packet& out) {
     const Battery own = level(pods & 15, more & 0x10), other = level(pods >> 4, more & 0x20);
     out.left = out.fromLeft ? own : other, out.right = out.fromLeft ? other : own;
     out.box = level(more & 15, more & 0x40);
+    if (Of(out.model).shape == Shape::kMax) {
+        out.left = out.right = own, out.box = {};  // They have one battery, and say 0 for the rest.
+    }
     const bool ownEar = status & 0x02, otherEar = status & 0x08;
     out.leftInEar = out.fromLeft ? ownEar : otherEar, out.rightInEar = out.fromLeft ? otherEar : ownEar;
     out.inCase = status & 0x44;
@@ -148,8 +151,10 @@ class Tracker {
         }
         const bool same = m_seen.model == p.model;
         if (m_seen.model && !same) {
-            // Mine come before others. Otherwise the ones that were there first stay.
-            if (!(mine && !m_seen.mine) && !(now - m_at > kGone && mine == m_seen.mine)) {
+            // Mine come before others. Otherwise the ones that were there first stay, unless
+            // a case is opened: headphones that someone wears are heard all the time.
+            const bool opened = p.open && !m_seen.open;
+            if (!(mine && !m_seen.mine) && !((opened || now - m_at > kGone) && mine == m_seen.mine)) {
                 return;
             }
         }
