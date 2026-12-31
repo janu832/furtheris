@@ -64,11 +64,11 @@ class PodsArt {
         static Shared* const shared = new Shared;  // The thread may outlive everything else.
         return *shared;
     }
-    // AirPods Pro have pictures in the .exe, unless it was built without them.
+    // AirPods Pro and Max have pictures in the .exe, unless it was built without them.
     static airpods_art::Image Make(const Wanted& one) {
-        if (one.shape == airpods::Shape::kPro) {
-            const int inner = (int)std::lround(one.size * 0.82f), off = (one.size - inner) / 2;
-            const std::vector<uint32_t> found = icon_set::Read(one.what == airpods_art::What::kCase ? 400 : 401, inner);
+        if (const bool max = one.shape == airpods::Shape::kMax; max || one.shape == airpods::Shape::kPro) {
+            const int inner = (int)std::lround(one.size * (max ? 0.92f : 0.82f)), off = (one.size - inner) / 2;
+            const std::vector<uint32_t> found = icon_set::Read(max ? 402 : one.what == airpods_art::What::kCase ? 400 : 401, inner);
             if (!found.empty()) {
                 airpods_art::Image image{one.size, one.size, std::vector<uint32_t>((size_t)one.size * one.size)};
                 for (int y = 0; y < inner; y++) {

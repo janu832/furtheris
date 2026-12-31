@@ -15,7 +15,7 @@ python3 -m ziglang c++ -target x86_64-windows.win11_zn-gnu -std=c++23 -O2 -g0 -s
   n=300
   [ -n "$OWN_ICONS" ] || for f in $(ls res/icons/*.png 2>/dev/null | LC_ALL=C sort); do echo "$n RCDATA \"$(echo "$f" | sed 's#^res/##')\""; n=$((n + 1)); done
   n=400
-  [ -n "$OWN_ICONS" ] || for f in case pods; do [ ! -f res/icons/airpods/$f.png ] || echo "$n RCDATA \"icons/airpods/$f.png\""; n=$((n + 1)); done
+  [ -n "$OWN_ICONS" ] || for f in case pods max; do [ ! -f res/icons/airpods/$f.png ] || echo "$n RCDATA \"icons/airpods/$f.png\""; n=$((n + 1)); done
 } > res/icons.rc
 python3 -m ziglang rc -fo build/furtheris.res -- res/furtheris.rc
 python3 -m ziglang c++ -target x86_64-windows.win11_zn-gnu -std=c++23 -O2 -g0 -s -municode \
