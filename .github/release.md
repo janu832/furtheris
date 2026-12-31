@@ -11,7 +11,7 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 **Fixed**
 - The still picture of a window could stay over a game or an app that fills the screen
 - A song that's repeated made its time stop on the island and in the music widget
-- On small screens (1366×768, 1440×1080, 1280×1024 or with a large scale) text in the panels could get the wrong size after the settings were open. Panels, widgets and windows now fit there, and icons in the menu bar don't go under the island
+- On small screens (1366×768, 1440×1080, 1280×1024 or with a large scale) text in the panels could get the wrong size after the settings were open. Panels, widgets and windows now fit there, and icons in the menu bar don't go under the island. The open settings follow a change of the resolution
 - Deleting a picture in the viewer or a file from a folder in the dock asks first where there's no recycle bin, such as on a USB stick
 - One missing file no longer cancels copying or deleting all the others
 - A window that once filled the screen can go to the side again
