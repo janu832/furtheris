@@ -2,24 +2,21 @@
 
 Open `Furtheris.exe`. It asks about every change, and all of them can be undone. Over an older version, it only updates.
 
-**Fixed**
-- With windows on the side, a window that was put there before Furtheris had made room for them came back in another place than its picture, which was seen as a short flicker
-- The cover over a window that comes back no longer goes away too early
-- A window that comes back from the side is exactly where it was, also when it was snapped to an edge
-- Its last picture stays until the app has drawn itself again, so that it isn't seen waking up
-- With windows on the side, choosing or saving a file no longer sends away the app that asked for it. If that app is minimized meanwhile, the choice waits and comes back with it
-- The search (Alt+Space) no longer stutters while results come in
-- A game that fills the screen gets Alt+Space itself. Over a film in a browser it still opens the search
-- The gallery of widgets, some widgets and a chart were still blue
-- With widgets on the desktop, Furtheris kept its memory on the graphics card during games. Now games get it back
-- World clocks have an edge where their face has the color of the card
+**New**
+- Seven theme colors, in the settings under Appearance. Open windows change at once
+- The website is also in Polish
 
-**Lighter**
-- While the screen is off or the computer is locked, Furtheris does nearly nothing. Alarms still ring
-- While a film plays and nobody moves anything, the glass looks at the whole screen five times less often
-- A clock with seconds or a preview on the side no longer makes the glass look at the whole screen again and again
-- Everything written and every icon now shares one drawer on the graphics card, which takes less memory, and icons aren't sent to the card again for each drawing
-- Windows of our apps give back most of their memory on the graphics card while they're minimized or wait on the side
-- Apps that keep telling about their icon next to the clock don't make the menu bar draw itself again
+**Fixed**
+- The still picture of a window could stay over a game or an app that fills the screen
+- A song that's repeated made its time stop on the island and in the music widget
+- On small screens (1366×768, 1440×1080, 1280×1024 or with a large scale) text in the panels could get the wrong size after the settings were open. Panels, widgets and windows now fit there, and icons in the menu bar don't go under the island
+- Deleting a picture in the viewer or a file from a folder in the dock asks first where there's no recycle bin, such as on a USB stick
+- One missing file no longer cancels copying or deleting all the others
+- A window that once filled the screen can go to the side again
+- Clicks on the dock and on the side aren't lost while windows change, and a panel that closes doesn't take a second click
+- Reminders and timers don't ring twice
+- Notepad asks about files that were changed by another program while it was closed
+- After a wrong Wi-Fi password the settings ask for it again
+- The weather's search shows the answer to what was typed last
 
 For Windows 11 (22H2 or newer, 64-bit). The file isn't signed, so Windows may show a warning.
