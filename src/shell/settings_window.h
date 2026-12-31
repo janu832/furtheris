@@ -417,6 +417,23 @@ class SettingsWindow {
         return m_window != nullptr;
     }
 
+    // The screen has another size: all of the window stays on it.
+    void Fit() {
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        RECT r;
+        if (IsIconic(m_window) || !GetWindowRect(m_window, &r) || !GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi)) {
+            return;
+        }
+        const UINT dpi = GetDpiForWindow(m_window);
+        m_scale = ScaleFor(dpi, mi.rcWork);
+        const SIZE size = Outer(m_scale, dpi);
+        const LONG x = std::max(mi.rcWork.left, std::min(r.left, mi.rcWork.right - size.cx)), y = std::max(mi.rcWork.top, std::min(r.top, mi.rcWork.bottom - size.cy));
+        SetWindowPos(m_window, nullptr, x, y, size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
+        Layout();
+        InvalidateRect(m_window, nullptr, FALSE);
+    }
+
     void ApplyTheme() {
         BOOL dark = IsDark();
         DwmSetWindowAttribute(m_window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
@@ -568,7 +585,14 @@ class SettingsWindow {
                 OnKey(wParam);
                 return 0;
             case WM_SETTINGCHANGE:
+                if (wParam == SPI_SETWORKAREA && Seconds() < m_fitUntil) {
+                    Fit();  // The menu bar and the dock have their room again.
+                }
                 ApplyTheme();
+                return 0;
+            case WM_DISPLAYCHANGE:
+                m_fitUntil = Seconds() + 5;
+                Fit();
                 return 0;
             case WM_SIZE:
                 InvalidateRect(window, nullptr, FALSE);
@@ -1111,6 +1135,7 @@ class SettingsWindow {
     std::vector<Row> m_rows;
     const Row* m_pressed = nullptr;
     float m_scale = 1;
+    double m_fitUntil = 0;
     double m_paintedAt = 0, m_paintedWas = 0;
     bool m_showFocus = false, m_autostart = false, m_moves = false;
     Spring m_scroll;
