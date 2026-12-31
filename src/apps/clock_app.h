@@ -310,6 +310,11 @@ class ClockApp : public UiApp {
     void KeepAlarm() {
         m_new.name = m_name.text;
         m_new.on = true;
+        if (schedule::ChangedAt(schedule::Clocks::Path()) != m_changedAt) {
+            const auto cities = m_data.cities;
+            m_data.Load();  // A timer has rung meanwhile, and would do it again.
+            m_data.cities = m_data.cities.empty() ? cities : m_data.cities;
+        }
         if (m_editing < (int)m_data.alarms.size()) {
             m_data.alarms[m_editing] = m_new;
         } else {

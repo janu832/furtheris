@@ -73,7 +73,13 @@ class TrayPanel : public Panel {
         }
         // The icons of apps come one by one.
         if (host->Serial() != m_serial || (!m_field.text.empty() && apps().Serial() != m_appSerial && Seconds() > m_fillAt)) {
+            // One that comes or goes meanwhile mustn't take the click of another.
+            auto pressed = [&] { return m_down >= 0 && m_down < Count() ? m_rows[m_down].key + L"|" + m_rows[m_down].icon.launch + L"|" + NameOf(m_rows[m_down].icon) : std::wstring(); };
+            const std::wstring was = pressed();
             Fill();
+            if (m_down != kTaskbar && pressed() != was) {
+                m_down = kNone;
+            }
             Grow(High());
             Repaint();
         }

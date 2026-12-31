@@ -297,7 +297,7 @@ class Notes : public AppWindow {
                 SaveBytes(file, Utf8(tab.doc.Text(L"\n")), error);
             }
             list += Utf8(Format(L"%d\t%d\t%d\t%d\t%d\t", dirty, tab.format.encoding, tab.format.eol, tab.caret.line, tab.caret.col) +
-                         tab.path + L"\t" + tab.name) +
+                         tab.path + L"\t" + tab.name + Format(L"\t%llu", (unsigned long long)tab.time.dwHighDateTime << 32 | tab.time.dwLowDateTime)) +
                     "\n";
         }
         std::wstring error;
@@ -346,7 +346,9 @@ class Notes : public AppWindow {
                 tab->recovered = true;
                 tab->path = parts[5];
                 tab->name = parts[6];
-                tab->time = tab->path.empty() ? FILETIME{} : TimeOf(tab->path);
+                // As it was then: if another app has changed the file since, it has to be asked about.
+                const unsigned long long time = parts.size() > 7 ? _wcstoui64(parts[7].c_str(), nullptr, 10) : 0;
+                tab->time = tab->path.empty() ? FILETIME{} : time ? FILETIME{(DWORD)time, (DWORD)(time >> 32)} : TimeOf(tab->path);
                 tab->views.assign(tab->doc.Count(), {});
             }
             tab->caret = tab->anchor = tab->doc.Clamp({_wtoi(parts[3].c_str()), _wtoi(parts[4].c_str())});

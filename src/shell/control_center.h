@@ -226,7 +226,17 @@ class ControlCenter : public Panel {
             Repaint();
         }
     }
+    void KeepOrder() const {
+        std::string text;
+        for (int tile : m_order) {
+            text += std::to_string(tile) + " ";
+        }
+        WriteFileText(OrderFile(), text, false);
+    }
     void Closed() override {
+        if (std::exchange(m_editing, false)) {
+            KeepOrder();  // Also with a click next to it.
+        }
         m_controls.Stop();
         m_music.Stop();
     }
@@ -619,11 +629,7 @@ class ControlCenter : public Panel {
             case kEdit: {
                 m_editing = !m_editing;
                 if (!m_editing) {
-                    std::string text;
-                    for (int tile : m_order) {
-                        text += std::to_string(tile) + " ";
-                    }
-                    WriteFileText(OrderFile(), text, false);
+                    KeepOrder();
                 }
                 Rearrange();
                 break;

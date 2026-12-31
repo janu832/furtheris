@@ -177,6 +177,7 @@ class Panel {
     virtual float Radius() const { return 24; }
     virtual void Tick() {}
     virtual void Closed() {}
+    virtual void Dismiss() { Close(); }  // Alt+F4.
     virtual void Hidden() {}
     virtual void Down(float, float) {}
     virtual void Move(float, float, bool /*pressed*/) {}
@@ -247,13 +248,17 @@ class Panel {
         }
         auto* self = (Panel*)GetWindowLongPtrW(window, GWLP_USERDATA);
         if (message == WM_CLOSE && self) {
-            self->Close();  // Alt+F4 would end the window for good.
+            self->Dismiss();  // Alt+F4 would end the window for good.
             return 0;
         }
         return self ? self->OnMessage(window, message, wParam, lParam) : DefWindowProcW(window, message, wParam, lParam);
     }
     LRESULT OnMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
         const float x = (float)GET_X_LPARAM(lParam), y = (float)GET_Y_LPARAM(lParam);
+        // While it goes away, the second click of a double click would open the same once more.
+        if (!m_open && (message == WM_LBUTTONDOWN || message == WM_RBUTTONUP || message == WM_MOUSEWHEEL || message == WM_KEYDOWN || message == WM_CHAR)) {
+            return 0;
+        }
         switch (message) {
             case WM_LBUTTONDOWN: {
                 if (!OnGlass(x, y)) {
@@ -307,7 +312,7 @@ class Panel {
                 return 0;
             case WM_SYSKEYDOWN:
                 if (wParam == VK_F4) {
-                    Close();
+                    Dismiss();
                 }
                 return 0;
             case WM_SYSKEYUP:  // Letting go of Alt would look for a menu.

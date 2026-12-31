@@ -199,6 +199,7 @@ class MessagePanel : public Panel {
 
     void Open(messages::Message message, const RECT& screen, float scale) {
         m_message = std::move(message);
+        m_answered = false;
         m_icon = iconOf ? iconOf(m_message.owner ? m_message.owner : m_message.window) : nullptr;
         m_scale = scale;
         m_focus = m_message.first, m_hot = m_down = -1;
@@ -269,6 +270,13 @@ class MessagePanel : public Panel {
     bool KeepsOpen() const override { return true; }
     float Radius() const override { return 22; }
     bool OnGlass(float, float) const override { return true; }  // A click next to it doesn't answer.
+    // However it was closed: without an answer, the one of Windows comes back.
+    void Closed() override {
+        if (!m_answered) {
+            Leave(m_message.window);
+        }
+    }
+    void Dismiss() override { Escape(); }
     void Hidden() override {
         m_icons.Clear();
         m_icon = nullptr;
@@ -334,6 +342,7 @@ class MessagePanel : public Panel {
             return;
         }
         const messages::Message message = m_message;
+        m_answered = true;
         Close(false);
         // Like a click on it. The app may go on in front after that.
         DWORD pid = 0;
@@ -404,5 +413,6 @@ class MessagePanel : public Panel {
     HWND m_front = nullptr;
     float m_titleHigh = 0, m_textHigh = 0;
     int m_focus = 0, m_hot = -1, m_down = -1;
+    bool m_answered = false;
     bool m_beside = false, m_keys = false, m_top = true;
 };

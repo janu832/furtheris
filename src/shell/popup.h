@@ -347,6 +347,10 @@ class Popup {
 
     LRESULT OnMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
         const float x = (float)GET_X_LPARAM(lParam), y = (float)GET_Y_LPARAM(lParam);
+        // While it goes away, the second click of a double click would do the same once more.
+        if (!m_open && (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEWHEEL || message == WM_KEYDOWN)) {
+            return 0;
+        }
         switch (message) {
             case WM_MOUSEMOVE: {
                 if (m_drag >= 0) {

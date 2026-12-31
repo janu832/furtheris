@@ -12,7 +12,7 @@ class RemindersApp : public UiApp {
         Begin();
         Reload();
         m_new.placeholder = T(L"Nowe, np. „jutro 15:00 zadzwonić do mamy”");
-        Tick(1000);
+        Tick(250);
         return true;
     }
     void Again(const std::wstring&) { ToFront(); }
@@ -356,6 +356,9 @@ class RemindersApp : public UiApp {
         }
     }
     void StopEditing() {
+        if ((m_editing || m_naming) && schedule::ChangedAt(schedule::Reminders::Path()) != m_changedAt) {
+            Reload();  // One has rung meanwhile, and would ring again.
+        }
         if (const int id = std::exchange(m_editing, 0)) {
             if (auto* r = m_data.Find(id); r && (r->text != m_text.text || r->note != m_note.text)) {
                 if (m_text.text.empty()) {

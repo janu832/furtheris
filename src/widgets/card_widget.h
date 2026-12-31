@@ -284,6 +284,7 @@ class Cards {
         card.x = (was.left + full.width * m_scale / 2 - m_screen.left) * 100 / (m_screen.right - m_screen.left);
         card.y = (was.top + full.height * m_scale / 2 - m_screen.top) * 100 / (m_screen.bottom - m_screen.top);
         card.shown.clear();
+        card.lookAt = 0;  // A photo for this size, and not only in a while.
         Save();
     }
 
@@ -440,6 +441,9 @@ class Cards {
                 m_quotes.clear();
                 data.quoteLooks++;
             }
+            if (std::exchange(m_again, false)) {
+                m_quotesAt = std::min(m_quotesAt, now + 40);  // Like when Windows starts before the network does.
+            }
         }
         std::vector<std::wstring> wanted;
         std::wstring all;
@@ -471,6 +475,7 @@ class Cards {
             std::lock_guard living(alive->mutex);
             if (alive->there) {
                 std::lock_guard lock(m_mutex);
+                m_again |= found.size() < wanted.size();
                 m_quotes = std::move(found);
             }
         }).detach();
@@ -634,7 +639,7 @@ class Cards {
     Layer m_guides[2];
     RECT m_guideAt[2]{}, m_screen{0, 0, 1920, 1080}, m_free{0, 0, 1920, 1080};
     float m_line[2] = {-1, -1}, m_scale = 1;
-    bool m_guiding = false, m_paintGuide[2]{};
+    bool m_again = false, m_guiding = false, m_paintGuide[2]{};
     double m_measureAt = 0, m_quotesAt = 0;
     std::wstring m_quotesFor;
     std::map<std::wstring, stocks::Quote> m_quotes;

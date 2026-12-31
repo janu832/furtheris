@@ -429,6 +429,7 @@ class NotificationCenter : public Panel {
         }
         if (IsOpen() && m_watcher.Serial() != m_serial) {
             Take();
+            m_hot = m_down = {};  // What was pressed can have another place now.
             m_seen = notifications::Now();
             Arrange();
         }
