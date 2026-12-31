@@ -1516,7 +1516,7 @@ class Shell {
             for (const own::App& app : own::All()) {
                 for (HWND w = nullptr; app.windowClass[0] && (w = FindWindowExW(nullptr, w, app.windowClass, nullptr));) {
                     s.Save();
-                    PostMessageW(w, WM_SETTINGCHANGE, 0, 0);
+                    PostMessageW(w, kSettingsChanged, 0, 0);  // WM_SETTINGCHANGE can only be sent, not posted.
                 }
             }
         }

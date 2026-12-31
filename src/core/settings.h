@@ -2,6 +2,8 @@
 #pragma once
 #include "lang.h"
 
+inline constexpr UINT kSettingsChanged = WM_APP + 91;  // Our windows get it when the file of settings has changed.
+
 struct Settings {
     float size = 42;        // Of an icon, in pixels at 100% scaling.
     float magnify = 50;     // How much icons grow under the cursor, percent.

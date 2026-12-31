@@ -1157,6 +1157,7 @@ class AppWindow {
                 Invalidate();
                 return 0;
             }
+            case kSettingsChanged:
             case WM_SETTINGCHANGE:
                 if (m_behind) {
                     m_behind->Refresh(m_behind, m_window, kNewWallpaper);
