@@ -1958,7 +1958,8 @@ class Shell {
         far_.top += reach + m_bar.Height();
         (side == 0 ? far_.bottom : side == 1 ? far_.left : far_.right) += side == 1 ? dock : -dock;
         if (g_settings.side) {
-            far_.left = std::max(far_.left, m_screenRect.left + 2 * reach);
+            // The strip is across from a dock on the left.
+            side == 1 ? far_.right = std::min(far_.right, m_screenRect.right - 2 * reach) : far_.left = std::max(far_.left, m_screenRect.left + 2 * reach);
         }
         return !PtInRect(&far_, p);
     }
@@ -2614,7 +2615,7 @@ class Shell {
                 break;
             }
             case cards::kPhoto:
-                if (card.own.config.empty()) {
+                if (card.own.config.empty() || card.shown.empty()) {  // Nothing yet, or it's gone.
                     PickFor(card, false);
                 } else {
                     taskbar::Start(L"--view \"" + card.shown.substr(0, card.shown.find(L'|')) + L"\"");

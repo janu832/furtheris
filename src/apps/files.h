@@ -1341,6 +1341,9 @@ class Files : public FileBrowser, private IDropTarget {
         CloseEdit(true);
         const Spot spot = SpotAt(x, y);
         if (spot.kind == sPlace) {
+            if (spot.index >= (int)m_places.size()) {
+                return;  // Its disk was just taken out.
+            }
             const PlaceItem place = m_places[spot.index];
             MenuEntries m;
             MenuEntry window;
@@ -1644,7 +1647,7 @@ class Files : public FileBrowser, private IDropTarget {
         const float x = (float)p.x, y = (float)p.y;
         m_dropSpot = m_dropBin = false;
         const Spot spot = SpotAt(x, y);
-        if (spot.kind == sPlace && spot.index >= (int)m_places.size()) {
+        if ((spot.kind == sPlace && spot.index >= (int)m_places.size()) || (spot.kind == sCrumb && spot.index >= (int)m_crumbs.size())) {
             return L"";
         }
         if (spot.kind == sPlace || spot.kind == sCrumb) {

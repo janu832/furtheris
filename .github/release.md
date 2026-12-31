@@ -4,6 +4,8 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 
 **New**
 - Seven theme colors, in the settings under Appearance. Open windows change at once
+- Three new widgets: disks, the moon and the year
+- Dates like "July 1" or "14.06.2027" are understood in the countdown, the calendar and the reminders
 - The website is also in Polish
 
 **Fixed**
@@ -14,7 +16,10 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 - One missing file no longer cancels copying or deleting all the others
 - A window that once filled the screen can go to the side again
 - Clicks on the dock and on the side aren't lost while windows change, and a panel that closes doesn't take a second click
-- Reminders and timers don't ring twice
+- Reminders and timers don't ring twice, also while one of them is edited
+- Letters typed with AltGr, such as ń, don't start shortcuts in the calendar and the reminders
+- Copying works when another program holds the clipboard for a moment, and emoji aren't cut in half in text fields
+- Clicking a photo widget whose picture is gone lets you choose another one
 - Notepad asks about files that were changed by another program while it was closed
 - After a wrong Wi-Fi password the settings ask for it again
 - The weather's search shows the answer to what was typed last
