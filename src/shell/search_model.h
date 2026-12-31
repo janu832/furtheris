@@ -75,6 +75,13 @@ inline int Score(const std::wstring& name, const std::wstring& query) {
     return 0;
 }
 
+// One of our own apps comes before others that fit as well. But not when only the start of
+// one of the words it's also found by fits: "spot" is Spotify, and not the calendar with
+// its "spotkania".
+inline int OwnScore(int byName, int byWords) {
+    return std::max(byName ? byName + 30 : 0, byWords ? byWords + (byWords == 100 ? 30 : -25) : 0);
+}
+
 // Numbers with + - * / ^ ( ) and percent. Nothing if it isn't one.
 class Calculator {
    public:

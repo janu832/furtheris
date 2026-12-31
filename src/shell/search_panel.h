@@ -129,6 +129,7 @@ class SearchPanel : public Panel {
             {L"Dźwięk", L"glosnosc glosniki mikrofon sound volume speakers", L"ms-settings:sound"},
             {L"Powiadomienia", L"notifications", L"ms-settings:notifications"},
             {L"Skupienie", L"nie przeszkadzac focus do not disturb", L"ms-settings:focus"},
+            {L"Światło nocne", L"night light shift cieple kolory", L"ms-settings:nightlight"},
             {L"Zasilanie i bateria", L"uspienie power sleep battery", L"ms-settings:powersleep"},
             {L"Pamięć i dyski", L"miejsce storage disk space", L"ms-settings:storagesense"},
             {L"Wielozadaniowość", L"przyciaganie okien pulpity multitasking snap", L"ms-settings:multitasking"},
@@ -312,8 +313,8 @@ class SearchPanel : public Panel {
         for (const own::App& app : own::All()) {
             const bool on = app.command[0] && (g_settings.ownApps || (app.key == own::kSystem && g_settings.system));
             const std::wstring name = own::NameOf(app.key);
-            if (const int score = on && wanted(kApps) ? fits(name, app.words) : 0; score > 0) {
-                all.push_back({Found::Action, name, T(L"Aplikacja"), app.key, score + 30});
+            if (const int score = !on || !wanted(kApps) ? 0 : every ? 70 : search::OwnScore(search::Score(search::Plain(name), typed), WordScore(app.words, typed)); score > 0) {
+                all.push_back({Found::Action, name, T(L"Aplikacja"), app.key, score});
             }
         }
         for (auto& setting : Settings()) {

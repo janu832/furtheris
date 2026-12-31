@@ -99,6 +99,24 @@ inline bool IsDesktop(HWND window) {
     return !window || window == GetShellWindow() || name == L"Progman" || name == L"WorkerW" || (g_film && name == L"FurtherisStage");
 }
 
+// One that nobody sees, like those with which some programs only watch which app is used.
+// They can have the keyboard for a moment without anything being chosen.
+inline bool IsUnseen(HWND window) {
+    DWORD cloaked = 0;
+    DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    if (!IsWindowVisible(window) || cloaked || ClassOf(window).starts_with(L"RzMonitor") || Title(window).starts_with(L"RzMonitor")) {
+        return true;  // The last ones are of Razer Synapse.
+    }
+    if (IsIconic(window) || IsDesktop(window)) {
+        return false;
+    }
+    RECT r{};
+    BYTE alpha = 255;
+    DWORD flags = 0;
+    return !GetWindowRect(window, &r) || r.right - r.left < 2 || r.bottom - r.top < 2 || !MonitorFromRect(&r, MONITOR_DEFAULTTONULL) ||
+           (GetLayeredWindowAttributes(window, nullptr, &alpha, &flags) && (flags & LWA_ALPHA) && alpha == 0);
+}
+
 // The icons on the desktop, by the command in its own menu. Windows remembers it.
 inline bool DesktopIcons() {
     DWORD hidden = 0, size = sizeof(hidden);

@@ -1,15 +1,20 @@
 // The control center: radios, light, sound, music and tools, each on a piece of
 // glass of its own.
 #pragma once
+#include "../core/focus.h"
+#include "../core/night_light.h"
 #include "../widgets/cover_art.h"
 #include "controls.h"
 #include "panel.h"
+#include "quick_panel.h"
 #include "windows.h"
 
 class ControlCenter : public Panel {
    public:
     StatusWatcher* status = nullptr;
     std::function<void()> openSettings, openOverview;
+    std::function<void()> openBluetooth;
+    std::function<void(quick::Page)> openQuick;  // Takes the place of this one.
 
     // Its right edge is at `x`.
     void Open(float x, float y, const RECT& screen, float scale, HMONITOR monitor, HWND back) {
@@ -25,13 +30,14 @@ class ControlCenter : public Panel {
             m_music.Start();
         }
         m_state = m_controls.Get();
-        m_sound = status->Get();
+        m_sound = Sound();
         m_song = m_music.Get();
         m_serial = m_music.Serial();
         m_scale = scale;
         m_hot = m_down = 0;
         m_editing = false;
         m_moving = kNone;
+        LookAtNight(true);
         m_order = ReadOrder(ReadFileText(OrderFile()));
         m_after = nullptr;
         // All of it fits, also on a low screen.
@@ -209,10 +215,24 @@ class ControlCenter : public Panel {
         return m_sound.battery < 0 ? L"" : Format(L"%d%%", m_sound.battery) + (m_sound.charging ? T(L", ładuje się") : L"");
     }
 
+    // Do not disturb is asked for here too, as the other thread only looks now and then.
+    Status Sound() {
+        Status s = status->Get();
+        if (!g_testDraw && !g_film) {
+            if (Seconds() >= m_focusAt) {
+                m_focusAt = Seconds() + 0.25;
+                m_focus = focus::Now();
+                m_until = m_focus == 1 ? focus::Until() : 0;
+            }
+            s.focus = m_focus;
+        }
+        return s;
+    }
     void Tick() override {
         const ControlsState state = m_controls.Get();
-        const Status sound = status->Get();
+        const Status sound = Sound();
         const unsigned serial = m_music.Serial();
+        LookAtNight();
         if (state != m_state || sound != m_sound || serial != m_serial) {
             m_state = state;
             m_sound = sound;
@@ -258,7 +278,18 @@ class ControlCenter : public Panel {
     }
 
     // Lit up, like a switch that's on.
-    bool IsOn(int part) const { return part == kDark && DarkTheme(); }
+    bool IsOn(int part) const { return (part == kDark && DarkTheme()) || (part == kNight && m_night); }
+    void LookAtNight(bool now = false) {
+        if (!g_testDraw && !g_film && (now || Seconds() >= m_nightAt)) {
+            m_nightAt = Seconds() + 1;
+            if (const bool on = night_light::Get().on; on != m_night) {
+                m_night = on;
+                Repaint();
+            }
+        }
+    }
+    // The round sign of a long one is a switch, and the rest of it opens more.
+    bool OnSign(int part, float x) const { return x < m_parts[part].left + 54 * m_scale; }
 
     void Glasses(GlassPainter& painter, const Backdrops& back, const D2D_RECT_F&, bool dark, float slide, float opacity) override {
         const float s = m_scale, clear = g_settings.clearness / 100;
@@ -322,7 +353,7 @@ class ControlCenter : public Panel {
         } else {
             const bool online = m_sound.net != Status::Offline;
             pill(kNetwork, T(L"Sieć"), online ? T(L"Połączono") : T(L"Brak sieci"), online,
-                 [&](float x, float y, Color c) { glyphs::Wired(pen, x, y, 18 * s, c); });
+                 [&](float x, float y, Color c) { glyphs::Ethernet(pen, x, y, 18 * s, c); });
         }
         if (m_state.bluetooth >= 0) {
             pill(kRadio, L"Bluetooth", m_state.bluetooth ? on : off, m_state.bluetooth, [&](float x, float y, Color c) { glyphs::Bluetooth(pen, x, y, 19 * s, c); });
@@ -331,7 +362,7 @@ class ControlCenter : public Panel {
             pill(kRadio, T(L"Dźwięk"), m_sound.volume < 0 ? T(L"Brak") : m_sound.speakers, false,
                  [&](float x, float y, Color c) { glyphs::Speaker(pen, x, y, 18 * s, c, m_sound.volume, m_sound.muted); });
         }
-        pill(kFocus, T(L"Skupienie"), m_sound.focus < 0 ? L"" : m_sound.focus ? on : off, m_sound.focus == 1, [&](float x, float y, Color c) { glyphs::Moon(pen, x, y, 18 * s, c); });
+        pill(kFocus, T(L"Skupienie"), m_sound.focus < 0 ? L"" : !m_sound.focus ? off : m_until ? Format(T(L"Do %s"), quick::ClockText(m_until).c_str()) : on, m_sound.focus == 1, [&](float x, float y, Color c) { glyphs::Moon(pen, x, y, 18 * s, c); });
 
         auto round = [&](Part part, auto&& icon) {
             const D2D_RECT_F& r = m_parts[part];
@@ -593,13 +624,18 @@ class ControlCenter : public Panel {
         }
         switch (part) {
             case kNetwork:
-                if (m_state.wifi >= 0) {
+                if (m_state.wifi >= 0 && OnSign(part, x)) {
                     m_controls.Do(Controls::kWifi);
                 } else {
-                    ThenOpen(L"ms-settings:network");
+                    openQuick(quick::kWifi);
+                    return;
                 }
                 break;
             case kRadio:
+                if (m_state.bluetooth >= 0 && openBluetooth && !OnSign(part, x)) {
+                    openBluetooth();
+                    return;
+                }
                 if (m_state.bluetooth >= 0) {
                     m_controls.Do(Controls::kBluetooth);
                     break;
@@ -611,12 +647,21 @@ class ControlCenter : public Panel {
             case kNext: m_music.Do(Music::kNext); break;
             case kMute: status->ToggleMute(); break;
             case kDark: SwitchTheme(); break;
-            case kNight: ThenOpen(L"ms-settings:nightlight"); break;
+            case kNight: openQuick(quick::kNight); return;
             case kOverview: Then([this] { openOverview ? openOverview() : windows::Keys({VK_LWIN, VK_TAB}); }); break;
-            case kScreens: Then([] { windows::Keys({VK_LWIN, 'P'}); }); break;
+            case kScreens: openQuick(quick::kScreens); return;
             case kShot: Then([] { windows::Keys({VK_LWIN, VK_SHIFT, 'S'}); }); break;
             case kRecord: Then([] { windows::Keys({VK_LWIN, VK_SHIFT, 'R'}); }); break;
-            case kFocus: ThenOpen(L"ms-settings:focus"); break;
+            case kFocus:
+                if (m_sound.focus < 0 || !OnSign(part, x)) {
+                    openQuick(quick::kFocus);
+                    return;
+                }
+                if (!g_testDraw && !g_film) {
+                    focus::Set(!m_sound.focus);
+                    m_focusAt = 0;
+                }
+                break;
             case kListens: ThenOpen(L"ms-settings:privacy-microphone"); break;
             case kEnergy: ThenOpen(L"ms-settings:powersleep"); break;
             case kSettings: ThenOpen(L"ms-settings:"); break;
@@ -685,5 +730,9 @@ class ControlCenter : public Panel {
     double m_settledAt = 0, m_pulled = -1, m_trackAt = 0;
     int m_hot = kNone, m_down = kNone, m_slide = kNone;
     float m_pressX = 0;
+    bool m_night = false;
+    int m_focus = -1;
+    time_t m_until = 0;
+    double m_nightAt = 0, m_focusAt = 0;
     std::function<void()> m_after;
 };

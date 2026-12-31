@@ -2,6 +2,7 @@
 #pragma once
 #include "../core/join.h"
 #include "../core/base.h"
+#include "../core/focus.h"
 #include "listeners.h"
 
 #include <ws2ipdef.h>
@@ -222,7 +223,7 @@ class StatusWatcher {
                             Log(Format(L"Microphone: \"%s\" / \"%s\", camera: \"%s\" / \"%s\"", hears.c_str(), heard.c_str(), sees.c_str(), seen.c_str()));
                         }
                     }
-                    s.focus = g_studio ? 0 : Focus();
+                    s.focus = g_studio ? 0 : focus::Read();
                     s.net = Network();
                     SYSTEM_POWER_STATUS power;
                     s.battery = -1;
@@ -268,19 +269,6 @@ class StatusWatcher {
             }
         }
         CoUninitialize();
-    }
-
-    // What Windows calls "do not disturb". It says so to its own parts, and to
-    // everyone who knows the number of that message.
-    static int Focus() {
-        static const auto query = (LONG(WINAPI*)(const ULONGLONG*, const void*, const void*, ULONG*, void*, ULONG*))(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryWnfStateData");
-        const ULONGLONG name = 0x0D83063EA3BF1C75;  // WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED
-        ULONG stamp = 0, size = sizeof(DWORD);
-        DWORD value = 0;
-        if (!query || query(&name, nullptr, nullptr, &stamp, &value, &size) < 0 || size < sizeof(value)) {
-            return -1;
-        }
-        return value != 0;
     }
 
     static std::wstring NameOf(IMMDevice* device) {

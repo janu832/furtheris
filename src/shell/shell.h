@@ -98,6 +98,7 @@ class Shell {
         m_message.Destroy();
         m_tray.Destroy();
         m_prompt.Destroy();
+        m_quick.Destroy();
         m_music.Stop();
         m_message.Stop();
         m_guards.Stop();
@@ -153,7 +154,7 @@ class Shell {
         m_input = CreateWindowExW(ex, wc.lpszClassName, L"Furtheris", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, this);
         if (!m_window || !m_input || !m_bar.Create() || !m_island.Create() || !m_popup.Create() || !m_previews.Create() ||
             !m_search.Create(L"FurtherisSearch") || !m_center.Create(L"FurtherisControls") || !m_launchpad.Create(L"FurtherisApps") || !m_notes.Create(L"FurtherisNotifications") || !m_clock.Create() ||
-            !m_music.Create() || !m_switcher.Create(L"FurtherisSwitcher") || !m_banner.Create(L"FurtherisBanner") || !m_gallery.Create(L"FurtherisWidgets") || !m_folder.Create(L"FurtherisFolder") || !m_message.Create(L"FurtherisMessage") || !m_tray.Create(L"FurtherisTray") || !m_prompt.Create(L"FurtherisPrompt")) {
+            !m_music.Create() || !m_switcher.Create(L"FurtherisSwitcher") || !m_banner.Create(L"FurtherisBanner") || !m_gallery.Create(L"FurtherisWidgets") || !m_folder.Create(L"FurtherisFolder") || !m_message.Create(L"FurtherisMessage") || !m_tray.Create(L"FurtherisTray") || !m_prompt.Create(L"FurtherisPrompt") || !m_quick.Create(L"FurtherisQuick")) {
             Log(Format(L"CreateWindowEx: %u", GetLastError()));
             return false;
         }
@@ -177,6 +178,8 @@ class Shell {
 
         m_bar.openSearch = [this] { OpenSearch(); };
         m_bar.openControls = [this](POINT at) { OpenControls(at); };
+        m_bar.openNetwork = [this](POINT at) { OpenQuick(quick::kWifi, at); };
+        m_center.openQuick = [this](quick::Page page) { OpenQuick(page, m_controlsAt); };
         m_center.status = m_island.status = &m_status;
         m_island.onPress = [this] { CloseAll(); };
         m_island.clocks = &m_ringer.clocks;
@@ -439,7 +442,7 @@ class Shell {
     // Windows that show what's behind them.
     std::vector<HWND> Glass() const {
         std::vector<HWND> all{m_window, m_input, m_bar.Window(), m_island.Window(), m_island.Touch(), m_popup.Window(), m_search.Window(), m_center.Window(), m_launchpad.Window(), m_notes.Window(), m_settingsWindow.Window(),
-                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_side.Window(), m_side.Front()};
+                                              m_switcher.Window(), m_banner.Window(), m_pulls.Moving(), m_pulls.Minis(), m_badges.Window(), m_overview.Front(), m_gallery.Window(), m_folder.Window(), m_message.Window(), m_tray.Window(), m_prompt.Window(), m_quick.Window(), m_side.Window(), m_side.Front()};
         const std::vector<HWND> frames = m_side.Frames();
         all.insert(all.end(), frames.begin(), frames.end());
         return all;
@@ -621,7 +624,7 @@ class Shell {
         }
         ClosePreviews(0.5);
     }
-    std::vector<Panel*> Panels() { return {&m_search, &m_center, &m_launchpad, &m_notes, &m_switcher, &m_gallery, &m_folder, &m_tray, &m_prompt}; }
+    std::vector<Panel*> Panels() { return {&m_search, &m_center, &m_launchpad, &m_notes, &m_switcher, &m_gallery, &m_folder, &m_tray, &m_prompt, &m_quick}; }
 
     // Win+V: what was copied, in the search.
     void OpenClips() {
@@ -1414,8 +1417,15 @@ class Shell {
         m_settingsWindow.Refresh();
     }
     void OpenControls(POINT at) {
+        m_controlsAt = at;
         CloseAll(&m_center);
         m_center.Open((float)at.x, (float)at.y, m_screenRect, m_frame.scale, m_monitor, m_bar.Target());
+    }
+
+    // Where the control center is, or below the menu bar.
+    void OpenQuick(quick::Page page, POINT at) {
+        CloseAll(&m_quick);
+        m_quick.Open(page, (float)at.x, (float)at.y, m_screenRect, m_frame.scale, m_monitor, m_bar.Target());
     }
 
     void OpenApps() {
@@ -2127,7 +2137,7 @@ class Shell {
         return window && (window == m_input || window == m_window || window == m_bar.Window() || window == m_island.Window() || window == m_island.Touch() || window == m_popup.Window() ||
                           window == m_search.Window() || window == m_center.Window() || window == m_launchpad.Window() || window == m_notes.Window() ||
                           window == m_switcher.Window() || window == m_banner.Window() || window == m_overview.Window() || window == m_overview.Front() || window == m_badges.Window() || m_pulls.Ours(window) || m_side.Ours(window) ||
-                          window == m_previews.Window() || window == m_clock.Window() || window == m_music.Window() || window == m_gallery.Window() || window == m_folder.Window() || window == m_message.Window() || window == m_tray.Window() || window == m_prompt.Window() || m_cards.Ours(window));
+                          window == m_previews.Window() || window == m_clock.Window() || window == m_music.Window() || window == m_gallery.Window() || window == m_folder.Window() || window == m_message.Window() || window == m_tray.Window() || window == m_prompt.Window() || window == m_quick.Window() || m_cards.Ours(window));
     }
 
     // What cuts out a part of the screen, and others that take over all of it while
@@ -3022,7 +3032,7 @@ class Shell {
             m_targetAt = now + 0.08;
             LookAtFullscreen();
             HWND window = GetForegroundWindow();
-            if (window && !IsOurs(window)) {
+            if (window && !IsOurs(window) && !windows::IsUnseen(window)) {
                 m_bar.SetTarget(GetAncestor(window, GA_ROOTOWNER));
             }
             if (POINT cursor; !m_fullscreen && GetCursorPos(&cursor)) {
@@ -3082,7 +3092,7 @@ class Shell {
         UpdatePreviews(now);
         const bool showBar = g_settings.menuBar;
         bool drawBar = showBar && m_bar.Step();
-        bool drawPopup = m_popup.Step(dt), drawSearch = m_search.Step(dt), drawCenter = m_center.Step(dt), drawApps = m_launchpad.Step(dt), drawNotes = m_notes.Step(dt), drawSettings = m_settingsWindow.Step(), drawTabs = m_switcher.Step(dt), drawBanner = m_banner.Step(dt), drawWindows = m_overview.Step(dt), drawGallery = m_gallery.Step(dt), drawFolder = m_folder.Step(dt), drawMessage = m_message.Step(dt), drawTray = m_tray.Step(dt), drawPrompt = m_prompt.Step(dt);
+        bool drawPopup = m_popup.Step(dt), drawSearch = m_search.Step(dt), drawCenter = m_center.Step(dt), drawApps = m_launchpad.Step(dt), drawNotes = m_notes.Step(dt), drawSettings = m_settingsWindow.Step(), drawTabs = m_switcher.Step(dt), drawBanner = m_banner.Step(dt), drawWindows = m_overview.Step(dt), drawGallery = m_gallery.Step(dt), drawFolder = m_folder.Step(dt), drawMessage = m_message.Step(dt), drawTray = m_tray.Step(dt), drawPrompt = m_prompt.Step(dt), drawQuick = m_quick.Step(dt);
 
         const bool drawSide = m_side.Step(now, dt, m_sideCovered, m_overview.IsVisible() || m_launchpad.IsVisible());
         m_smooth.Mark(Evenness::kStep);
@@ -3104,7 +3114,7 @@ class Shell {
                 const RECT dock{m_origin.x + (LONG)around.left, m_origin.y + (LONG)around.top, m_origin.x + (LONG)around.right, m_origin.y + (LONG)around.bottom};
                 const bool gone = m_away.x == 1;  // Nothing is seen of it, so what's behind it doesn't matter.
                 m_glass->SetCalm(!m_moving && now - m_mouseAt > 0.25);
-                const unsigned changed = m_glass->Capture({gone ? RECT{} : dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area()});
+                const unsigned changed = m_glass->Capture({gone ? RECT{} : dock, m_bar.Area(), m_popup.Area(), m_search.Area(), m_center.Area(), m_launchpad.Area(), m_notes.Area(), m_settingsWindow.Area(), m_switcher.Area(), m_overview.Area(), m_banner.Area(), m_gallery.Area(), m_folder.Area(), m_message.Area(), m_tray.Area(), m_prompt.Area(), m_quick.Area()});
                 m_dirty |= (changed & 1) != 0;
                 drawBar |= showBar && (changed & 2);
                 drawPopup |= m_popup.IsVisible() && (changed & 4);
@@ -3121,10 +3131,11 @@ class Shell {
                 drawMessage |= m_message.IsVisible() && (changed & 8192);
                 drawTray |= m_tray.IsVisible() && (changed & 16384);
                 drawPrompt |= m_prompt.IsVisible() && (changed & 32768);
+                drawQuick |= m_quick.IsVisible() && (changed & 65536);
             }
         }
         m_smooth.Mark(Evenness::kLook);
-        const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards || drawSide;
+        const bool drewShell = m_dirty || drawBar || drawPopup || drawSearch || drawCenter || drawApps || drawNotes || drawSettings || drawTabs || drawWindows || drawBanner || drawGallery || drawFolder || drawMessage || drawTray || drawPrompt || drawQuick, drew = drewShell || drawClock || drawMusic || drawIsland || drawCards || drawSide;
         // The hand of a clock doesn't need every frame.
         if (drewShell || m_pulls.IsBusy() || m_overview.IsBusy() || m_side.IsBusy() || m_clock.IsBusy() || m_music.IsBusy() || m_cards.IsBusy() || m_island.IsBusy()) {
             m_busyAt = now;
@@ -3160,6 +3171,7 @@ class Shell {
         if (SUCCEEDED(hr) && drawMessage) hr = m_message.Draw(*m_glass), what = L"Message";
         if (SUCCEEDED(hr) && drawTray) hr = m_tray.Draw(*m_glass), what = L"Tray";
         if (SUCCEEDED(hr) && drawPrompt) hr = m_prompt.Draw(*m_glass), what = L"Prompt";
+        if (SUCCEEDED(hr) && drawQuick) hr = m_quick.Draw(*m_glass), what = L"Quick";
         m_smooth.Mark(Evenness::kDraw);
         if (SUCCEEDED(hr) && drew) hr = m_glass->Commit(), what = L"all";
         m_smooth.Mark(Evenness::kCommit);
@@ -3235,6 +3247,7 @@ class Shell {
                 Ringing();
                 KeepNotes();
                 KeepCall();
+                focus::Look();
                 LookAtFolders();
                 break;
             case 4:
@@ -3681,6 +3694,8 @@ class Shell {
     bool m_trayWasOn = false;
     TrayPanel m_tray;
     PromptPanel m_prompt;
+    QuickPanel m_quick;
+    POINT m_controlsAt{};
     std::wstring m_folderWasOpen;
     FolderPanel m_folder;
     long long m_foldersAt = -1;

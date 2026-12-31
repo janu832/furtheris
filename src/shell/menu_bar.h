@@ -435,7 +435,7 @@ class MenuBar {
                 glyphs::Speaker(pen, x, y, 17 * s, ink, m_status.volume, m_status.muted);
             } else if (part == kNetwork) {
                 if (m_status.net == Status::Wired) {
-                    glyphs::Wired(pen, x, y, 17 * s, ink);
+                    glyphs::Ethernet(pen, x, y, 17 * s, ink);
                 } else {
                     glyphs::Wifi(pen, x, y, 17 * s, ink, m_status.net == Status::Offline);
                 }
@@ -536,7 +536,7 @@ class MenuBar {
                 openControls({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});
                 break;
             case kNetwork:
-                windows::Open(L"ms-availablenetworks:");
+                openNetwork({m_origin.x + (LONG)m_items[i].right + (LONG)(40 * m_scale), m_origin.y + m_height + (LONG)(7 * m_scale)});
                 break;
             case kBattery:
                 windows::Open(L"ms-settings:powersleep");
@@ -615,6 +615,7 @@ class MenuBar {
         }
     }
     std::function<void(POINT)> openControls;  // Gets its top right corner.
+    std::function<void(POINT)> openNetwork;   // The same.
     std::function<void(HWND)> newWindow, closeAll;
     std::function<MenuEntries(HWND)> extra;  // More for the menu of an app.
 

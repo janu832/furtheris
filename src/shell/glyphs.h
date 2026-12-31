@@ -66,11 +66,14 @@ inline void Wifi(Pen& p, float x, float y, float s, Color c, bool offline) {
     }
 }
 
-inline void Wired(Pen& p, float x, float y, float s, Color c) {
-    const float u = s / 16, w = 1.35f * u;
-    p.Stroke({x - 6.6f * u, y - 5.4f * u, x + 6.6f * u, y + 2.8f * u}, 1.8f * u, c, w);
-    p.Line(x, y + 3 * u, x, y + 5.4f * u, c, w);
-    p.Line(x - 3.2f * u, y + 5.6f * u, x + 3.2f * u, y + 5.6f * u, c, w);
+// A cable: dots between two brackets, like on the Mac.
+inline void Ethernet(Pen& p, float x, float y, float s, Color c) {
+    const float u = s / 16, w = 1.4f * u;
+    for (float d : {-1.0f, 1.0f}) {
+        p.Path({{x + d * 4.4f * u, y - 4.4f * u}, {x + d * 7.4f * u, y}, {x + d * 4.4f * u, y + 4.4f * u}}, false, c, w);
+        p.Dot(x + d * 3.2f * u, y, 1.05f * u, c);
+    }
+    p.Dot(x, y, 1.05f * u, c);
 }
 
 inline void Battery(Pen& p, float x, float y, float s, Color c, int percent, bool charging) {

@@ -84,6 +84,11 @@ inline time_t Later(time_t now, bool& evening) {
 
 // Now and then, by the shell only: ends it when it's time.
 inline void Look() {
+    static ULONGLONG next = 0;
+    if (GetTickCount64() < next) {
+        return;
+    }
+    next = GetTickCount64() + 1000;
     const time_t until = Until();
     if (!until || GetTickCount64() - g_askedAt < 5000) {
         return;

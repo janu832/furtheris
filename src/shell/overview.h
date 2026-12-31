@@ -67,8 +67,10 @@ class Overview {
         Arrange();
         Put();
         m_host.Show(screen);
-        SetForegroundWindow(m_host.Window());
-        SetFocus(m_host.Window());
+        m_had = false;
+        m_claims = 0;
+        m_claimAt = 0;
+        Claim();
         m_front.Show(screen);
         return true;
     }
@@ -108,9 +110,7 @@ class Overview {
         if (!m_visible) {
             return false;
         }
-        if (m_open && Seconds() - m_openedAt > 0.4 && GetForegroundWindow() != m_host.Window()) {
-            Close(nullptr, false);
-        }
+        KeepKeyboard();
         if (std::erase_if(m_all, [](Tile& tile) {
                 const bool gone = !IsWindow(tile.window) || (!g_testDraw && !IsWindowVisible(tile.window));
                 if (gone && tile.picture) {
@@ -190,7 +190,50 @@ class Overview {
         });
     }
 
+    // What to do when it doesn't have the keyboard: `had` it before, `since` it opened, and
+    // `unseen` is the window that has it now.
+    enum Loss { kWait, kTakeBack, kLeave };
+    static Loss WhenLost(bool had, double since, bool unseen, int claims) {
+        // Right after it opens, others still get it: the app that was used before the control
+        // center, a window from the side that has just arrived, or one that only watches. That
+        // isn't someone who has chosen something else.
+        if (since < 1.2 || unseen) {
+            return claims < 12 ? kTakeBack : kWait;
+        }
+        return had ? kLeave : kWait;  // Without the keyboard it still works with the mouse.
+    }
+
    private:
+    void Claim() {
+        SetForegroundWindow(m_host.Window());
+        if (GetForegroundWindow() != m_host.Window()) {
+            windows::MayComeToFront();
+            SetForegroundWindow(m_host.Window());
+        }
+        SetFocus(m_host.Window());
+    }
+    void KeepKeyboard() {
+        if (!m_open) {
+            return;
+        }
+        HWND front = GetForegroundWindow();
+        if (front == m_host.Window()) {
+            m_had = true;
+            return;
+        }
+        const double now = Seconds();
+        // While they change places there's none for a moment.
+        const Loss loss = WhenLost(m_had, now - m_openedAt, !front || windows::IsUnseen(front), m_claims);
+        if (loss == kLeave) {
+            Close(nullptr, false);
+        } else if (loss == kTakeBack && now >= m_claimAt) {
+            m_claimAt = now + 0.1;
+            if (!m_claims++) {
+                Log(Format(L"All windows: the keyboard went to \"%s\", %.2f s after opening", front ? windows::ClassOf(front).c_str() : L"", now - m_openedAt));
+            }
+            Claim();
+        }
+    }
     struct Tile : One {
         HTHUMBNAIL picture = nullptr;
         SIZE size{};
@@ -417,7 +460,9 @@ class Overview {
     HWND m_back = nullptr, m_chosen = nullptr;
     bool m_open = false, m_visible = false, m_dirty = false, m_paint = true, m_moving = false, m_onClose = false, m_byKeys = false;
     int m_hot = -1;
-    double m_openedAt = 0;
+    double m_openedAt = 0, m_claimAt = 0;
+    bool m_had = false;  // The keyboard.
+    int m_claims = 0;
     Spring m_shown;
     Canvas m_canvas;
     GlassIcons m_icons;
