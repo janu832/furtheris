@@ -119,7 +119,9 @@ class Overview {
                 return gone;
             })) {
             m_hot = -1;
-            Arrange();
+            if (m_open) {
+                Arrange();  // Those on their way back go on.
+            }
             m_paint = m_dirty = true;
         }
         bool moving = false;

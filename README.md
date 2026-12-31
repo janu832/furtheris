@@ -40,7 +40,7 @@ user's, unless ours is turned on in settings.
 - **Glass cursor** with motion blur, on by default. It runs in a process of its
   own, and the cursor of Windows comes back when that ends for any reason.
 - **Widgets** (Win+W): calendar, weather, stocks, reminders, notes, battery, the load of
-  the PC, a timer, a countdown, a picture and the time elsewhere, each in three sizes. And a big clock. Glass digits, stacked digits, a dial
+  the PC, a timer, a countdown, a picture, the time elsewhere, disks, the moon and the progress of the year, each in three sizes. And a big clock. Glass digits, stacked digits, a dial
   or a card, in eight colors. And what plays now in any app: cover, title, a line
   to jump along, buttons, in glass or in the colors of the cover. Pull them to move them, and a corner to make them bigger.
 - **Window frames** for apps with a standard title bar, each can be left out.

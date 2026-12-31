@@ -31,7 +31,7 @@ class Clips {
     void Look() {
         static const UINT ignore = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing"), viewer = RegisterClipboardFormatW(L"Clipboard Viewer Ignore"),
                           history = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
-        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(ignore) || IsClipboardFormatAvailable(viewer) || !Open()) {
+        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(ignore) || IsClipboardFormatAvailable(viewer) || !OpenClipboardSoon(m_window, 3)) {
             return;
         }
         bool wanted = true;
@@ -89,15 +89,6 @@ class Clips {
     }
 
    private:
-    bool Open() {
-        for (int i = 0; i < 4; i++) {
-            if (OpenClipboard(m_window)) {
-                return true;
-            }
-            Sleep(5);  // Someone else has it for a moment.
-        }
-        return false;
-    }
     HWND m_window = nullptr;
     std::deque<Clip> m_all;
 };

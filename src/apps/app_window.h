@@ -413,6 +413,9 @@ class InlineMenu {
         return true;
     }
     void Click(float x, float y) {
+        if (!m_open) {
+            return;  // Closed with a key while the button was down.
+        }
         if (x < m_rect.left || x > m_rect.right || y < m_rect.top || y > m_rect.bottom) {
             Close();
             return;
@@ -528,7 +531,7 @@ inline bool SetClipboardText(HWND window, std::wstring text) {
         }
         out += text[i];
     }
-    if (!OpenClipboard(window)) {
+    if (!OpenClipboardSoon(window)) {
         return false;
     }
     EmptyClipboard();
@@ -549,7 +552,7 @@ inline bool SetClipboardText(HWND window, std::wstring text) {
 
 inline std::wstring GetClipboardText(HWND window) {
     std::wstring text;
-    if (OpenClipboard(window)) {
+    if (OpenClipboardSoon(window)) {
         if (HANDLE memory = GetClipboardData(CF_UNICODETEXT)) {
             if (auto* p = (const wchar_t*)GlobalLock(memory)) {
                 text.assign(p, wcsnlen(p, GlobalSize(memory) / sizeof(wchar_t)));
@@ -586,10 +589,10 @@ class TextField {
         };
         switch (key) {
             case VK_LEFT:
-                go(!shift && m_anchor != m_caret ? std::min(m_anchor, m_caret) : ctrl ? Word(-1) : m_caret - 1);
+                go(!shift && m_anchor != m_caret ? std::min(m_anchor, m_caret) : ctrl ? Word(-1) : Next(-1));
                 return true;
             case VK_RIGHT:
-                go(!shift && m_anchor != m_caret ? std::max(m_anchor, m_caret) : ctrl ? Word(1) : m_caret + 1);
+                go(!shift && m_anchor != m_caret ? std::max(m_anchor, m_caret) : ctrl ? Word(1) : Next(1));
                 return true;
             case VK_HOME:
                 go(0);
@@ -599,13 +602,13 @@ class TextField {
                 return true;
             case VK_BACK:
                 if (m_anchor == m_caret) {
-                    m_anchor = ctrl ? Word(-1) : std::max(0, m_caret - 1);
+                    m_anchor = ctrl ? Word(-1) : Next(-1);
                 }
                 Insert(L"");
                 return true;
             case VK_DELETE:
                 if (m_anchor == m_caret) {
-                    m_anchor = ctrl ? Word(1) : std::min(n, m_caret + 1);
+                    m_anchor = ctrl ? Word(1) : Next(1);
                 }
                 Insert(L"");
                 return true;
@@ -681,6 +684,13 @@ class TextField {
         text.replace(a, b - a, what);
         m_anchor = m_caret = a + (int)what.size();
     }
+    // One letter further. An emoji is two in the text, and half of one is nothing.
+    int Next(int step) const {
+        const int n = (int)text.size();
+        auto low = [&](int i) { return i > 0 && i < n && IS_LOW_SURROGATE(text[i]) && IS_HIGH_SURROGATE(text[i - 1]); };
+        const int i = std::clamp(m_caret + step, 0, n);
+        return low(i) ? i + step : i;
+    }
     int Word(int step) const {
         int i = m_caret;
         const int n = (int)text.size();
@@ -698,6 +708,9 @@ class TextField {
         int best = 0;
         float last = 0;
         for (int i = 1; i <= (int)text.size(); i++) {
+            if (i < (int)text.size() && IS_LOW_SURROGATE(text[i]) && IS_HIGH_SURROGATE(text[i - 1])) {
+                continue;  // In the middle of an emoji.
+            }
             const float w = Ui::Width(text.substr(0, i), m_size);
             if (x < (last + w) / 2) {
                 break;

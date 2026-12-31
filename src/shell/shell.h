@@ -2560,6 +2560,13 @@ class Shell {
             case cards::kWeather:
                 taskbar::Start(L"--weather");
                 break;
+            case cards::kDisks:
+                taskbar::Start(L"--files");
+                break;
+            case cards::kMoon:
+            case cards::kYear:
+                taskbar::Start(L"--calendar");
+                break;
             case cards::kStocks:
                 away::Open(L"https://finance.yahoo.com/quote/" + net::Escape(stocks::Split(card.own.config)[0]));
                 break;

@@ -736,7 +736,7 @@ class ViewerApp : public UiApp {
             drop->pFiles = sizeof(DROPFILES), drop->fWide = TRUE;
             memcpy(drop + 1, m_path.c_str(), m_path.size() * sizeof(wchar_t));
             GlobalUnlock(memory);
-            if (OpenClipboard(m_window)) {
+            if (OpenClipboardSoon(m_window)) {
                 EmptyClipboard();
                 memory = SetClipboardData(CF_HDROP, memory) ? nullptr : memory;
                 CloseClipboard();

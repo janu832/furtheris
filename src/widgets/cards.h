@@ -11,17 +11,18 @@
 
 namespace cards {
 
-enum Kind { kCalendar, kNote, kReminders, kBattery, kLoad, kTimer, kCountdown, kPhoto, kWorld, kWeather, kStocks, kKinds };
+enum Kind { kCalendar, kNote, kReminders, kBattery, kLoad, kTimer, kCountdown, kPhoto, kWorld, kWeather, kStocks, kDisks, kMoon, kYear, kKinds };
 enum Size { kSmall, kMedium, kLarge, kSizes };
 enum Theme { kAuto, kLight, kDark, kThemes };
 // What can be clicked. The first ones are for each row.
 enum Part { kRow = 0, kPreset = 20, kPause = 40, kStop = 41, kRemove = 90, kNothing = -1 };
 
-inline constexpr PCWSTR kKeys[kKinds] = {L"calendar", L"note", L"reminders", L"battery", L"load", L"timer", L"countdown", L"photo", L"world", L"weather", L"stocks"};
-inline constexpr PCWSTR kNames[kKinds] = {L"Kalendarz", L"Notatka", L"Przypomnienia", L"Bateria", L"Obciążenie komputera", L"Minutnik", L"Odliczanie", L"Zdjęcie", L"Czas na świecie", L"Pogoda", L"Giełda"};
+inline constexpr PCWSTR kKeys[kKinds] = {L"calendar", L"note", L"reminders", L"battery", L"load", L"timer", L"countdown", L"photo", L"world", L"weather", L"stocks", L"disks", L"moon", L"year"};
+inline constexpr PCWSTR kNames[kKinds] = {L"Kalendarz", L"Notatka", L"Przypomnienia", L"Bateria", L"Obciążenie komputera", L"Minutnik", L"Odliczanie", L"Zdjęcie", L"Czas na świecie", L"Pogoda", L"Giełda", L"Dyski", L"Księżyc", L"Postęp roku"};
 inline constexpr PCWSTR kAbout[kKinds] = {L"Dzisiejszy dzień i cały miesiąc.", L"Początek notatki. Kliknij, żeby ją otworzyć.", L"To, co jest na dzisiaj. Kółko oznacza jako zrobione.", L"Ile zostało i czy się ładuje.",
                                           L"Procesor i pamięć. Duży pokazuje też najcięższe programy.", L"Startuje jednym kliknięciem.", L"Ile dni zostało do ważnego dnia.", L"Zdjęcie albo cały folder, co godzinę inne.",
-                                          L"Godzina w wybranych miastach.", L"Teraz, za kilka godzin i na najbliższe dni, z wschodem słońca.", L"Kursy akcji, walut i kryptowalut z ostatnich minut."};
+                                          L"Godzina w wybranych miastach.", L"Teraz, za kilka godzin i na najbliższe dni, z wschodem słońca.", L"Kursy akcji, walut i kryptowalut z ostatnich minut.", L"Ile miejsca zostało na dyskach tego komputera.",
+                                          L"Faza Księżyca i najbliższa pełnia.", L"Ile minęło roku, miesiąca, tygodnia i dnia."};
 inline constexpr int kPresets[4] = {1, 5, 10, 25};
 
 inline constexpr float kSide = 160, kGap = 18;
@@ -41,6 +42,11 @@ struct Heavy {
     long long memory = 0;
 };
 
+struct Disk {
+    std::wstring name, root;
+    unsigned long long free = 0, total = 0;
+};
+
 // What all of them show. The shell keeps it.
 struct Data {
     SYSTEMTIME now{};
@@ -55,6 +61,7 @@ struct Data {
     weather::Report weather;
     std::map<std::wstring, stocks::Quote> quotes;
     unsigned weatherLooks = 0, quoteLooks = 0;
+    std::vector<Disk> disks;
 };
 // And what only one does.
 struct Own {
@@ -226,6 +233,67 @@ inline std::vector<Coming> Soon(const Data& d, long long from, long long to) {
     return all;
 }
 
+// ---- The moon ----
+
+// How far it is from the sun in the sky, 0 to 360 degrees: 0 is new and 180 full.
+// `utc` is in seconds, as of a FILETIME.
+inline double MoonAngle(double utc) {
+    // Centuries since the noon of the 1st of January 2000, and the biggest of what the sun does to it.
+    const double t = (utc - 12591201600.0) / 86400 / 36525, turn = 0.017453292519943295;
+    const double d = (297.8501921 + 445267.1114034 * t) * turn, sun = (357.5291092 + 35999.0502909 * t) * turn, moon = (134.9633964 + 477198.8675055 * t) * turn, f = (93.272095 + 483202.0175233 * t) * turn;
+    const double a = d / turn + 6.289 * std::sin(moon) - 2.100 * std::sin(sun) + 1.274 * std::sin(2 * d - moon) + 0.658 * std::sin(2 * d) + 0.214 * std::sin(2 * moon) - 0.114 * std::sin(2 * f) + 0.059 * std::sin(2 * d - 2 * moon) +
+                     0.057 * std::sin(2 * d - sun - moon) + 0.053 * std::sin(2 * d + moon) + 0.046 * std::sin(2 * d - sun) - 0.041 * std::sin(sun - moon) - 0.035 * std::sin(d) - 0.030 * std::sin(sun + moon);
+    return a - 360 * std::floor(a / 360);
+}
+// When it's next at that angle.
+inline double MoonNext(double utc, double angle) {
+    constexpr double kDegree = 29.530588853 * 86400 / 360;
+    double ahead = angle - MoonAngle(utc);
+    double at = utc + (ahead <= 0 ? ahead + 360 : ahead) * kDegree;
+    for (int i = 0; i < 6; i++) {
+        ahead = angle - MoonAngle(at);
+        at += (ahead - 360 * std::round(ahead / 360)) * kDegree;
+    }
+    return at;
+}
+inline PCWSTR MoonName(double angle) {
+    // Those four are moments, so they're the day around them.
+    static constexpr PCWSTR moments[4] = {L"Nów", L"Pierwsza kwadra", L"Pełnia", L"Ostatnia kwadra"}, between[4] = {L"Przybywa, sierp", L"Przybywa", L"Ubywa", L"Ubywa, sierp"};
+    const int nearest = (int)std::lround(angle / 90);
+    return T(std::fabs(angle - nearest * 90) < 6.5 ? moments[nearest % 4] : between[(int)(angle / 90) % 4]);
+}
+inline double UtcNow() { return schedule::Now() / 1000.0; }
+inline SYSTEMTIME LocalOf(double utc) {
+    const SYSTEMTIME there = schedule::FromWall((long long)utc);
+    SYSTEMTIME here = there;
+    SystemTimeToTzSpecificLocalTime(nullptr, &there, &here);
+    return here;
+}
+
+// ---- How much is over: of the day, the week, the month and the year ----
+
+struct Over {
+    double day, week, month, year;
+    int dayOfYear, daysOfYear;
+};
+inline Over OverAt(const SYSTEMTIME& now, int firstOfWeek) {
+    const long long wall = schedule::Wall(now), midnight = schedule::Midnight(wall);
+    auto start = [&](int year, int month) {
+        SYSTEMTIME t{};
+        t.wYear = (WORD)year, t.wMonth = (WORD)month, t.wDay = 1;
+        return schedule::Wall(t);
+    };
+    const long long year = start(now.wYear, 1), nextYear = start(now.wYear + 1, 1), month = start(now.wYear, now.wMonth), nextMonth = now.wMonth == 12 ? nextYear : start(now.wYear, now.wMonth + 1);
+    const long long week = midnight - (now.wDayOfWeek + 7 - (firstOfWeek + 1) % 7) % 7 * schedule::kDay;
+    auto part = [&](long long from, long long to) { return (double)(wall - from) / (double)(to - from); };
+    return {part(midnight, midnight + schedule::kDay), part(week, week + 7 * schedule::kDay), part(month, nextMonth), part(year, nextYear), (int)((midnight - year) / schedule::kDay) + 1, (int)((nextYear - year) / schedule::kDay)};
+}
+
+inline std::wstring Space(unsigned long long bytes) {
+    const double gb = bytes / 1073741824.0;
+    return gb >= 1000 ? Format(L"%.1f TB", gb / 1024) : Format(gb < 10 ? L"%.1f GB" : L"%.0f GB", gb);
+}
+
 // Something else for every other picture, so that it's only painted when it changes.
 inline std::wstring Stamp(int kind, int size, const Data& d, const Own& own) {
     const SYSTEMTIME& n = d.now;
@@ -260,6 +328,15 @@ inline std::wstring Stamp(int kind, int size, const Data& d, const Own& own) {
         case kPhoto: return Format(L"%p", own.picture.get());
         case kWeather: return Format(L"%u %d", d.weatherLooks, n.wMinute / 10) + day;
         case kStocks: return Format(L"%u ", d.quoteLooks) + own.config;
+        case kDisks: {
+            std::wstring all;
+            for (const Disk& disk : d.disks) {
+                all += disk.root + disk.name + Space(disk.free) + Space(disk.total) + L"\n";
+            }
+            return all;
+        }
+        case kMoon: return Format(L"%d ", n.wHour) + day;
+        case kYear: return Format(L"%d ", n.wMinute / 5) + Format(L"%d ", n.wHour) + day;
         case kWorld: {
             std::wstring all = minute;
             for (const schedule::City* city : CitiesOf(d)) {
@@ -338,6 +415,9 @@ class Painter {
             case kWorld: World(); break;
             case kWeather: Weather(); break;
             case kStocks: Stocks(); break;
+            case kDisks: Disks(); break;
+            case kMoon: Moon(); break;
+            case kYear: Year(); break;
         }
     }
 
@@ -926,6 +1006,141 @@ class Painter {
         }
     }
 
+    // ---- The disks ----
+
+    static float Taken(const Disk& disk) { return disk.total ? 1 - (float)((double)disk.free / (double)disk.total) : 0; }
+    static Color DiskColor(const Disk& disk) { return Taken(disk) > 0.93f ? kRed : Taken(disk) > 0.82f ? kOrange : kTeal; }
+    void Bar(float x0, float y, float x1, float high, float part, Color c) {
+        pen.Fill({x0, y, x1, y + high}, high / 2, Ink(0.12f));
+        if (part > 0) {
+            pen.Fill({x0, y, x0 + std::max(high, (x1 - x0) * std::min(part, 1.0f)), y + high}, high / 2, c);
+        }
+    }
+    void Disks() {
+        if (d.disks.empty()) {
+            Text(T(L"Dyski"), 17, 13, w - 12, 33, 14, Ink(0.95f), true);
+            return;
+        }
+        if (m_size == kSmall) {
+            const Disk& disk = d.disks[0];
+            Ring(62, 62, 42, 7.2f, Taken(disk), DiskColor(disk));
+            Text(disk.root, 32, 46, 92, 77, 21, Ink(0.92f), true, Ui::Center);
+            Text(Space(disk.free), 17, 109, w - 8, 134, 20, Ink(0.95f), true);
+            Text(T(L"wolne"), 17, 130, w - 10, 147, 12, Ink(0.55f));
+            return;
+        }
+        const int rows = std::min(m_size == kLarge ? 6 : 3, (int)d.disks.size());
+        if (m_size == kLarge) {
+            Text(T(L"Dyski"), 18, 13, w - 20, 38, 17, Ink(0.95f), true);
+        }
+        const float row = m_size == kLarge ? 47.5f : 45, top = m_size == kLarge ? 46 : (h - rows * row) / 2;
+        for (int i = 0; i < rows; i++) {
+            const Disk& disk = d.disks[i];
+            const float y = top + i * row;
+            const std::wstring free = Space(disk.free) + T(L" wolne");
+            const float wide = Ui::Width(free, 12, true) + 6;
+            Text(disk.root + L"  " + disk.name, 18, y + 3, w - 20 - wide, y + 23, 13.5f, Ink(0.95f), true);
+            Text(free, w - 18 - wide, y + 3, w - 18, y + 23, 12, Ink(0.62f), true, Ui::Right);
+            Bar(18, y + 28, w - 18, 7, Taken(disk), DiskColor(disk));
+        }
+    }
+
+    // ---- The moon ----
+
+    void Disc(float x, float y, float r, double angle) {
+        pen.Dot(x, y, r + r * 0.10f, {0.80f, 0.86f, 1.0f, 0.05f});
+        pen.Dot(x, y, r, {0.93f, 0.92f, 0.88f});
+        // Its seas, about where they are.
+        constexpr float seas[][4] = {{-0.38f, -0.30f, 0.27f, 0.16f}, {0.18f, -0.34f, 0.19f, 0.15f}, {0.38f, -0.10f, 0.21f, 0.16f}, {0.62f, -0.30f, 0.11f, 0.15f}, {-0.55f, 0.08f, 0.24f, 0.12f}, {-0.22f, 0.36f, 0.17f, 0.12f}, {0.60f, 0.12f, 0.15f, 0.12f}, {-0.08f, 0.76f, 0.06f, 0.10f}};
+        for (auto& sea : seas) {
+            pen.Dot(x + sea[0] * r, y + sea[1] * r, sea[2] * r, {0.42f, 0.44f, 0.52f, sea[3] * 2.2f});
+        }
+        // The side without light, up to an edge that's half of an ellipse.
+        const bool grows = angle < 180;
+        const float edge = (float)std::cos(angle * 0.017453292519943295) * (grows ? 1 : -1), side = grows ? -1.0f : 1.0f;
+        std::vector<D2D1_POINT_2F> dark;
+        constexpr int kSteps = 48;
+        const float o = r + 0.6f;
+        for (int i = 0; i <= kSteps; i++) {
+            const float a = glyphs::kPi * i / kSteps;
+            dark.push_back({x + side * std::sin(a) * o, y - std::cos(a) * o});
+        }
+        for (int i = kSteps; i >= 0; i--) {
+            const float a = glyphs::kPi * i / kSteps;
+            dark.push_back({x + edge * std::sin(a) * o, y - std::cos(a) * o});
+        }
+        pen.Path(dark, true, {0.055f, 0.07f, 0.13f, 0.93f}, 0);
+    }
+    void Moon() {
+        const Color white{1, 1, 1, 0.97f}, faint{1, 1, 1, 0.70f};
+        const double utc = UtcNow(), angle = MoonAngle(utc), full = MoonNext(utc, 180), dark = MoonNext(utc, 0);
+        weather_art::PaintSky(pen, {0, 0, w, h}, 25, 0, false);
+        pen.Stroke({0.5f, 0.5f, w - 0.5f, h - 0.5f}, 24.5f, {1, 1, 1, 0.20f}, 1);
+        const std::wstring lit = Format(L"%d%%", (int)std::lround((1 - std::cos(angle * 0.017453292519943295)) * 50));
+        const std::wstring name = MoonName(angle);
+        if (m_size == kSmall) {
+            Disc(80, 60, 43, angle);
+            Text(name, 6, 110, w - 6, 130, 13.5f, white, true, Ui::Center);
+            Text(T(L"Pełnia") + std::wstring(L" ") + Dated(LocalOf(full), L"d MMM"), 6, 128, w - 6, 146, 11.5f, faint, false, Ui::Center);
+            return;
+        }
+        auto line = [&](PCWSTR what, const std::wstring& value, float x0, float x1, float y) {
+            Text(what, x0, y, x1, y + 20, 12.5f, faint);
+            Text(value, x0, y, x1, y + 20, 12.5f, white, true, Ui::Right);
+        };
+        if (m_size == kMedium) {
+            Disc(78, 80, 56, angle);
+            Text(name, 156, 26, w - 14, 50, 17, white, true);
+            line(T(L"Oświetlenie"), lit, 156, w - 18, 60);
+            line(T(L"Pełnia"), Dated(LocalOf(full), L"d MMM"), 156, w - 18, 82);
+            line(T(L"Nów"), Dated(LocalOf(dark), L"d MMM"), 156, w - 18, 104);
+            return;
+        }
+        Disc(w / 2, 112, 84, angle);
+        Text(name, 10, 212, w - 10, 240, 21, white, true, Ui::Center);
+        line(T(L"Oświetlenie"), lit, 40, w - 40, 246);
+        line(T(L"Pełnia"), Dated(LocalOf(full), L"dddd, d MMMM"), 40, w - 40, 269);
+        line(T(L"Nów"), Dated(LocalOf(dark), L"dddd, d MMMM"), 40, w - 40, 292);
+    }
+
+    // ---- How much of the year is over ----
+
+    void Year() {
+        const Over over = OverAt(d.now, FirstOfWeek());
+        const int left = over.daysOfYear - over.dayOfYear;
+        const std::wstring percent = Format(L"%d%%", (int)(over.year * 100)), days = Format(L"%d ", left) + Days(left), year = Format(L"%d", d.now.wYear);
+        const std::wstring rest = left ? T(L"Zostało") + std::wstring(L" ") + days : T(L"Ostatni dzień roku");
+        if (m_size == kSmall) {
+            Ring(62, 62, 42, 7.2f, (float)over.year, kViolet);
+            Text(percent, 22, 46, 102, 77, 19, Ink(0.92f), true, Ui::Center);
+            Text(year, 17, 109, w - 10, 133, 19, Ink(0.95f), true);
+            Text(rest, 17, 130, w - 6, 147, 11.5f, Ink(0.55f));
+            return;
+        }
+        if (m_size == kMedium) {
+            const std::pair<PCWSTR, double> all[] = {{T(L"Rok"), over.year}, {T(L"Miesiąc"), over.month}, {T(L"Tydzień"), over.week}, {T(L"Dzień"), over.day}};
+            const Color colors[] = {kViolet, kRose, kOrange, kTeal};
+            for (int i = 0; i < 4; i++) {
+                const float y = 16 + i * 33.5f;
+                Text(all[i].first, 18, y, 96, y + 26, 13.5f, Ink(0.92f), true);
+                Bar(98, y + 9.5f, w - 66, 8, (float)all[i].second, colors[i]);
+                Text(Format(L"%d%%", (int)(all[i].second * 100)), w - 62, y, w - 18, y + 26, 13, Ink(0.70f), true, Ui::Right);
+            }
+            return;
+        }
+        Text(year, 18, 14, 200, 50, 28, Ink(0.95f), true);
+        Text(percent, 150, 14, w - 18, 50, 28, kViolet, true, Ui::Right);
+        Text(rest, 18, 48, w - 18, 68, 13, Ink(0.55f));
+        // A dot for each day.
+        constexpr int kAcross = 23;
+        const float step = (w - 36) / kAcross;
+        for (int i = 0; i < over.daysOfYear; i++) {
+            const float x = 18 + (i % kAcross + 0.5f) * step, y = 86 + (i / kAcross) * step;
+            const bool today = i + 1 == over.dayOfYear;
+            pen.Dot(x, y, today ? step * 0.42f : step * 0.30f, today ? kRed : i < over.dayOfYear ? kViolet : Ink(0.16f));
+        }
+    }
+
     Pen& pen;
     const Data& d;
     const Own& own;
@@ -1002,6 +1217,8 @@ inline Data ExampleData(const Data& real, int kind) {
             }
             d.quotes.emplace(symbols[i], q);
         }
+    } else if (kind == kDisks && d.disks.empty()) {
+        d.disks = {{T(L"Dysk lokalny"), L"C:", 182ULL << 30, 476ULL << 30}, {T(L"Gry"), L"D:", 95ULL << 30, 931ULL << 30}};
     } else if (kind == kLoad && d.cpu.empty()) {
         for (int i = 0; i < 90; i++) {
             d.cpu.push_back(0.22f + 0.10f * (float)std::sin(i * 0.55) + 0.07f * (float)std::sin(i * 1.7));

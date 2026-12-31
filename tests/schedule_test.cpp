@@ -5,7 +5,7 @@ static long long At(int y, int mo, int d, int h = 0, int m = 0) { SYSTEMTIME t{}
 static bool Is(PCWSTR typed, PCWSTR left, long long due, bool timed) {
     std::wstring text = typed; long long d = 0; bool t = false;
     const bool took = TakeDate(text, At(2026, 12, 25, 10, 30), d, t);  // A Friday.
-    if (text != left || (took ? d : 0) != due || t != timed) { std::printf("%ls -> %ls %lld %d\n", typed, text.c_str(), d - At(2026, 12, 25), t); return false; }
+    if (text != left || (took ? d : 0) != due || t != timed) { std::printf("%s -> %s %lld %d\n", Utf8(typed).c_str(), Utf8(text).c_str(), d - At(2026, 12, 25), t); return false; }
     return true;
 }
 int wmain() {
@@ -22,6 +22,11 @@ int wmain() {
     CHECK(Is(L"Zadzwonić o 9", L"Zadzwonić", At(2026, 12, 26, 9), true) && Is(L"Call mum at 5pm", L"Call mum", At(2026, 12, 25, 17), true));
     CHECK(Is(L"Rower w sobotę", L"Rower", At(2026, 12, 26), false) && Is(L"piątek sprzątanie", L"sprzątanie", At(2027, 1, 1), false));
     CHECK(Is(L"Kup 3 jajka", L"Kup 3 jajka", 0, false) && Is(L"jutro", L"jutro", 0, false) && Is(L"mecz 2:1", L"mecz 2:1", 0, false));
+    // Days with a month, as the widget that counts down asks for them.
+    CHECK(Is(L"1 lipca Wakacje", L"Wakacje", At(2027, 7, 1), false) && Is(L"July 1 Holidays", L"Holidays", At(2027, 7, 1), false) && Is(L"1st july 2028 Trip", L"Trip", At(2028, 7, 1), false));
+    CHECK(Is(L"25 grudnia Święta", L"Święta", At(2026, 12, 25), false) && Is(L"Urodziny Oli 24 grudnia", L"Urodziny Oli", At(2027, 12, 24), false) && Is(L"Matura 5 maja 2027 o 9", L"Matura", At(2027, 5, 5, 9), true));
+    CHECK(Is(L"1.07 Wakacje", L"Wakacje", At(2027, 7, 1), false) && Is(L"Egzamin 14.06.2027 10:00", L"Egzamin", At(2027, 6, 14, 10), true) && Is(L"29 lutego Przestępny", L"Przestępny", At(2028, 2, 29), false));
+    CHECK(Is(L"Kup 2.05 kg mąki", L"Kup 2.05 kg mąki", 0, false) && Is(L"31 kwietnia nic", L"31 kwietnia nic", 0, false) && Is(L"Prezent dla Maja", L"Prezent dla Maja", 0, false) && Is(L"3.99 zł", L"3.99 zł", 0, false));
 
     Ringer r;
     r.clocks.alarms = {{10, 31, 0, true, L"Pobudka"}, {10, 31, 0, false, L"Nie"}};

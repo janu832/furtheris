@@ -484,7 +484,7 @@ inline bool PathsToClipboard(const std::vector<std::wstring>& paths, bool cut) {
     list += L'\0';
     const size_t bytes = sizeof(DROPFILES) + list.size() * sizeof(wchar_t);
     HGLOBAL files = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes), effect = GlobalAlloc(GMEM_MOVEABLE, sizeof(DWORD));
-    if (!files || !effect || !OpenClipboard(nullptr)) {
+    if (!files || !effect || !OpenClipboardSoon(nullptr)) {
         GlobalFree(files);
         GlobalFree(effect);
         return false;

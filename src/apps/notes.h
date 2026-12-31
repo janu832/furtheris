@@ -314,7 +314,7 @@ class Notes : public AppWindow {
 
     void RestoreSession() {
         const std::wstring list = Wide(ReadFileText(Folder() + L"\\session.txt"));
-        int current = 0, index = 0;
+        int current = 0, index = 0, shown = 0;
         for (auto& line : TextDoc::Split(list)) {
             if (line.starts_with(L"current=")) {
                 current = _wtoi(line.c_str() + 8);
@@ -332,8 +332,10 @@ class Notes : public AppWindow {
                 continue;
             }
             auto tab = std::make_unique<Tab>();
-            const bool dirty = parts[0] == L"1";
-            const std::wstring kept = Folder() + Format(L"\\tab-%d.txt", index++);
+            const int number = index++;
+            const std::wstring kept = Folder() + Format(L"\\tab-%d.txt", number);
+            // Without what was kept it's the file again, and not an empty text that could be saved over it.
+            const bool dirty = parts[0] == L"1" && (parts[5].empty() || GetFileAttributesW(kept.c_str()) != INVALID_FILE_ATTRIBUTES);
             if (!dirty) {
                 if (parts[5].empty() || GetFileAttributesW(parts[5].c_str()) == INVALID_FILE_ATTRIBUTES || !Load(*tab, parts[5])) {
                     continue;
@@ -352,10 +354,13 @@ class Notes : public AppWindow {
                 tab->views.assign(tab->doc.Count(), {});
             }
             tab->caret = tab->anchor = tab->doc.Clamp({_wtoi(parts[3].c_str()), _wtoi(parts[4].c_str())});
+            if (number == current) {
+                shown = (int)m_tabs.size();  // Files that are gone don't count.
+            }
             m_tabs.push_back(std::move(tab));
         }
         if (!m_tabs.empty()) {
-            Select(std::clamp(current, 0, (int)m_tabs.size() - 1));
+            Select(std::clamp(shown, 0, (int)m_tabs.size() - 1));
             m_reveal = true;
         }
     }

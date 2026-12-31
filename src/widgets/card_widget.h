@@ -315,6 +315,7 @@ class Cards {
             }
         }
         KeepQuotes(now);
+        KeepDisks(now);
         const bool guides = Guides();
         return guides || !m_draw.empty();
     }
@@ -475,8 +476,45 @@ class Cards {
             std::lock_guard living(alive->mutex);
             if (alive->there) {
                 std::lock_guard lock(m_mutex);
-                m_again |= found.size() < wanted.size();
+                m_again |= found.empty();
                 m_quotes = std::move(found);
+            }
+        }).detach();
+    }
+
+    // Only disks inside of the computer, now and then, and not here: one that sleeps takes a while.
+    void KeepDisks(double now) {
+        {
+            std::lock_guard lock(m_mutex);
+            if (m_disksNew) {
+                m_disksNew = m_disksAsked = false;
+                data.disks = std::move(m_disks);
+            }
+        }
+        if (now < m_disksAt || m_disksAsked || std::none_of(m_all.begin(), m_all.end(), [](auto& c) { return c->kind == cards::kDisks && c->on; })) {
+            return;
+        }
+        m_disksAt = now + 60, m_disksAsked = true;
+        std::thread([this, alive = m_alive] {
+            std::vector<cards::Disk> found;
+            WCHAR system[MAX_PATH] = L"C:";
+            GetWindowsDirectoryW(system, ARRAYSIZE(system));
+            for (DWORD i = 0, drives = GetLogicalDrives(); i < 26; i++) {
+                const std::wstring root{(WCHAR)(L'A' + i), L':'};
+                ULARGE_INTEGER free{}, total{};
+                WCHAR name[MAX_PATH] = L"";
+                if (!(drives >> i & 1) || GetDriveTypeW((root + L"\\").c_str()) != DRIVE_FIXED || !GetDiskFreeSpaceExW((root + L"\\").c_str(), nullptr, &total, &free) || !total.QuadPart) {
+                    continue;
+                }
+                GetVolumeInformationW((root + L"\\").c_str(), name, ARRAYSIZE(name), nullptr, nullptr, nullptr, nullptr, 0);
+                // The one with Windows on it comes first.
+                found.insert(system[0] == root[0] ? found.begin() : found.end(), cards::Disk{name[0] ? name : T(L"Dysk lokalny"), root, free.QuadPart, total.QuadPart});
+            }
+            std::lock_guard living(alive->mutex);
+            if (alive->there) {
+                std::lock_guard lock(m_mutex);
+                m_disks = std::move(found);
+                m_disksNew = true;
             }
         }).detach();
     }
@@ -640,7 +678,9 @@ class Cards {
     RECT m_guideAt[2]{}, m_screen{0, 0, 1920, 1080}, m_free{0, 0, 1920, 1080};
     float m_line[2] = {-1, -1}, m_scale = 1;
     bool m_again = false, m_guiding = false, m_paintGuide[2]{};
-    double m_measureAt = 0, m_quotesAt = 0;
+    double m_measureAt = 0, m_quotesAt = 0, m_disksAt = 0;
+    bool m_disksNew = false, m_disksAsked = false;
+    std::vector<cards::Disk> m_disks;
     std::wstring m_quotesFor;
     std::map<std::wstring, stocks::Quote> m_quotes;
     int m_ids = 0;

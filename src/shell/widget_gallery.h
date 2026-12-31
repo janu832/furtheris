@@ -58,8 +58,9 @@ class WidgetGallery : public Panel {
         const D2D_RECT_F in = Inside();
         const float s = m_scale, x = in.left, y = in.top;
         for (int i = 0; i < kBig + cards::kKinds; i++) {
-            const float top = y + (55 + i * 28.7f) * s;
-            f(kRows + i, D2D_RECT_F{x + 14 * s, top, x + 206 * s, top + 27 * s});
+            constexpr float kRow = 373.0f / (kBig + cards::kKinds);
+            const float top = y + (55 + i * kRow) * s;
+            f(kRows + i, D2D_RECT_F{x + 14 * s, top, x + 206 * s, top + (kRow - 1) * s});
         }
         if (m_chosen >= kBig) {
             float left = x + 238 * s;
@@ -264,7 +265,7 @@ class WidgetGallery : public Panel {
         }
         pen.t->SetTransform(&at);
         pen.Fill({0, 0, full.width, full.height}, 25, dark ? Color{0.13f, 0.14f, 0.17f, 0.94f} : Color{0.985f, 0.985f, 0.99f, 0.95f});
-        if (kind == cards::kWeather || kind == cards::kStocks || kind == cards::kLoad || kind == cards::kReminders) {
+        if (kind == cards::kWeather || kind == cards::kStocks || kind == cards::kLoad || kind == cards::kReminders || kind == cards::kDisks) {
             const cards::Data shown = cards::ExampleData(*data, kind);
             cards::Painter(pen, dark, shown, m_example, cards::kNothing, cards::kNothing).Paint(kind, size);
         } else {
@@ -302,6 +303,9 @@ class WidgetGallery : public Panel {
             case kBig + cards::kWorld: glyphs::Globe(pen, x, y, 15 * s, c); break;
             case kBig + cards::kWeather: weather_art::Paint(pen, 2, true, x, y, 21 * s, &c); break;
             case kBig + cards::kStocks: pen.Path({{x - 7 * s, y + 4 * s}, {x - 2.5f * s, y - 1 * s}, {x + 1 * s, y + 2 * s}, {x + 7 * s, y - 5 * s}}, false, c, w), pen.Path({{x + 2.8f * s, y - 5.4f * s}, {x + 7 * s, y - 5 * s}, {x + 6.8f * s, y - 0.8f * s}}, false, c, w); break;
+            case kBig + cards::kDisks: box(7.5f, 5), pen.Line(x - 4.5f * s, y + 1.8f * s, x + 0.5f * s, y + 1.8f * s, c, w), pen.Dot(x + 4.2f * s, y + 1.8f * s, 1.3f * s, c); break;
+            case kBig + cards::kMoon: weather_art::Paint(pen, 0, false, x, y, 19 * s, &c); break;
+            case kBig + cards::kYear: dial(6.5f), pen.Arc(x, y, 3.2f * s, -glyphs::kPi / 2, glyphs::kPi * 0.7f, c, 2.6f * s); break;
         }
     }
 

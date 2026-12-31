@@ -211,3 +211,14 @@ inline double Seconds() {
     }
     return now.QuadPart / frequency;
 }
+
+// Another program, like one that keeps what was copied, may have it for a moment.
+inline bool OpenClipboardSoon(HWND window, int tries = 12) {
+    for (int i = 0; i < tries; i++) {
+        if (OpenClipboard(window)) {
+            return true;
+        }
+        Sleep(10);
+    }
+    return false;
+}

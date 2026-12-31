@@ -77,7 +77,16 @@ int wmain(int argc, WCHAR** argv) {
     Cards::Snap(r, rest, screen, free, 1, x, y);
     CHECK(r.left == 880 && r.top == 700 && x == 960);
 
+    // The eclipses of 2026 and 2027 were at a new or a full moon, to the hour.
+    auto utc = [](int y, int mo, int da, int hour, int minute) { SYSTEMTIME t{(WORD)y, (WORD)mo, 0, (WORD)da, (WORD)hour, (WORD)minute, 0, 0}; return (double)schedule::Wall(t); };
+    CHECK(std::fabs(MoonNext(utc(2026, 8, 1, 0, 0), 0) - utc(2026, 8, 12, 17, 37)) < 3600 && std::fabs(MoonNext(utc(2026, 8, 13, 0, 0), 180) - utc(2026, 8, 28, 4, 18)) < 3600);
+    CHECK(std::fabs(MoonNext(utc(2027, 7, 20, 0, 0), 0) - utc(2027, 8, 2, 10, 5)) < 3600 && MoonNext(utc(2026, 8, 12, 20, 0), 0) > utc(2026, 9, 10, 0, 0));
+    const Over over = OverAt(d.now, 0);
+    CHECK(over.dayOfYear == 359 && over.daysOfYear == 365 && over.day > 0.77 && over.day < 0.79 && over.week > 0.68 && over.week < 0.69 && over.month < 0.80 && over.year < 0.985);
+    CHECK(Space(182ULL << 30) == L"182 GB" && Space(2048ULL << 30) == L"2.0 TB" && Space(5ULL << 30) == L"5.0 GB");
+
     if (argc > 1) {
+        d.disks = {{L"Windows", L"C:", 41ULL << 30, 476ULL << 30}, {L"Gry", L"D:", 402ULL << 30, 931ULL << 30}, {L"Zdjęcia i filmy z wakacji", L"E:", 90ULL << 30, 3726ULL << 30}};
         reminders.all.push_back({6, 1, L"Kupić prezent dla mamy", L"", today + 3 * schedule::kDay + 17 * 3600, true});
         d.status.battery = 76, d.status.charging = true;
         d.load.cpu = 0.34f, d.load.memory = 0.61f, d.load.used = 9800LL << 20, d.load.total = 16LL << 30;
@@ -100,7 +109,7 @@ int wmain(int argc, WCHAR** argv) {
                     Painter(pen, dark, d, own, kNothing, kNothing).Paint(k, size);
                 }
             }
-        }, w * 3, h * 4);
+        }, w * 3, h * 5);
         CHECK(saved);
     }
     printf("ok\n");

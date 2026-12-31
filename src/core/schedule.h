@@ -360,7 +360,65 @@ inline bool TakeDate(std::wstring& text, long long wall, long long& due, bool& t
     static const std::pair<PCWSTR, int> days[] = {
         {L"dzis", 0}, {L"dzisiaj", 0}, {L"today", 0}, {L"jutro", 1}, {L"tomorrow", 1}, {L"pojutrze", 2}};
     static const PCWSTR weekdays[7] = {L" poniedzialek monday ", L" wtorek tuesday ", L" sroda srode wednesday ", L" czwartek thursday ", L" piatek friday ", L" sobota sobote saturday ", L" niedziela niedziele sunday "};
+    // "1 lipca", "July 1", "1.07.2027", and "1.07" at the start. The next one, if no year is said.
+    static const PCWSTR months[12] = {L" stycznia january ", L" lutego february ", L" marca march ", L" kwietnia april ", L" maja may ", L" czerwca june ", L" lipca july ", L" sierpnia august ", L" wrzesnia september ", L" pazdziernika october ", L" listopada november ", L" grudnia december "};
+    auto whole = [](const std::wstring& w, bool ending) {
+        int n = 0;
+        wchar_t rest[4] = L"";
+        const int got = w.size() < 6 && !w.empty() && iswdigit(w[0]) ? swscanf_s(w.c_str(), L"%d%3s", &n, rest, 4) : 0;
+        const std::wstring_view r = rest;
+        return got == 1 || (got == 2 && ending && (r == L"st" || r == L"nd" || r == L"rd" || r == L"th")) ? n : 0;
+    };
+    auto date = [&](int d, int m, int year) {
+        const SYSTEMTIME now = FromWall(today);
+        for (int y = year ? year : now.wYear; y < (year ? year + 1 : now.wYear + 9); y++) {
+            SYSTEMTIME t{};
+            t.wYear = (WORD)y, t.wMonth = (WORD)m, t.wDay = (WORD)d;
+            if (const long long at = Wall(t); at && FromWall(at).wMonth == m && (year || at >= today)) {  // Not every year has a 29th of February.
+                return at;
+            }
+        }
+        return 0LL;
+    };
+    for (size_t i = 0; i < low.size() && !day; i++) {
+        const std::wstring& w = low[i];
+        size_t first = i, last = i;
+        int d = 0, m = 0, y = 0;
+        for (int k = 0; k < 12; k++) {
+            if (w.size() > 2 && std::wstring(months[k]).find(L" " + w + L" ") != std::wstring::npos) {
+                m = k + 1;
+            }
+        }
+        if (m) {
+            if (i > 0 && (d = whole(low[i - 1], true)) != 0) {
+                first = i - 1;
+            } else if (i + 1 < low.size() && (d = whole(low[i + 1], true)) != 0) {
+                last = i + 1;
+            }
+            if (d && last + 1 < low.size() && low[last + 1].size() == 4) {
+                y = whole(low[last + 1], false);
+                y = y >= 1900 && y < 3000 ? y : 0;
+                last += y ? 1 : 0;
+            }
+        } else if (std::count(w.begin(), w.end(), L'.') && w.find_first_not_of(L"0123456789.") == std::wstring::npos) {
+            const int got = swscanf_s(w.c_str(), L"%d.%d.%d", &d, &m, &y);
+            const size_t dot = w.find(L'.');
+            if (got < 2 || (got == 3 && (y < 1900 || y >= 3000)) || (got == 2 && (i > 0 || w.size() != dot + 3))) {
+                continue;
+            }
+        }
+        if (d < 1 || d > 31 || m < 1 || m > 12 || !(day = date(d, m, y))) {
+            continue;
+        }
+        std::fill(used.begin() + first, used.begin() + last + 1, true);
+        if (first > 0 && (low[first - 1] == L"dnia" || low[first - 1] == L"on")) {
+            used[first - 1] = true;
+        }
+    }
     for (size_t i = 0; i < low.size(); i++) {
+        if (used[i]) {
+            continue;
+        }
         const std::wstring& w = low[i];
         auto before = [&](std::initializer_list<PCWSTR> list) {
             for (PCWSTR one : list) {
