@@ -83,10 +83,13 @@ class Thumbs {
             done.swap(m_state->done);
         }
         for (auto& loaded : done) {
+            if (!m_device) {
+                continue;  // The surface was lost meanwhile, so it's asked for again.
+            }
             Picture picture;
             picture.width = loaded.width, picture.height = loaded.height;
             picture.used = Seconds();
-            if (m_device && loaded.width) {
+            if (loaded.width) {
                 D3D11_TEXTURE2D_DESC td{};
                 td.Width = loaded.width, td.Height = loaded.height;
                 td.MipLevels = td.ArraySize = 1;
@@ -101,7 +104,9 @@ class Thumbs {
                 }
             }
             m_bytes += (size_t)picture.width * picture.height * 4;
-            m_pictures[loaded.key] = std::move(picture);
+            Picture& place = m_pictures[loaded.key];
+            m_bytes -= (size_t)place.width * place.height * 4;
+            place = std::move(picture);
         }
         Trim();
         return !done.empty();

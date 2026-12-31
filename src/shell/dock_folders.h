@@ -256,7 +256,7 @@ class FolderPanel : public Panel {
                 SHFILEOPSTRUCTW what{};
                 what.wFunc = FO_DELETE;
                 what.pFrom = from.c_str();
-                what.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT;
+                what.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT;
                 SHFileOperationW(&what);
                 std::lock_guard lock(shared->mutex);
                 shared->old = true;

@@ -1691,6 +1691,7 @@ class Shell {
                 return MA_NOACTIVATE;
             case WM_HOTKEY:
                 if (wParam == 1) {
+                    Log(L"Quit with the keys");
                     m_quit = true;
                 } else if (wParam == 2) {
                     if (!IsGame(Filling())) {  // One may have just started.
@@ -1795,6 +1796,7 @@ class Shell {
             case WM_CLOSE:
             case WM_ENDSESSION:
                 if (message == WM_CLOSE || wParam) {
+                    Log(message == WM_CLOSE ? L"Quit, as another program asked" : L"Quit, as Windows ends");
                     m_quit = true;
                     if (message == WM_ENDSESSION) {
                         taskbar::RestoreAll();
@@ -2786,7 +2788,10 @@ class Shell {
             }
         }));
         entries.push_back(MenuEntry::Line());
-        entries.push_back(MenuBar::Entry(T(L"Zakończ Furtheris"), [this] { m_quit = true; }, L"Ctrl+Alt+Shift+Q"));
+        entries.push_back(MenuBar::Entry(T(L"Zakończ Furtheris"), [this] {
+            Log(L"Quit from the menu");
+            m_quit = true;
+        }, L"Ctrl+Alt+Shift+Q"));
         return entries;
     }
 

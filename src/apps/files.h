@@ -1269,6 +1269,10 @@ class Files : public FileBrowser, private IDropTarget {
 
     void Click(const Spot& spot) {
         const float s = m_scale;
+        // A disk can be gone, or the folder another one, since the button went down.
+        if (spot.index >= (int)(spot.kind == sPlace ? m_places.size() : spot.kind == sCrumb ? m_crumbs.size() : 1000)) {
+            return;
+        }
         switch (spot.kind) {
             case sBack: Back(-1); break;
             case sForward: Back(1); break;
@@ -1640,6 +1644,9 @@ class Files : public FileBrowser, private IDropTarget {
         const float x = (float)p.x, y = (float)p.y;
         m_dropSpot = m_dropBin = false;
         const Spot spot = SpotAt(x, y);
+        if (spot.kind == sPlace && spot.index >= (int)m_places.size()) {
+            return L"";
+        }
         if (spot.kind == sPlace || spot.kind == sCrumb) {
             m_dropSpot = true;
             const std::wstring path = spot.kind == sPlace ? m_places[spot.index].path : m_crumbs[spot.index].path;

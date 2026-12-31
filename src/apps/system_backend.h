@@ -245,9 +245,10 @@ inline void SetScale(const Display& d, int percent) {
 // ---- Network ----
 
 struct Network {
-    std::wstring name;
+    std::wstring name, profile;  // The profile can be called something else.
     int signal = 0;  // Percent.
     bool secure = false, known = false, connected = false, newest = false;  // Newest: WPA3 only.
+    bool phrase = false;  // One password for everyone, unlike in companies.
 };
 struct Adapter {
     std::wstring name, address, router, dns;
@@ -307,6 +308,8 @@ class Wlan {
             n.known = one.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE;
             n.connected = one.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED;
             n.newest = (int)one.dot11DefaultAuthAlgorithm == 9;  // WPA3-Personal
+            n.phrase = one.dot11DefaultAuthAlgorithm == DOT11_AUTH_ALGO_WPA_PSK || one.dot11DefaultAuthAlgorithm == DOT11_AUTH_ALGO_RSNA_PSK || n.newest;
+            n.profile = one.strProfileName;
             if (n.name.empty()) {
                 continue;
             }
@@ -317,6 +320,7 @@ class Wlan {
             } else {
                 same->known |= n.known, same->connected |= n.connected;
                 same->signal = std::max(same->signal, n.signal);
+                same->profile = same->profile.empty() || n.connected ? n.profile : same->profile;
             }
         }
         m_free(list);
@@ -338,7 +342,7 @@ class Wlan {
         auto connect = Import<decltype(WlanConnect)>(L"wlanapi.dll", "WlanConnect");
         WLAN_CONNECTION_PARAMETERS how{};
         how.wlanConnectionMode = wlan_connection_mode_profile;
-        how.strProfile = network.name.c_str();
+        how.strProfile = network.known && !network.profile.empty() ? network.profile.c_str() : network.name.c_str();
         how.dot11BssType = dot11_BSS_type_any;
         return connect && connect(m_client, &m_interface, &how, nullptr) == ERROR_SUCCESS;
     }

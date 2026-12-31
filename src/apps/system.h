@@ -613,6 +613,9 @@ class System : public AppWindow {
                 first = false;
                 row.icon = n.signal;
                 row.chosen = n.connected;
+                if (n.connected) {
+                    m_tried.erase(n.name);
+                }
                 row.hint = n.connected ? T(L"Połączono") : n.known ? T(L"Zapamiętana") : L"";
                 row.part = n.secure ? 1.0f : 0.0f;
                 row.action = [this, n] { Join(n); };
@@ -643,12 +646,16 @@ class System : public AppWindow {
         if (n.connected) {
             sys::Wlan().Disconnect();
             Load();
-        } else if (n.known || !n.secure) {
+        } else if (!n.secure || (n.known && !(n.phrase && m_tried.contains(n.name)))) {
+            m_tried.insert(n.name);
             sys::Wlan().Connect(n, L"");
             Load();
         } else {
+            // Also when it's known but didn't connect: a wrong password is kept by Windows too.
             m_asking = Ask::Password;
             m_joining = n;
+            m_failed = n.known;
+            m_joining.known = false;
             m_password.Set(L"");
             m_password.placeholder = T(L"Hasło");
             Invalidate();
@@ -1497,6 +1504,9 @@ class System : public AppWindow {
                     return;
                 }
             }
+            if (yes) {
+                m_tried.insert(m_joining.name);
+            }
             m_failed = false;
             m_password.Set(L"");
             m_asking = Ask::Nothing;
@@ -1515,8 +1525,8 @@ class System : public AppWindow {
         m_page = page;
         m_scroll = {}, m_scrollTo = 0;
         m_reveal = true;
-        m_focus = -1;
-        m_hotRow = -1;
+        m_focus = m_hotRow = m_down = -1;
+        m_sliding = m_late = false;
         m_scanned = false;
         m_data->loaded = false;
         if (page == kWallpaper) {
@@ -1609,7 +1619,8 @@ class System : public AppWindow {
             float left, right, from, to;
             Cards(left, right);
             Track(right, from, to);
-            m_rows[m_down].set(std::clamp((x - from) / (to - from), 0.0f, 1.0f));
+            const auto set = m_rows[m_down].set;
+            set(std::clamp((x - from) / (to - from), 0.0f, 1.0f));
             Invalidate();
         }
     }
@@ -1638,12 +1649,18 @@ class System : public AppWindow {
             Press(pressed, x, y);
         }
     }
+    // Windows tells about a change while it's made, and then all rows are built
+    // again. So what does it can't be the one in the row.
+    static void Turn(const Row& row) {
+        const auto turn = row.turn;
+        turn(!row.on());
+    }
     void Press(int index, float x, float y) {
         float left, right;
         Cards(left, right);
         Row& row = m_rows[index];
         switch (row.kind) {
-            case Row::Toggle: row.turn(!row.on()); break;
+            case Row::Toggle: Turn(row); break;
             case Row::Link:
             case Row::Check:
                 if (auto action = row.action) {
@@ -1664,6 +1681,7 @@ class System : public AppWindow {
                 for (int i = 0; i < 2; i++) {
                     if (In(ThemeTile(i, left, row.top - m_scroll.x, right), x, y)) {
                         sys::SetLight(i == 0);
+                        break;  // The rows are new ones now.
                     }
                 }
                 break;
@@ -1817,11 +1835,12 @@ class System : public AppWindow {
             const int at = (int)(std::find(pages.begin(), pages.end(), (int)m_page) - pages.begin());
             Go((Page)pages[std::clamp(at + (key == VK_DOWN || key == VK_RIGHT ? 1 : -1), 0, (int)pages.size() - 1)]);
         } else if (m_focus >= 0 && step && m_rows[m_focus].kind == Row::Slider) {
-            m_rows[m_focus].set(std::clamp(m_rows[m_focus].get() + step * 0.05f, 0.0f, 1.0f));
+            const auto set = m_rows[m_focus].set;
+            set(std::clamp(m_rows[m_focus].get() + step * 0.05f, 0.0f, 1.0f));
         } else if (m_focus >= 0 && (key == VK_SPACE || key == VK_RETURN)) {
             Row& row = m_rows[m_focus];
             if (row.kind == Row::Toggle) {
-                row.turn(!row.on());
+                Turn(row);
             } else if (row.kind == Row::Menu) {
                 OpenChoices(m_focus);
             } else if (auto action = row.action) {
@@ -1892,8 +1911,11 @@ class System : public AppWindow {
                 }
                 return 0;
             case kLoaded:
-                if ((Page)wParam == m_page && m_down < 0 && !m_menu.IsOpen()) {
-                    Build();
+                if ((Page)wParam == m_page) {
+                    m_late = m_down >= 0 || m_menu.IsOpen();
+                    if (!m_late) {
+                        Build();
+                    }
                 }
                 return 0;
             case WM_XBUTTONUP:
@@ -1910,6 +1932,9 @@ class System : public AppWindow {
     void Live() {
         if (IsIconic(m_window) || m_down >= 0 || m_menu.IsOpen()) {
             return;
+        }
+        if (std::exchange(m_late, false)) {
+            Build();  // The answer came while the mouse was down or a menu was open.
         }
         const ControlsState now = m_controls.Get();
         const bool changed = now.wifi != m_seen.wifi || now.bluetooth != m_seen.bluetooth || (now.brightness < 0) != (m_seen.brightness < 0);
@@ -1950,7 +1975,7 @@ class System : public AppWindow {
     std::vector<Drawn> m_draws;
     std::wstring m_wallpaper;
     float m_volume[3] = {0, 0, 0};
-    bool m_muted = false, m_scanned = false;
+    bool m_muted = false, m_scanned = false, m_late = false;
     unsigned m_ticks = 0;
 
     GlassIcons m_art;
@@ -1958,6 +1983,7 @@ class System : public AppWindow {
     float m_sideScroll = 0, m_sideMax = 0, m_scrollTo = 0, m_full = 0;
     Spring m_scroll;
     TextField m_search, m_password;
+    std::set<std::wstring> m_tried;  // Networks that were asked to connect and haven't yet.
     bool m_searching = false, m_blink = true, m_showFocus = false, m_sliding = false, m_failed = false, m_reveal = false;
     int m_focus = -1, m_down = -1, m_hotRow = -1, m_hotEntry = -1, m_hotNav = -1;
 

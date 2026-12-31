@@ -39,7 +39,7 @@ class WeatherApp : public UiApp {
         std::vector<weather::Report> reports;
         std::vector<weather::Found> found;
         std::optional<weather::Place> here;
-        unsigned searched = 0;
+        unsigned searched = 0;  // The number of the search that `found` is from.
         bool located = false, failed = false;
     };
     static constexpr Color kWhite{1, 1, 1};
@@ -94,7 +94,9 @@ class WeatherApp : public UiApp {
             }
             if (m_shared->searched != m_searched) {
                 m_searched = m_shared->searched;
-                m_found = m_shared->found;
+                if (m_searched == m_wanted) {
+                    m_found = m_shared->found;
+                }
                 Invalidate();
             }
             if (std::exchange(m_shared->located, false)) {
@@ -120,13 +122,20 @@ class WeatherApp : public UiApp {
         }
         if (m_typedAt && Seconds() > m_typedAt + 0.35) {
             m_typedAt = 0;
+            m_wanted++;
             if (m_search.text.size() > 1) {
-                Work([name = m_search.text](Shared& shared) {
+                Work([name = m_search.text, number = m_wanted](Shared& shared) {
                     auto found = weather::Search(name);
                     std::lock_guard lock(shared.mutex);
-                    shared.found = std::move(found);
-                    shared.searched++;
+                    // An answer to fewer letters can come after the one to more of them.
+                    if (number > shared.searched) {
+                        shared.found = std::move(found);
+                        shared.searched = number;
+                    }
                 });
+            } else {
+                m_found.clear();
+                Invalidate();
             }
         }
         if (Seconds() - m_askedAt > 20 * 60) {
@@ -434,7 +443,7 @@ class WeatherApp : public UiApp {
             Area(r, kFound + i, [this, place = one.place] { Choose(place, true); });
             y += 60 * s;
         }
-        if (m_found.empty() && m_search.text.size() > 1 && !m_typedAt) {
+        if (m_found.empty() && m_search.text.size() > 1 && !m_typedAt && m_searched == m_wanted) {
             pen.Text(T(L"Nic nie znaleziono"), {0, y + 30 * s, w, y + 60 * s}, 15 * s, White(0.70f), false, Ui::Center);
         }
         m_full = y + m_scroll.x + 20 * s;
@@ -510,6 +519,6 @@ class WeatherApp : public UiApp {
     TextField m_search;
     double m_askedAt = 0, m_typedAt = 0;
     long long m_minute = 0;
-    unsigned m_searched = 0;
+    unsigned m_searched = 0, m_wanted = 0;
     bool m_asking = false, m_finding = false, m_locating = false, m_failed = false;
 };

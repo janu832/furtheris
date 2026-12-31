@@ -219,7 +219,9 @@ class ViewerApp : public UiApp {
             std::lock_guard lock(m_work->mutex);
             m_work->jobs.clear();
         }
-        m_pages.clear();
+        // The next PDF may ask for the same pages at the same width right away.
+        m_pages.clear(), m_small.clear(), m_sizes.clear();
+        m_asked.clear(), m_askedSmall.clear();
         m_picture = {};
         m_failed = m_locked = false;
         m_turn = 0;
@@ -707,8 +709,12 @@ class ViewerApp : public UiApp {
             info.cbSize = sizeof(info);
             info.fMask = SEE_MASK_INVOKEIDLIST;
             info.hwnd = m_window, info.lpVerb = L"openas", info.lpFile = path.c_str(), info.nShow = SW_SHOWNORMAL;
-            DuringDialog during;
-            ShellExecuteExW(&info);
+            m_asking = true;
+            {
+                DuringDialog during;
+                ShellExecuteExW(&info);
+            }
+            m_asking = false;
         });
         add(T(L"Pokaż w Plikach"), [path] { taskbar::Spawn(L"--files \"" + std::wstring(kSelect) + path + L"\""); });
         add(T(L"Kopiuj"), [this] { CopyFile(); }, L"Ctrl+C");
@@ -743,9 +749,16 @@ class ViewerApp : public UiApp {
     void ToBin() {
         const std::wstring path = m_path + std::wstring(1, L'\0');
         SHFILEOPSTRUCTW what{};
-        what.hwnd = m_window, what.wFunc = FO_DELETE, what.pFrom = path.c_str(), what.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT;
+        what.hwnd = m_window, what.wFunc = FO_DELETE, what.pFrom = path.c_str(), what.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT;
         const int at = Index();
-        if (SHFileOperationW(&what) == 0 && !what.fAnyOperationsAborted && at >= 0) {
+        m_asking = true;  // Windows asks where there's no bin, such as on a USB stick.
+        int result;
+        {
+            DuringDialog during;
+            result = SHFileOperationW(&what);
+        }
+        m_asking = false;
+        if (result == 0 && !what.fAnyOperationsAborted && at >= 0) {
             m_others.erase(m_others.begin() + at);
             Go(m_others.empty() ? L"" : m_others[std::min(at, (int)m_others.size() - 1)]);
         }
@@ -845,7 +858,7 @@ class ViewerApp : public UiApp {
         SetTimer(m_window, kSharper, 220, nullptr);
     }
     void Activated(bool active) override {
-        if (m_quick && !active) {
+        if (m_quick && !active && !m_asking) {
             PostMessageW(m_window, WM_CLOSE, 0, 0);
         }
     }
@@ -887,7 +900,7 @@ class ViewerApp : public UiApp {
     std::vector<std::wstring> m_others, m_text;
     Kind m_kind = kNothing;
     int m_serial = 0, m_turn = 0;
-    bool m_quick = false, m_failed = false, m_locked = false, m_list = true, m_zooming = false;
+    bool m_quick = false, m_asking = false, m_failed = false, m_locked = false, m_list = true, m_zooming = false;
     Shown m_picture;
     V2 m_whole{0, 0}, m_panTo{0, 0}, m_grab{-1, -1};
     Spring m_zoom{1, 0};
