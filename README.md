@@ -1,6 +1,8 @@
 # Furtheris
 
-**[Website](https://janu832.github.io/furtheris/)** · **[Download](https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe)** · [All versions](https://github.com/janu832/furtheris/releases) · [Report a bug](https://github.com/janu832/furtheris/issues) · [Donate](https://ko-fi.com/janu832)
+**[Website](https://janu832.github.io/furtheris/)** · **[Download (right away, one file)](https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe)** · [All versions](https://github.com/janu832/furtheris/releases) · [Report a bug](https://github.com/janu832/furtheris/issues) · [Donate](https://ko-fi.com/janu832)
+
+After the download, open `Furtheris.exe`. If Windows shows a warning, click "More info" and "Run anyway".
 
 > [!IMPORTANT]
 > **Furtheris is still in beta.** It has mostly run on one PC so far, so expect some bugs. Every change to
@@ -38,9 +40,9 @@ user's, unless ours is turned on in settings.
   history (Win+V) is only kept in memory.
 - **Control center**: Wi-Fi, Bluetooth, screens, Do Not Disturb, the night light, dark mode,
   brightness, sound, music, pictures and films of the screen, each on a piece of glass of its own.
-- **AirPods**: a card with the batteries when the case is opened nearby (`src/core/airpods.h`).
-- **AirDrop** with a phone, both ways: it scans a code and uses its browser, on the same
-  network (`src/airdrop`). It's not the one from Apple.
+- **AirPods**: a card with the batteries when the case is opened nearby, and the AirPods turning on it (`src/core/airpods.h`).
+- **AirDrop** with a phone: it scans a code and uses its browser, on the same
+  network (`src/airdrop`). Sending to the phone is newer and less tested than the other way. It's not the one from Apple.
 - **Screenshots and recordings** with a bar of our own (`src/shots`).
 - **Glass cursor** with motion blur, on by default. It runs in a process of its
   own, and the cursor of Windows comes back when that ends for any reason.

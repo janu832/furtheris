@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Furtheris</title>
-<meta name="claude:search" content="Product website of Furtheris, a free rebuild of the Windows 11 desktop: a dock, a menu bar, ten apps of its own, widgets and one glass style across all of it, set up by an installer that asks about each part. Dark rose page with looping videos of version 0.17.7, a clickable installer, pickers for the dock styles, the windows and the apps, a light and dark slider and a live glass pointer. Also: landing page, download page.">
+<meta name="claude:search" content="Product website of Furtheris, a free rebuild of the Windows 11 desktop: a dock, a menu bar, ten apps of its own, widgets and one glass style across all of it, set up by an installer that asks about each part. Dark rose page with looping videos, most of them of version 0.17.7, a clickable installer, pickers for the dock styles, the windows and the apps, a light and dark slider and a live glass pointer. Also: landing page, download page.">
 <meta name="description" content="Furtheris rebuilds the Windows 11 desktop: a dock, a menu bar, widgets, ten apps of its own and one glass style across all of it. Free.">
 <meta property="og:title" content="Furtheris: all of Windows, in glass">
 <meta property="og:description" content="A free rebuild of the Windows 11 desktop. It asks before every change.">
@@ -78,7 +78,7 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
     <h1>All of Windows, in glass.</h1>
     <div><p class="big">Furtheris rebuilds the Windows 11 desktop: a dock, a menu bar, widgets, ten apps of its own and one glass style across all of it. Free.</p>
     <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Download for Windows 11</a>
-    <small>One file. It asks before every change, and everything can be undone.</small></div>
+    <small>The button saves the file right away. You don’t need GitHub or an account. <a href="#download">How to open it</a><br>One file. It asks before every change, and everything can be undone.</small></div>
   </div>
   <div class="media shot"><video data-still="4.6" poster="media/hero.jpg" width="1920" height="1080" muted loop playsinline preload="metadata" aria-label="A Windows desktop with Furtheris: windows fly out of the dock, all windows side by side, all apps, widgets, and the switch from dark to light"><source src="media/hero-s.mp4" type="video/mp4" media="(max-width:700px)"><source src="media/hero.mp4" type="video/mp4"></video></div>
   <p class="cap">Recorded on a real PC with version 0.17.7. The apps in the dock are examples, apart from Furtheris' own.</p>
@@ -158,8 +158,27 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
 @media(max-width:760px){#island .two{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="s" id="island"><div class="in two">
-  <div><h2>An island for what's going on</h2><p class="big">What plays now, the volume, a timer or the charger, at the top of the screen. Point at it for the player, or to set the volume of each app.</p></div>
+  <div><h2>An island for what's going on</h2><p class="big">What plays now, the volume, a timer or the charger, at the top of the screen. Point at it for the player, or to set the volume of each app.</p><p class="big">Notifications show up there too. In a Discord call it keeps your microphone button and the way back to the channel.</p></div>
   <div class="media"><video data-still="1.8" src="media/island.mp4" poster="media/island.jpg" width="960" height="540" muted loop playsinline preload="metadata" aria-label="The island at the top of the screen opening into a music player and into the volume of each app, then with a timer next to it"></video></div>
+</div></section>
+
+<style>
+#phone .wide{border-radius:clamp(14px,2vw,26px)}
+#phone .two{margin-top:clamp(36px,4.4vw,64px)}
+#phone .two h3,.more h3{font-size:26px;letter-spacing:-.025em;margin-bottom:6px}
+#phone .two p+p{margin-top:12px}
+#phone .two>.media{display:grid;place-items:center;padding:28px 28px 0;background:linear-gradient(#682834,#33121d)}
+#phone .two img{width:min(100%,300px);border-radius:34px 34px 0 0;border:8px solid #0b0507;border-bottom:0}
+.more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,3vw,40px);margin-top:clamp(36px,4.4vw,64px)}
+.more>div{padding-top:20px;border-top:1px solid var(--line)}
+@media(max-width:760px){.more{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="s" id="phone"><div class="in">
+  <div class="top"><h2>Works with your AirPods and phone</h2><p class="big">Open the case next to your PC and a card shows the battery of each side and of the case. One button connects them.</p></div>
+  <div class="media wide"><video data-still="0.7" src="media/airpods.mp4" poster="media/airpods.jpg" width="1320" height="520" muted loop playsinline preload="metadata" aria-label="AirPods Pro, their case and AirPods Max turning slowly, as Furtheris draws them"></video></div>
+  <p class="cap">They turn like this on the card. Your PC needs Bluetooth.</p>
+  <div class="two"><div><h3>Photos from your phone, without a cable</h3><p>Scan a code with the camera of an iPhone or an Android phone and pick what to send. The island asks if you want it, and the file lands in Downloads. There is no app to install.</p><p>Files go straight over your own network, encrypted, and never through the internet. Sending from the PC to the phone is there as well, but it is new and less tested. This is our own version of AirDrop, not the one from Apple.</p></div>
+    <div class="media"><img src="media/phone.webp" width="780" height="1120" loading="lazy" alt="The page that opens on the phone: connected to My PC, with the buttons Photos and videos, and Files"></div></div>
 </div></section>
 
 <style>
@@ -173,6 +192,12 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
   </div>
   <div class="two tray"><div><h3>Your apps up there, too</h3><p>Search for any app and pin it to the bar. Its icon turns into one color, so the bar stays calm.</p></div>
     <div class="media"><video data-still="3" src="media/tray.mp4" poster="media/tray.jpg" width="960" height="600" muted loop playsinline preload="metadata" aria-label="A search for music and for mail in the list of the menu bar, and both icons appearing next to the clock"></video></div></div>
+  <div class="more">
+    <div><h3>Screenshots and recordings</h3><p>Win+Shift+5 opens a bar of our own. Take the whole screen, a window or a part of it, as a picture or a film with sound.</p></div>
+    <div><h3>Quiet when you want it</h3><p>Do Not Disturb silences notifications for an hour, until the morning or until you turn it off.</p></div>
+    <div><h3>Wi-Fi, Bluetooth and screens</h3><p>Join a network, connect headphones or mirror the screen right from the bar, in glass panels instead of Windows settings.</p></div>
+    <div><h3>Night Shift</h3><p>Warmer colors in the evening. You set how warm they get and when they start.</p></div>
+  </div>
 </div></section>
 
 <section class="s" id="apps"><div class="in">
@@ -336,10 +361,13 @@ kbd{background:linear-gradient(#5a2231,#371420);box-shadow:inset 0 1px 0 rgb(255
 #download .in>img{width:clamp(104px,11vw,148px);height:auto;margin-bottom:28px;filter:drop-shadow(0 20px 40px rgb(0 0 0/.5))}
 #download .big{margin-bottom:28px;color:#fff}
 #download .note{margin-top:18px;font-size:15px;max-width:54ch;color:rgb(255 255 255/.85)}
+.how{list-style:none;counter-reset:n;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:clamp(28px,3.4vw,44px) 0 0;padding:26px 8px;text-align:left}
+.how li{counter-increment:n;padding:4px 22px;font-size:16px;color:rgb(255 255 255/.85);border-left:1px solid rgb(255 255 255/.18)}.how li:first-child{border:0}
+.how b{display:block;margin-bottom:4px;font-size:19px;font-weight:600;letter-spacing:-.02em;color:#fff}.how b::before{content:counter(n) ". "}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:clamp(40px,5vw,68px) 0 0;padding:26px 8px;text-align:left}
 .facts div{padding:4px 22px;border-left:1px solid rgb(255 255 255/.18)}.facts div:first-child{border:0}
 .facts dt{font-weight:600;font-size:19px;letter-spacing:-.02em}.facts dd{margin:4px 0 0;font-size:15px;color:rgb(255 255 255/.8)}
-@media(max-width:700px){.facts{grid-template-columns:minmax(0,1fr);row-gap:18px}.facts div{border:0}}
+@media(max-width:700px){.facts,.how{grid-template-columns:minmax(0,1fr);row-gap:18px}.facts div,.how li{border:0}}
 footer{padding:40px var(--pad) 52px;font-size:15px;color:var(--text-2)}
 footer .in{display:flex;flex-wrap:wrap;gap:12px 36px;justify-content:space-between}
 </style>
@@ -348,10 +376,16 @@ footer .in{display:flex;flex-wrap:wrap;gap:12px 36px;justify-content:space-betwe
   <h2>Get Furtheris</h2>
   <p class="big">One file. It asks before every change.</p>
   <a class="btn" href="https://github.com/janu832/furtheris/releases/latest/download/Furtheris.exe">Download for Windows 11</a>
-  <p class="note">Version <!--version-->0.60.5<!---->, beta. The file isn't digitally signed, so Windows may show a warning when you open it.</p>
+  <p class="note" style="margin-top:14px;font-size:17px">It downloads right away, without going through GitHub.</p>
+  <ol class="how glass">
+    <li><b>Open the file</b>Furtheris.exe is in your Downloads folder. If the browser asks, choose to keep it.</li>
+    <li><b>If Windows shows a warning</b>Click “More info”, then “Run anyway”. It shows up because the file isn’t digitally signed.</li>
+    <li><b>Choose what you want</b>Furtheris asks about each change. Later it tells you about new versions by itself.</li>
+  </ol>
+  <p class="note">Version <!--version-->0.60.6<!---->, beta. Expect some bugs.</p>
   <dl class="facts glass">
     <div><dt>Windows 11</dt><dd>22H2 or newer, 64-bit (x64)</dd></div>
-    <div><dt>Under 5 MB</dt><dd>A single .exe in English and Polish</dd></div>
+    <div><dt>Under 7 MB</dt><dd>A single .exe in English and Polish</dd></div>
     <div><dt>C++ and Direct3D</dt><dd>No Electron and no browser inside</dd></div>
   </dl>
 </div></section>

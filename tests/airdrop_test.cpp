@@ -7,6 +7,7 @@
 
 #include "../src/airdrop/host.h"
 #include "../src/airdrop/qr.h"
+#include "../src/core/chime.h"
 
 using namespace airdrop;
 #define CHECK(x) if (!(x)) { printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #x); return 1; }
@@ -97,6 +98,17 @@ static int Serve(const std::wstring& folder) {
 int wmain(int argc, WCHAR** argv) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (argc > 2 && lstrcmpW(argv[1], L"serve") == 0) return Serve(argv[2]);
+
+    // The bell for a file is half as loud as the one of a reminder.
+    auto peak = [](const std::vector<BYTE>& wav) {
+        int most = 0;
+        for (size_t i = 44; i + 1 < wav.size(); i += 2) {
+            most = std::max(most, std::abs((int)*(const short*)(wav.data() + i)));
+        }
+        return most;
+    };
+    const int full = peak(chime::Make({{0, 1046.5f, 0.35f, 0.36f}}, 1)), half = peak(chime::Make({{0, 1046.5f, 0.35f, 0.36f}}, 1, 0.5f));
+    CHECK(full > 1000 && std::abs(full - half * 2) <= 2);
 
     // ---- Names ----
     CHECK(SafeName(L"Sunset.jpg") == L"Sunset.jpg");

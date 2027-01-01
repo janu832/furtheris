@@ -1397,7 +1397,7 @@ class Shell {
         LookAtCalendar(rings);
         const bool alone = m_fullscreen && fullscreen::IsExclusive();
         if (alone && std::any_of(rings.begin(), rings.end(), [](const schedule::Ring& ring) { return ring.kind < schedule::Ring::kNote; })) {
-            chime::Play(false);  // Nothing can be on top of such a game, so it's shown afterwards.
+            chime::Play(chime::kBell);  // Nothing can be on top of such a game, so it's shown afterwards.
         }
         if (!rings.empty()) {
             m_banner.Add(std::move(rings));

@@ -1,10 +1,10 @@
 **Furtheris is still in beta**, so expect some bugs. [Reports](https://github.com/janu832/furtheris/issues) help a lot.
 
-Open `Furtheris.exe`. It asks about every change, and all of them can be undone. Over an older version, it only updates.
+Download `Furtheris.exe` below and open it. It asks about every change, and all of them can be undone. Over an older version, it only updates.
 
 **New**
-- **AirPods**: a card when the case is opened nearby, with the battery of both sides and the case, and a button that connects them. A Bluetooth panel in the menu bar
-- **AirDrop** between a phone and the PC, both ways, for iPhone and Android. The phone scans a code and uses its browser, on the same network. Nothing goes through the internet. It isn't Apple's AirDrop, which is closed to others
+- **AirPods**: a card when the case is opened nearby, with the battery of both sides and the case, which turn on it, AirPods Max too, and a button that connects them. A Bluetooth panel in the menu bar
+- **AirDrop** between a phone and the PC, for iPhone and Android. Sending to the phone is newer and less tested than the other way. The phone scans a code and uses its browser, on the same network. Nothing goes through the internet. It isn't Apple's AirDrop, which is closed to others
 - **Island**: notifications of apps, connected AirPods, files that arrive, and the voice channel in Discord with a way back to it and the microphone
 - **Control center**: our own panels for Wi-Fi, screens (mirror, extend), Do Not Disturb that really silences notifications, and Night Shift with warmth and a schedule
 - **Screenshots and recordings** with a bar of our own, a thumbnail in the corner, and a stop button in the menu bar
@@ -15,6 +15,8 @@ Open `Furtheris.exe`. It asks about every change, and all of them can be undone.
 - The website is also in Polish
 
 **Fixed**
+- 0.60.6: the sound of AirDrop is half as loud
+- 0.60.5: the card of AirPods shows up when the case is opened, also when they're connected already. The crossed out microphone of Discord stays on the island while it's muted. Icons on the island have the same look as those in the dock
 - Panels and menus of the menu bar no longer close by themselves right after they are opened, or by a double click
 - The view of all windows no longer closes by itself right after it's opened from the control center
 - When Furtheris is closed, its windows of files go back to File Explorer

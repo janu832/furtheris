@@ -44,7 +44,7 @@ class Banner : public Panel {
         if (!g_testDraw) {
             Log(Format(L"Rings: kind %d, at %d,%d, seen %d", m_ring.kind, (int)Origin().x, (int)Origin().y, IsWindowVisible(m_window)));
             if (m_ring.kind < schedule::Ring::kNote) {
-                chime::Play(m_ring.kind == schedule::Ring::kAlarm || m_ring.kind == schedule::Ring::kTimer);
+                chime::Play(m_ring.kind == schedule::Ring::kAlarm || m_ring.kind == schedule::Ring::kTimer ? chime::kAlarm : chime::kBell);
             }
         }
     }

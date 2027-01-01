@@ -900,7 +900,7 @@ class AirDrop {
         if (asks && asks->id != m_rang) {
             m_rang = asks->id;
             if (!g_testDraw) {
-                chime::Play(false);
+                chime::Play(chime::kSoftBell);
             }
         }
         // On the island there's room for the question, and next to it for what still goes.
