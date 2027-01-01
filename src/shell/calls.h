@@ -67,6 +67,33 @@ inline bool IsChannel(const std::wstring& name, const std::wstring& channel) {
     return rest.starts_with(L" (voice channel)") || rest.starts_with(L" (kanał głosowy)") || rest.starts_with(L" (stage channel)");
 }
 
+// Whether the microphone is off. While its window isn't seen, Discord doesn't draw, and goes
+// on telling how it was before. So after a click of ours, what was wanted counts until
+// Discord says the same.
+class MuteGuess {
+   public:
+    void Forget() { m_wanted = -1; }
+    void Pressed(int wanted) { m_wanted = wanted; }
+    // `told` is what Discord says, and `seen` whether its window is the one in front.
+    int Now(int told, bool seen, double now) {
+        if (m_wanted < 0 || told == m_wanted) {
+            m_wanted = -1;
+            return told;
+        }
+        if (!seen || told < 0) {
+            m_seenAt = now;
+        } else if (now - m_seenAt > 3) {
+            m_wanted = -1;  // It draws now, so the click did nothing.
+            return told;
+        }
+        return m_wanted;
+    }
+
+   private:
+    int m_wanted = -1;
+    double m_seenAt = -1e9;
+};
+
 // ---- Its window, through what's made for screen readers ----
 
 class Reader {
@@ -292,7 +319,7 @@ class Watcher {
         std::lock_guard lock(m_mutex);
         if (m_call.muted >= 0) {
             m_call.muted = !m_call.muted;  // Seen at once. A moment later it's read again.
-            m_mute = true;
+            m_mute = !m_mute;              // Two fast clicks are none.
             m_wake.notify_all();
         }
     }
@@ -318,17 +345,25 @@ class Watcher {
             double heardAt = -100, firstAt = 0, findAt = 0;
             int tries = 0;
             Call now;
+            MuteGuess guess;
+            int told = -1;
             std::unique_lock lock(m_mutex);
             while (!m_stop) {
                 const bool mute = std::exchange(m_mute, false);
+                const int wanted = m_call.muted;
                 const Call join = std::exchange(m_join, {});
                 lock.unlock();
 
                 if (reads && mute) {
-                    if (!reader.PressMute()) {
+                    const int before = reader.Muted();
+                    if (reader.PressMute()) {
+                        guess.Pressed(wanted);
+                        guess.Now(-1, false, Seconds());
+                        Sleep(250);
+                        Log(Format(L"Discord: microphone, wanted %d, told %d before and %d after, in front %d", wanted, before, reader.Muted(), GetForegroundWindow() == now.window));
+                    } else {
                         Log(L"Discord: the microphone couldn't be switched");
                     }
-                    Sleep(250);
                 }
                 if (reads && join.window) {
                     Log(Format(L"Discord: joins again, %d", reader.Join(join.window, join.channel, join.server)));
@@ -350,6 +385,8 @@ class Watcher {
                     now.on = true, now.since = firstAt, now.channel.clear(), now.server.clear(), now.muted = -1;
                     findAt = 0, tries = 0;
                     reader.Forget();
+                    guess.Forget();
+                    told = -1;
                     Log(L"Discord: a call");
                 } else if (now.on && !heard && !there) {
                     now.on = false;
@@ -361,14 +398,16 @@ class Watcher {
                         now.window = WindowOf(now.path);
                     }
                     if (there) {
-                        now.muted = reader.Muted();
+                        told = reader.Muted();
                     }
                     // Again when it has drawn its buttons anew, and less and less often without luck.
-                    if (reads && now.window && (!there || now.muted < 0) && time >= findAt) {
+                    if (reads && now.window && (!there || told < 0) && time >= findAt) {
                         const bool found = reader.Find(now.window, now);
                         tries = found ? 0 : tries + 1;
                         findAt = Seconds() + (found ? 3 : tries < 5 ? 2 : 30);
+                        told = now.muted;
                     }
+                    now.muted = guess.Now(told, GetForegroundWindow() == now.window, Seconds());
                 }
 
                 lock.lock();

@@ -14,6 +14,22 @@ int wmain() {
     CHECK(!Split(L"General", channel, server) && !Split(L" / x", channel, server) && !Split(L"x / ", channel, server));
     CHECK(IsChannel(L"General (voice channel), 2 users", L"General") && !IsChannel(L"General 2 (voice channel)", L"General") && !IsChannel(L"General", L"General") && !IsChannel(L"x (voice channel)", L""));
     CHECK(WindowOf(L"C:\\nothing\\Discord.exe") == nullptr);
+    {
+        MuteGuess g;
+        CHECK(g.Now(0, true, 1) == 0 && g.Now(-1, true, 1) == -1);
+        // In the background it goes on telling the old, for as long as it takes.
+        g.Pressed(1);
+        CHECK(g.Now(0, false, 2) == 1 && g.Now(0, false, 60) == 1 && g.Now(-1, false, 61) == 1);
+        CHECK(g.Now(1, true, 62) == 1 && g.Now(0, true, 63) == 0);  // Drawn, and then switched in Discord.
+        // There and back.
+        g.Pressed(1);
+        CHECK(g.Now(0, false, 70) == 1);
+        g.Pressed(0);
+        CHECK(g.Now(0, false, 71) == 0 && g.Now(1, false, 72) == 1);
+        // A click that did nothing.
+        g.Pressed(0);
+        CHECK(g.Now(1, false, 80) == 0 && g.Now(1, true, 81) == 0 && g.Now(1, true, 84) == 1);
+    }
     Watcher watcher;
     watcher.ToggleMute();  // Without a call there's nothing to switch.
     CHECK(!watcher.Get().on && watcher.Get().muted == -1);

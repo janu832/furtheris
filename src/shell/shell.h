@@ -1417,8 +1417,10 @@ class Shell {
         CloseAll();
         m_bluetoothPanel.Open((float)at.x, (float)at.y, m_screenRect, m_frame.scale, m_bar.Target());
     }
-    void OpenPodsCard() {
-        m_podsCard.Open(m_screenRect, (float)m_screenRect.top + (g_settings.menuBar ? m_bar.Height() : 0) + (m_banner.IsOpen() ? 111 : 9) * m_frame.scale, m_frame.scale);  // Below an alarm.
+    void OpenPodsCard(const bluetooth::Device* device = nullptr) {
+        const float top = (float)m_screenRect.top + (g_settings.menuBar ? m_bar.Height() : 0) + (m_banner.IsOpen() ? 111 : 9) * m_frame.scale;  // Below an alarm.
+        m_podsCardAt = Seconds();
+        device ? m_podsCard.OpenFor(*device, m_screenRect, top, m_frame.scale) : m_podsCard.Open(m_screenRect, top, m_frame.scale);
     }
     void LookAtBluetooth(double now) {
         m_bluetooth.Rest(g_asleep || m_fullscreen);
@@ -1430,7 +1432,11 @@ class Shell {
         const bluetooth::State state = m_bluetooth.Get();
         m_bar.SetBluetooth(state.radio);
         const bool there = !m_fullscreen && !g_asleep;
-        if (m_bluetooth.TakeOpened() && there && g_settings.airpods && !m_podsCard.IsOpen() && (state.pods.mine || !m_podsCard.refused.count(state.pods.model))) {
+        const bool opened = m_bluetooth.TakeOpened(), refused = !state.pods.mine && m_podsCard.refused.count(state.pods.model);
+        if (opened) {
+            Log(Format(L"AirPods opened: seen %d, wanted %d, there already %d, refused %d", there, g_settings.airpods, m_podsCard.IsOpen(), refused));
+        }
+        if (opened && there && g_settings.airpods && !m_podsCard.IsOpen() && !refused) {
             OpenPodsCard();
         } else if (m_podsWereOpen && !state.pods.open) {
             m_podsCard.LeaveSoon();
@@ -1446,6 +1452,11 @@ class Shell {
             const bool news = d.connected ? m_podsOn.insert(d.address).second : (m_podsOn.erase(d.address), false);
             if (news && m_podsKnown && there) {
                 m_podsNew = d.address, m_podsNewAt = now, m_podsRing = -2;
+                // Some connect so fast after the case was opened that it's never heard.
+                if (g_settings.airpods && airpods::HasCase(airpods::ShapeOf(d.product, d.name)) && !m_podsCard.IsOpen() && !m_bluetoothPanel.IsOpen() && now - m_podsCardAt > 10) {
+                    Log(L"AirPods connected: the card");
+                    OpenPodsCard(&d);
+                }
             }
             // How full they are is sometimes only heard a moment later.
             const int percent = known && known->address == d.address ? state.pods.Lowest() : d.battery;
@@ -3875,7 +3886,7 @@ class Shell {
     unsigned m_bluetoothSerial = ~0u;
     std::set<uint64_t> m_podsOn;  // Connected ones.
     uint64_t m_podsNew = 0;
-    double m_podsNewAt = 0;
+    double m_podsNewAt = 0, m_podsCardAt = -100;
     int m_podsRing = -2;
     bool m_podsKnown = false, m_podsWereOpen = false;
     AirDrop m_airdrop;

@@ -190,7 +190,10 @@ int wmain(int argc, WCHAR** argv) {
             auto quiet = call; quiet.buttons[1].sign = IslandCard::kMicrophoneOff; face.SetCard(quiet); show(F::kCard);
             face.SetCard(call); show(F::kSmallCard); face.SetCard(sends); show(F::kSmallCard);
             face.SetCard(call); face.cardBubble = true; show(F::kSong); face.timer = had; face.pill = true; show(F::kSong); face.timer = {}; face.pill = face.cardBubble = false; settle();
-        }, w * 3, h * 4));
+            // The icon like in the dock, and it changes along with it.
+            for (int style : {icon_styles::kClear, icon_styles::kTinted, icon_styles::kDark}) { g_settings.iconStyle = style; face.SetCard(call); show(F::kCard); }
+            g_settings.iconStyle = icon_styles::kColor;
+        }, w * 3, h * 5));
         face.Jump(F::kIdle); face.timer = had;
     }
     if (argc > 1) {

@@ -132,7 +132,7 @@ struct Seen {
 class Tracker {
    public:
     static constexpr double kGone = 8, kForgotten = 30;
-    static constexpr int kMineFrom = -78, kOthersFrom = -58;  // Someone else's have to be on the same desk.
+    static constexpr int kMineFrom = -78, kOthersFrom = -68;  // Someone else's have to be close.
 
     std::set<uint16_t> paired;
 
@@ -144,23 +144,24 @@ class Tracker {
         return was;
     }
 
-    void Take(const Packet& p, int strength, double now) {
+    enum Verdict { kUsed, kFar, kNotNow };
+    Verdict Take(const Packet& p, int strength, double now) {
         const bool mine = paired.count(p.model) > 0;
         if (strength < (mine ? kMineFrom : kOthersFrom) || strength > 20) {
-            return;
+            return kFar;
         }
         const bool same = m_seen.model == p.model;
         if (m_seen.model && !same) {
             // Mine come before others. Otherwise the ones that were there first stay, unless
             // a case is opened: headphones that someone wears are heard all the time.
             const bool opened = p.open && !m_seen.open;
-            if (!(mine && !m_seen.mine) && !((opened || now - m_at > kGone) && mine == m_seen.mine)) {
-                return;
+            if (!(mine && !m_seen.mine) && !opened && !(now - m_at > kGone && mine == m_seen.mine)) {
+                return kNotNow;
             }
         }
         // Two of a kind: the far ones don't mix into it.
         if (same && now - m_at < kGone && strength < m_strength - 22) {
-            return;
+            return kFar;
         }
         if (!same) {
             m_seen = {};
@@ -180,7 +181,7 @@ class Tracker {
         keep(m_seen.left, p.left), keep(m_seen.right, p.right), keep(m_seen.box, p.box);
         m_seen.leftInEar = p.leftInEar, m_seen.rightInEar = p.rightInEar;
         if (!p.inCase) {
-            return;
+            return kUsed;
         }
         int& count = m_counts[p.fromLeft];
         const bool again = count >= 0 && count != p.count;
@@ -193,6 +194,7 @@ class Tracker {
             m_openAt = now;
         }
         m_seen.open = p.open;
+        return kUsed;
     }
 
     // For when nothing is heard any more.

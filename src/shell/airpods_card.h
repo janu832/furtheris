@@ -143,7 +143,10 @@ class AirPodsCard : public Panel {
     bluetooth::Watcher* bluetooth = nullptr;
 
     // At the top right, below the menu bar. Leaves the keyboard where it is.
-    void Open(const RECT& screen, float top, float scale) {
+    void Open(const RECT& screen, float top, float scale, bool about = false) {
+        if (!about) {
+            m_about = 0;
+        }
         m_scale = scale;
         m_screen = screen, m_top = top;
         m_hot = m_down = kNone;
@@ -153,6 +156,15 @@ class AirPodsCard : public Panel {
         Take();
         const float w = kWidth * scale;
         Show(screen.right - w - 14 * scale, top, w, High(), kHighest * scale, scale, nullptr, false);
+    }
+    // For ones that have just connected, when it wasn't heard that their case was opened.
+    void OpenFor(const bluetooth::Device& device, const RECT& screen, float top, float scale) {
+        m_state.pods = {};
+        // Windows doesn't always tell the number. Then any of the same shape will do.
+        m_state.pods.model = m_about = device.product ? device.product : airpods::ShapeOf(0, device.name) == airpods::Shape::kPro ? 0x200E : 0x2013;
+        m_state.pods.left.percent = m_state.pods.right.percent = device.battery;
+        m_state.pods.mine = true;
+        Open(screen, top, scale, true);
     }
     // The case was closed.
     void LeaveSoon() {
@@ -235,7 +247,7 @@ class AirPodsCard : public Panel {
     void Take() {
         m_serial = bluetooth->Serial();
         bluetooth::State now = bluetooth->Get();
-        if (!now.pods.model) {
+        if (!now.pods.model || (m_about && airpods::Of(now.pods.model).shape != airpods::Of(m_about).shape)) {
             now.pods = m_state.pods;  // Out of reach, but the card still says whose it was.
         }
         m_state = std::move(now);
@@ -438,6 +450,7 @@ class AirPodsCard : public Panel {
     bluetooth::State m_state;
     std::wstring m_name;
     airpods::Shape m_shape = airpods::Shape::kPro;
+    uint16_t m_about = 0;  // Only for these, if it isn't 0.
     Phase m_phase = Phase::kNear;
     RECT m_screen{};
     float m_top = 0;

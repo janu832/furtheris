@@ -88,6 +88,17 @@ int wmain(int argc, WCHAR** argv) {
     Click(card, card.Cross());
     CHECK(!card.IsOpen() && card.refused.count(0x2014));
 
+    // Connected before anything was heard of them, with others around that are.
+    State fast = on;
+    fast.pods = {}, fast.pods.model = 0x200A, fast.pods.right = {30, false};
+    watcher.Pretend(fast);
+    card.OpenFor(fast.devices[1], screen, 40, 1);
+    CHECK(card.m_phase == Phase::kConnected && card.m_shape == airpods::Shape::kPro && card.m_name == L"AirPods Pro" && card.m_state.pods.left.percent == -1);
+    watcher.Pretend(on);
+    card.Tick();
+    CHECK(card.m_state.pods.left.percent == 80);
+    card.Close(false);
+
     // The panel.
     watcher.Pretend(usual);
     int cards = 0;

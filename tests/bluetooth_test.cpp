@@ -45,7 +45,7 @@ int wmain(int argc, wchar_t** argv) {
         Tracker t;
         const Packet open = Of(0x2014, 0x24, 0x88, 0x05, 0x31), shut = Of(0x2014, 0x24, 0x88, 0x05, 0x39), next = Of(0x2014, 0x24, 0x88, 0x05, 0x32);
         // Someone else's across the room, and then on the desk.
-        t.Take(open, -70, 1);
+        CHECK(t.Take(open, -75, 1) == Tracker::kFar);
         CHECK(!t.Now().model && !t.TakeOpened());
         t.Take(open, -45, 2);
         CHECK(t.Now().model == 0x2014 && !t.Now().mine && t.Now().open && t.TakeOpened() && !t.TakeOpened());
@@ -99,6 +99,16 @@ int wmain(int argc, wchar_t** argv) {
         // Out of the case the level of it is remembered.
         t.Take(Of(0x2014, 0x2B, 0x87, 0x0F, 0x01), -45, 6);
         CHECK(t.Now().box.percent == 50 && t.Now().left.percent == 70 && t.Now().right.percent == 80 && t.Now().leftInEar && t.Now().Lowest() == 70);
+    }
+
+    {
+        // Headphones of this computer are worn, and a case that isn't is opened.
+        Tracker t;
+        t.paired = {0x200A};
+        const Packet max = Of(0x200A, 0x02, 0x03, 0x80, 0x05), pro = Of(0x200E, 0x75, 0xAA, 0xB3, 0x31), shut = Of(0x200E, 0x75, 0xAA, 0xB3, 0x39);
+        t.Take(max, -46, 1);
+        CHECK(t.Now().mine && t.Take(shut, -40, 2) == Tracker::kNotNow);
+        CHECK(t.Take(pro, -40, 3) == Tracker::kUsed && t.Now().model == 0x200E && t.TakeOpened());
     }
 
     using namespace bluetooth;

@@ -532,10 +532,20 @@ class IslandFace {
             m_cardIcons.Clear();
         }
         m_cardIcons.Begin();
-        m_cardIcons.Paint(pen, card.picture, r, GlassLook{icon_styles::kColor, true, {}});
+        m_cardIcons.Paint(pen, card.picture, r, Look());
         if (fades) {
             pen.t->PopLayer();
         }
+    }
+    // Icons look like they do in the dock. What's behind them here is always black.
+    GlassLook Look() {
+        GlassLook look = GlassLook::Now();
+        look.dark = true;
+        if (look.style != m_look.style || look.tint.r != m_look.tint.r || look.tint.g != m_look.tint.g || look.tint.b != m_look.tint.b) {
+            m_look = look;
+            m_icons.Clear(), m_cardIcons.Clear();
+        }
+        return look;
     }
     static void RingOf(Pen& pen, float x, float y, float r, float width, float part, Color c, float a) {
         pen.Arc(x, y, r, 0, 2 * glyphs::kPi, {c.r, c.g, c.b, 0.26f * a}, width);
@@ -654,8 +664,8 @@ class IslandFace {
     }
     void PaintMixer(Pen& pen, float a) {
         const float half = SizeOf(kOpenMixer).w / 2;
+        const GlassLook look = Look();
         m_icons.Begin();
-        const GlassLook look{icon_styles::kColor, true, {}};
         for (int i = 0; i < (int)apps.size() && i < 8; i++) {
             const MixerApp& app = apps[i];
             const float y = RowY(i), x = -half + 32;
@@ -823,6 +833,7 @@ class IslandFace {
     Spring m_w{184}, m_h{30}, m_open, m_wide, m_bump, m_bubble, m_bubbleWide;
     schedule::Timer m_bubbleTimer;
     GlassIcons m_icons, m_cardIcons;
+    GlassLook m_look;
     IslandCard card;  // What it shows.
     island_cards::Layout m_layout;
     std::shared_ptr<IconImage> m_cardPicture;

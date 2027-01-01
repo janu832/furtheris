@@ -718,6 +718,7 @@ class Watcher {
         int wanted = -1;
         unsigned join = 0;
         bool runs = false, stop = false, closely = false, rests = false, again = false, pretends = false;
+        double ignoredAt = -100;
     };
 
     static void Finished(Inner& inner, uint64_t address, bool on, bool done) {
@@ -800,6 +801,7 @@ class Watcher {
             double radioAt = 0, devicesAt = 0, scannerAt = 0, listenedAt = 0;
             int was = -2;
             std::vector<Device> devices;
+            std::map<uint64_t, bool> said;
             std::unique_lock lock(inner->mutex);
             while (!inner->stop) {
                 const bool closely = inner->closely, rests = inner->rests && !closely, again = std::exchange(inner->again, false);
@@ -832,10 +834,15 @@ class Watcher {
                     devices = Paired();
                     devicesAt = now + (rests ? 20 : closely ? 1.5 : 3);
                 }
-                // Connected ones only say how full they are, so now and then is enough, and the
-                // radio is left to the music.
-                const bool playing = std::any_of(devices.begin(), devices.end(), [](const Device& d) { return d.connected && d.IsAudio(); });
-                const bool listen = state == 1 && !rests && (!playing || closely || std::fmod(now, 40.0) < 8);
+                for (auto& d : devices) {
+                    if (const auto had = said.find(d.address); d.IsPods() && (had == said.end() || had->second != d.connected)) {
+                        said[d.address] = d.connected;
+                        Log(Format(L"AirPods of this computer: %04X, connected %d, battery %d", d.product, d.connected, d.battery));
+                    }
+                }
+                // Also while they play: their case can be opened then too. It only listens, like
+                // Windows does all the time for things that want to be paired.
+                const bool listen = state == 1 && !rests;
                 if (!listen) {
                     if (scanner.Runs()) {
                         scanner.Stop();
@@ -881,10 +888,7 @@ class Watcher {
                 }
                 inner->tracker.paired = std::move(paired);
                 changed |= std::erase_if(s.failed, [&](auto& f) { return now - f.second > 5; }) > 0;
-                // While it doesn't listen, nobody is gone.
-                if (!playing || listen) {
-                    inner->tracker.Look(Seconds());
-                }
+                inner->tracker.Look(Seconds());
                 changed |= s.pods != inner->tracker.Now();
                 s.pods = inner->tracker.Now();
                 if (changed) {
@@ -908,7 +912,12 @@ class Watcher {
         std::lock_guard lock(inner.mutex);
         const bool open = inner.state.pods.open;
         const uint16_t model = inner.state.pods.model;
-        inner.tracker.Take(packet, strength, Seconds());
+        const double now = Seconds();
+        const auto verdict = inner.tracker.Take(packet, strength, now);
+        if (verdict != airpods::Tracker::kUsed && packet.open && now - inner.ignoredAt > 20) {
+            inner.ignoredAt = now;
+            Log(Format(L"AirPods %04X, %d dBm: open, but %s", packet.model, strength, verdict == airpods::Tracker::kFar ? L"too far away" : L"others are nearer"));
+        }
         if (inner.state.pods != inner.tracker.Now()) {
             inner.state.pods = inner.tracker.Now();
             const airpods::Seen& p = inner.state.pods;
