@@ -136,17 +136,18 @@ int wmain(int argc, WCHAR** argv) {
 
     {
         // The windows of it, with a cursor that moves and clicks.
+        const int middle = GetSystemMetrics(SM_CXSCREEN) / 2, away = GetSystemMetrics(SM_CYSCREEN) - 100;
         g_testDraw = true; g_settings.islandShape = 0;
         StatusWatcher status; Island island; island.status = &status;
-        CHECK(island.Create()); island.Place({0, 0, 1920, 1080}, 1); island.Show(true); island.Raise();
+        CHECK(island.Create()); island.Place({0, 0, middle * 2, away + 100}, 1); island.Show(true); island.Raise();
         auto pass = [&](double seconds) { for (const double end = Seconds() + seconds; Seconds() < end;) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); island.Step(1 / 60.0f); Sleep(10); } };
         auto click = [&](float x, float y) {
-            SetCursorPos(960 + (int)x, (int)y); pass(0.05);
-            POINT p{960 + (int)x, (int)y}; ScreenToClient(island.Touch(), &p);
+            SetCursorPos(middle + (int)x, (int)y); pass(0.05);
+            POINT p{middle + (int)x, (int)y}; ScreenToClient(island.Touch(), &p);
             SendMessageW(island.Touch(), WM_LBUTTONDOWN, 0, MAKELPARAM(p.x, p.y)); SendMessageW(island.Touch(), WM_LBUTTONUP, 0, MAKELPARAM(p.x, p.y)); pass(0.05);
         };
         auto button = [&](int i) { const auto& b = island.Face().CardLayout().buttons[i]; click((b.left + b.right) / 2, (b.top + b.bottom) / 2); };
-        SetCursorPos(300, 800); pass(0.2);
+        SetCursorPos(100, away); pass(0.2);
         std::vector<int> pressed; int clicks = 0, closed = 0;
         auto one = call; one.seconds = 0.6; one.onButton = [&](int b) { pressed.push_back(b); };
         island.SetCard(one); pass(0.5);
@@ -155,7 +156,7 @@ int wmain(int argc, WCHAR** argv) {
         if (resting != F::kSong) {  // Only without music.
             CHECK(resting == F::kSmallCard);
         }
-        SetCursorPos(960 + (resting == F::kSong ? 150 : 0), 10); pass(0.9);
+        SetCursorPos(middle + (resting == F::kSong ? 150 : 0), 10); pass(0.9);
         CHECK(island.Face().Now() == F::kCard);
         button(1); button(0);
         CHECK(pressed == (std::vector<int>{1, 0}));
@@ -163,15 +164,15 @@ int wmain(int argc, WCHAR** argv) {
         auto two = ask; two.onButton = [&](int b) { pressed.push_back(10 + b); island.RemoveCard(L"drop"); };
         island.SetCard(two); pass(0.6); CHECK(island.Face().Card().id == L"drop");
         button(1); CHECK(pressed.back() == 11 && !island.HasCard(L"drop"));
-        SetCursorPos(300, 800); pass(0.9); CHECK(island.Face().Now() == resting);
+        SetCursorPos(100, away); pass(0.9); CHECK(island.Face().Now() == resting);
         // It waits while the cursor is on it, and the cross puts it away.
         auto three = note; three.seconds = 0.5; three.onClick = [&] { clicks++; }; three.onClose = [&] { closed++; };
-        island.SetCard(three); SetCursorPos(960, 40); pass(1.2);
+        island.SetCard(three); SetCursorPos(middle, 40); pass(1.2);
         CHECK(island.HasCard(L"note") && island.Face().Card().id == L"note");
         click(0, 40); CHECK(clicks == 1);
         click(194 - 16, 16); CHECK(closed == 1 && !island.HasCard(L"note"));
         pass(0.8); CHECK(island.Face().Now() != F::kOpenSong && island.Face().Now() != F::kOpenDay);  // Nothing else opens under it.
-        SetCursorPos(300, 800); island.RemoveCard(L"call"); pass(0.7); CHECK(island.Face().Now() == F::kIdle || island.Face().Now() == F::kSong);
+        SetCursorPos(100, away); island.RemoveCard(L"call"); pass(0.7); CHECK(island.Face().Now() == F::kIdle || island.Face().Now() == F::kSong);
         island.Destroy();
     }
 

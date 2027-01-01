@@ -24,10 +24,11 @@ static PROCESS_INFORMATION Run(std::wstring line) {
 }
 static int Count(PCWSTR type) { int n = 0; for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, type, nullptr));) n += IsWindowVisible(w) != 0; return n; }
 // The program of Wine has a window of another class than that of Windows.
-static int Explorers(PCWSTR title) {
-    int n = 0;
-    for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"ExplorerWClass", nullptr));) n += StrStrIW(dialogs::TextOf(w).c_str(), title) != nullptr;
-    return n;
+static std::vector<HWND> Explorers(PCWSTR title) {
+    std::vector<HWND> all;
+    for (PCWSTR type : {L"CabinetWClass", L"ExplorerWClass"})
+        for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, type, nullptr));) if (StrStrIW(dialogs::TextOf(w).c_str(), title)) all.push_back(w);
+    return all;
 }
 // Like Furtheris that ends in any way, with the one who watches it.
 static void End() {
@@ -52,13 +53,13 @@ int wmain(int argc, wchar_t**) {
 
     HANDLE replacing = CreateMutexW(nullptr, FALSE, handback::kReplacing);
     End(); Wait(2500);
-    CHECK(Count(handback::kWindows) == 2 && !Explorers(L"handback"));
+    CHECK(Count(handback::kWindows) == 2 && Explorers(L"handback").empty());
     CloseHandle(replacing);
 
     End();
     CHECK(Until([] { return Count(handback::kWindows) == 0; }));
-    CHECK(Until([] { return Explorers(L"handback one") == 1 && Explorers(L"handback-two") == 1; }));
-    for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"ExplorerWClass", nullptr));) PostMessageW(w, WM_CLOSE, 0, 0);
+    CHECK(Until([] { return Explorers(L"handback one").size() == 1 && Explorers(L"handback-two").size() == 1; }, 20000));
+    for (HWND w : Explorers(L"handback")) PostMessageW(w, WM_CLOSE, 0, 0);
 
     // A dialog, hidden while ours is there for it.
     bool cancelled = false;
